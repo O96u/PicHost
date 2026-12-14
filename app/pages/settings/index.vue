@@ -470,6 +470,7 @@ async function loadPage() {
 }
 
 function ensureValidTab() {
+  if (isAdmin.value && !settings.value) return
   if (route.query.tab && !parseTab(route.query.tab)) {
     void router.replace({ query: { tab: defaultTab.value } })
   }
@@ -485,15 +486,15 @@ onMounted(async () => {
   if (!isAuthenticated.value) {
     return
   }
-  ensureValidTab()
   await loadPage()
+  ensureValidTab()
 })
 
 watch(isAuthenticated, async (authed, prev) => {
   if (authed && prev === false) {
-    ensureValidTab()
     await nextTick()
     await loadPage()
+    ensureValidTab()
   } else if (!authed) {
     settings.value = null
     releaseCheck.value = null

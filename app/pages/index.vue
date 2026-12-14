@@ -65,6 +65,8 @@ watch(isAuthenticated, async (authed, prev) => {
     await loadPage()
   } else if (!authed) {
     sessionItems.value = []
+    previewOpen.value = false
+    previewImage.value = null
     resetUploads()
   }
 })
