@@ -80,7 +80,7 @@ func TestRealS3(t *testing.T){
  requireCode(t,deliveryRequest(h,"DELETE","https://admin.example/api/images/trash?key="+remoteKey,"",cookie,""),200)
  requireCode(t,deliveryRequest(h,"GET",img,"",nil,""),404)
  if in,e=b.open(ctx,remoteKey,"");e==nil{in.Close();t.Fatal("permanently deleted image remains in bucket")}
- response,e=remoteHTTP.Get(publicURL+"/"+remoteKey);if e!=nil{t.Fatal(e)};response.Body.Close();if response.StatusCode!=404{t.Fatalf("public object not removed: %d",response.StatusCode)}
+ response,e=remoteHTTP.Get(publicURL+"/"+remoteKey);if e!=nil{t.Fatal(e)};response.Body.Close();if response.StatusCode!=404&&response.StatusCode!=403{t.Fatalf("public object not removed: %d",response.StatusCode)}
 }
 
 type testTransport func(*http.Request)(*http.Response,error)

@@ -108,6 +108,13 @@ const previewUrl = computed(() => {
   const objectPrefix = prefix.value.trim().replace(/^\/+|\/+$/g, '')
   return u.href.replace(/\/+$/, '') + '/' + [objectPrefix, 'images/2026/01/example.png'].filter(Boolean).map(part => part.split('/').map(encodeURIComponent).join('/')).join('/')
 })
+const prefixRepeated = computed(() => {
+  if (!previewUrl.value) return false
+  const objectPrefix = prefix.value.trim().replace(/^\/+|\/+$/g, '')
+  if (!objectPrefix) return false
+  const basePath = new URL(publicUrl.value.trim()).pathname.replace(/^\/+|\/+$/g, '')
+  return basePath === objectPrefix || basePath.endsWith('/' + objectPrefix)
+})
 const formValid = computed(() => isTelegram.value || (validBase(resolvedEndpoint.value) && !publicError.value))
 
 function providerLabel(value: StorageProvider): string {
@@ -491,6 +498,12 @@ function handleSubmit() {
               {{ previewUrl }}
             </p>
           </div>
+          <p
+            v-if="prefixRepeated"
+            class="text-xs text-warning"
+          >
+            {{ t('storage.publicPrefixRepeated') }}
+          </p>
           <div class="flex items-start gap-2 text-xs leading-relaxed text-muted">
             <UIcon
               name="i-lucide-info"

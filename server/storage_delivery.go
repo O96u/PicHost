@@ -51,7 +51,11 @@ func(a *app) verifyStorage(parent context.Context,b backend)M{
  checks:=M{"upload":false,"read":false,"delete":false}
  if b.Mode=="public"{checks["publicRead"]=false}
  finish:=func(ok bool,message string)M{
-  return M{"ok":ok,"message":message,"checks":checks,"latencyMs":time.Since(start).Milliseconds()}
+  latency:=time.Since(start).Milliseconds();checked:=now()
+  // Persist explicit verification status separately from its detailed response.
+  // Scheduled health checks continue to measure connectivity only.
+  _,_=a.db.Exec("INSERT INTO storage_health(backend_id,ok,latency_ms,checked_at) VALUES(?,?,?,?) ON CONFLICT(backend_id) DO UPDATE SET ok=excluded.ok,latency_ms=excluded.latency_ms,checked_at=excluded.checked_at",b.ID,ok,latency,checked)
+  return M{"ok":ok,"message":message,"checks":checks,"latencyMs":latency,"checkedAt":checked}
  }
  if b.Mode=="public"&&publicHostConflict(b.PublicURL,a.configuredSite(),a.setting("imageBaseUrl","")){return finish(false,"Public URL conflicts with PicHost hostname")}
  var raw bytes.Buffer
