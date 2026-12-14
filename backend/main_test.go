@@ -1,0 +1,51 @@
+package main
+import (
+ "bytes"
+ "encoding/base64"
+ "encoding/json"
+ "mime/multipart"
+ "net/http"
+ "net/http/httptest"
+ "os"
+ "path/filepath"
+ "strings"
+ "testing"
+)
+func invoke(h http.Handler,method,path,body string,c *http.Cookie)*httptest.ResponseRecorder{
+ req:=httptest.NewRequest(method,path,strings.NewReader(body));if body!=""{req.Header.Set("Content-Type","application/json")};if c!=nil{req.AddCookie(c)};w:=httptest.NewRecorder();h.ServeHTTP(w,req);return w
+}
+func requireCode(t *testing.T,w *httptest.ResponseRecorder,code int){t.Helper();if w.Code!=code{t.Fatalf("status %d expected %d: %s",w.Code,code,w.Body.String())}}
+func TestCore(t *testing.T){
+ t.Setenv("SETUP_TOKEN","");t.Setenv("SITE_BASE_URL","")
+ a,e:=newApp(t.TempDir());if e!=nil{t.Fatal(e)};defer a.db.Close();h:=a.handler()
+ requireCode(t,invoke(h,"GET","/api/health","",nil),200)
+ requireCode(t,invoke(h,"GET","/api/images","",nil),401)
+ w:=invoke(h,"POST","/api/setup",`{"username":"admin","password":"test-password","allowRegistration":true}`,nil);requireCode(t,w,200);cookies:=w.Result().Cookies();if len(cookies)!=1{t.Fatal("missing session")};cookie:=cookies[0]
+ requireCode(t,invoke(h,"POST","/api/setup",`{"username":"second","password":"test-password"}`,nil),403)
+ requireCode(t,invoke(h,"GET","/api/auth/me","",cookie),200)
+ var token string;if e=a.db.QueryRow("SELECT token_hash FROM sessions").Scan(&token);e!=nil||token==cookie.Value||token!=digest(cookie.Value){t.Fatal("session token stored incorrectly")}
+ w=invoke(h,"POST","/api/tags",`{"name":"test","color":"#64748b"}`,cookie);requireCode(t,w,200)
+ png,e:=base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR3sAAAAASUVORK5CYII=");if e!=nil{t.Fatal(e)}
+ var buf bytes.Buffer;mw:=multipart.NewWriter(&buf);p,e:=mw.CreateFormFile("files","test.png");if e!=nil{t.Fatal(e)};_,_=p.Write(png);_ = mw.WriteField("tagNames",`["test"]`);_ = mw.Close()
+ req:=httptest.NewRequest("POST","/api/images/upload",&buf);req.Header.Set("Content-Type",mw.FormDataContentType());req.AddCookie(cookie);w=httptest.NewRecorder();h.ServeHTTP(w,req);requireCode(t,w,200)
+ var result struct{Items []struct{Key string;Tags []M}};if e=json.Unmarshal(w.Body.Bytes(),&result);e!=nil||len(result.Items)!=1||len(result.Items[0].Tags)!=1{t.Fatalf("upload response: %s",w.Body.String())};key:=result.Items[0].Key
+ requireCode(t,invoke(h,"GET","/"+key,"",nil),200)
+ requireCode(t,invoke(h,"GET","/api/images?limit=30","",cookie),200)
+ hash,e:=passwordHash("other-password");if e!=nil{t.Fatal(e)};res,e:=a.db.Exec("INSERT INTO users(username,password_hash,role) VALUES(?,?,'user')","other",hash);if e!=nil{t.Fatal(e)};id,_:=res.LastInsertId()
+ session:=httptest.NewRecorder();if e=a.createSession(session,httptest.NewRequest("GET","/",nil),&user{ID:id,Username:"other",Role:"user"});e!=nil{t.Fatal(e)};other:=session.Result().Cookies()[0]
+ requireCode(t,invoke(h,"DELETE","/api/images?key="+key,"",other),403)
+ requireCode(t,invoke(h,"DELETE","/api/images?key="+key,"",cookie),200)
+ requireCode(t,invoke(h,"GET","/"+key,"",nil),404)
+ requireCode(t,invoke(h,"POST","/api/auth/logout","",cookie),200)
+ requireCode(t,invoke(h,"GET","/api/auth/me","",cookie),401)
+ requireCode(t,invoke(h,"GET","/api/admin/backup/jobs","",nil),501)
+}
+func TestRejectV1(t *testing.T){
+ dir:=t.TempDir();if e:=os.WriteFile(filepath.Join(dir,"pichost.db"),[]byte("old"),0600);e!=nil{t.Fatal(e)}
+ if a,e:=newApp(dir);e==nil{a.db.Close();t.Fatal("accepted v1 directory")}
+}
+func TestCaptchaSingleUse(t *testing.T){
+ a,e:=newApp(t.TempDir());if e!=nil{t.Fatal(e)};defer a.db.Close()
+ w:=invoke(a.handler(),"GET","/api/auth/captcha","",nil);requireCode(t,w,200);var data struct{ID string};_ = json.Unmarshal(w.Body.Bytes(),&data)
+ target:=float64(a.captchas[data.ID].target);if !a.checkCaptcha(data.ID,target,false)||!a.checkCaptcha(data.ID,target,true)||a.checkCaptcha(data.ID,target,true){t.Fatal("captcha replay")}
+}

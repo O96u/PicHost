@@ -1,0 +1,45 @@
+name: Go development CI
+on:
+  push:
+    paths:
+      - 'backend/**'
+      - 'Dockerfile.go'
+      - 'nuxt.config.ts'
+      - '.github/workflows/go-ci.yml'
+      - 'app/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go mod tidy
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go build ./...
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f Dockerfile.go -t pichost-go:ci .
+      - name: Container smoke test
+        run: |
+          docker run -d --name pichost-go -p 127.0.0.1:6893:6892 pichost-go:ci
+          trap 'docker logs pichost-go; docker rm -f pichost-go' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:6893/api/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:6893/api/health
+          curl -fsS http://127.0.0.1:6893/ | grep -q '_nuxt'
+          curl -fsS http://127.0.0.1:6893/api/auth/status

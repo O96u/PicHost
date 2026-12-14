@@ -30,7 +30,7 @@ import (
 const version = "2.0.0-alpha.1"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
-const sessionCookie = "pic_session"
+const sessionCookie = "pic_v2_session"
 
 //go:embed web
 var webFS embed.FS
@@ -159,6 +159,12 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("POST /api/images/batch-delete",a.delete)
  m.HandleFunc("GET /api/folders",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"folders":[]string{"images"}})}})
  m.HandleFunc("GET /api/storage-backends",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"backends":[]M{localStorage()}})}})
+ m.HandleFunc("GET /api/stats",a.stats)
+ m.HandleFunc("GET /api/logs",a.logs)
+ m.HandleFunc("GET /api/settings",a.settings)
+ m.HandleFunc("PATCH /api/settings",a.settings)
+ m.HandleFunc("GET /api/user/settings",a.userSettings)
+ m.HandleFunc("GET /api/admin/storage",a.storageInfo)
  m.HandleFunc("GET /api/tags",a.tags)
  m.HandleFunc("POST /api/tags",a.tags)
  m.HandleFunc("PATCH /api/tags/{id}",a.tags)
@@ -172,7 +178,9 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("/api/",func(w http.ResponseWriter,r *http.Request){fail(w,501,"NOT_IMPLEMENTED","This endpoint is not available in the Go development build")})
  root,_:=fs.Sub(webFS,"web")
  static:=http.FileServer(http.FS(root))
- m.HandleFunc("GET /",func(w http.ResponseWriter,r *http.Request){
+ m.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){
+  if r.Method!="GET"&&r.Method!="HEAD"{w.WriteHeader(405);return}
+  if r.URL.Path=="/api"{fail(w,404,"NOT_FOUND","Unknown API");return}
   name:=strings.TrimPrefix(r.URL.Path,"/");if name==""{name="index.html"}
   if f,e:=fs.Stat(root,name);e==nil&&!f.IsDir(){static.ServeHTTP(w,r);return}
   if strings.Contains(filepath.Base(name),".")||strings.HasPrefix(name,"_nuxt/"){http.NotFound(w,r);return}

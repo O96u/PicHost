@@ -1,0 +1,12 @@
+services:
+  pichost-go:
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    ports:
+      - "127.0.0.1:6893:6892"
+    volumes:
+      - pichost-v2:/data-v2
+    restart: unless-stopped
+volumes:
+  pichost-v2:

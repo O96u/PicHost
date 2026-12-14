@@ -1,0 +1,23 @@
+# PicHost v2 Go development build
+
+Status: alpha implementation, not a production release. Existing main v1 deployment and cloudflare branch are unaffected. Use a separate empty data directory. Never point this development build at a v1 data directory.
+
+## Run locally
+
+From the repository root:
+
+    docker compose -f docker-compose.go.yml up --build
+
+Open http://127.0.0.1:6893. For API-only development: cd backend; go mod tidy; go test ./...; go run .
+
+The frontend is generated as a Nuxt SPA and embedded into the Go binary. The runtime does not need Node.js. Docker runs as a non-root user. The local Go build contains a placeholder frontend until the actual SPA is generated.
+
+## API status
+
+Implemented in Go: health, setup, login/logout/register, slider verification, password change/session revocation, personal token regeneration, local image upload (including EasyImage form-token endpoint), public image delivery, listing/search/count/delete, tags and batch tag operations. Basic statistics/settings/logs and local storage overview are partial.
+
+Security design: fresh SQLite schema, separate session cookie, hashed bearer tokens, bounded request body and streaming temp files, bounded rate limit maps, secure cookie on HTTPS, origin checks, ownership checks, SQL parameters, constrained paths, file compensation. SVG/ICO are deliberately rejected until safe parsing is implemented. The existing slider is not a strong bot defense. Use only a private testing instance.
+
+Not implemented: S3/Telegram, WebP encoding, thumbnails, full image decode validation, hard storage quotas, domain separation and referer protection, Turnstile/Cap, automatic cleanup, reliable backup/restore/migration, recovery of crash-interrupted file operations, complete settings and UI integration, OpenAPI, multi-platform FPK, v2 publish pipeline, dependency lockfile and full regression tests. Unsupported APIs return 501 rather than fake success. Some frontend screens are not yet usable. Do not replace the stable deployment until all gates pass.
+
+The v1 and v2 databases and backups are not compatible. The v1 branch retains the old code. No release tag or Docker latest publication is performed for this development build.
