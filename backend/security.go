@@ -8,6 +8,7 @@ import (
  "encoding/json"
  "errors"
  "io"
+ "net"
  "net/http"
  "net/url"
  "os"
@@ -70,6 +71,8 @@ func(a *app) imageOrigin(r *http.Request)string{if s:=a.setting("imageBaseUrl","
 func imageRequest(r *http.Request)bool{p:=strings.TrimPrefix(r.URL.Path,"/");p=strings.TrimPrefix(p,"thumb/");return (r.Method=="GET"||r.Method=="HEAD")&&imageKey.MatchString(p)}
 func(a *app) hostAllowed(w http.ResponseWriter,r *http.Request)bool{
  if a.setting("domainSeparation","false")!="true"{return true}
+ // Permit direct loopback container probes, not forwarded or public health requests.
+ if r.Method=="GET"&&r.URL.Path=="/api/health"&&r.Header.Get("X-Forwarded-Host")==""&&r.Header.Get("X-Forwarded-For")==""{h,_,e:=net.SplitHostPort(r.RemoteAddr);if e==nil&&net.ParseIP(h).IsLoopback(){host:=hostname("http://"+r.Host);if host=="localhost"||host=="127.0.0.1"||host=="::1"{return true}}}
  s:=hostname(a.setting("siteBaseUrl",""));i:=hostname(a.setting("imageBaseUrl",""));h:=hostname("http://"+a.requestHost(r))
  if s!=""&&i!=""&&((h==s&&!imageRequest(r))||(h==i&&imageRequest(r))){return true}
  fail(w,404,"NOT_FOUND","Not available on this host");return false
