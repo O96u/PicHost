@@ -24,7 +24,7 @@ func(a *app) fillImageDetails(key string,m M){
  var hash,name,expires,deleted,purge string;var width,height int
  if e:=a.db.QueryRow("SELECT COALESCE(d.sha256,''),COALESCE(d.display_name,''),COALESCE(d.expires_at,''),COALESCE(d.width,0),COALESCE(d.height,0),COALESCE(t.deleted_at,''),COALESCE(t.purge_at,'') FROM images i LEFT JOIN image_details d ON d.image_key=i.key LEFT JOIN image_trash t ON t.image_key=i.key WHERE i.key=?",key).Scan(&hash,&name,&expires,&width,&height,&deleted,&purge);e!=nil{return}
  m["sha256"]=hash;m["width"]=width;m["height"]=height;m["displayName"]=name;m["expiresAt"]=nullable(expires);m["deletedAt"]=nullable(deleted);m["purgeAt"]=nullable(purge)
- if hash!=""{if src,ok:=m["thumbnailUrl"].(string);ok{m["thumbnailUrl"]=src+"?v="+hash[:16]}}
+ if len(hash)>=16{if src,ok:=m["thumbnailUrl"].(string);ok{m["thumbnailUrl"]=src+"?v="+hash[:16]}}
 }
 func(a *app) removeImage(u *user,key string)(int,string){a.storageMu.Lock();defer a.storageMu.Unlock();return a.removeImageLocked(u,key)}
 func(a *app) removeImageLocked(u *user,key string)(int,string){
@@ -93,6 +93,7 @@ func(a *app) replaceAPI(w http.ResponseWriter,r *http.Request){
  f,e:=a.stage(p,p.FileName());if e!=nil{bad(w,"Invalid image");return};defer os.Remove(f.path)
  if _,e=mr.NextPart();e!=io.EOF{bad(w,"Only one file allowed");return}
  if f.size>limit||!a.mimeAllowed(f.mime){bad(w,"Upload policy rejected image");return}
+ if a.setting("stripEXIF","false")=="true"{raw,e:=os.ReadFile(f.path);if e!=nil{internal(w,e);return};clean,e:=stripExif(raw,f.mime);if e!=nil{bad(w,"Image metadata cleanup failed");return};if e=os.WriteFile(f.path,clean,0600);e!=nil{internal(w,e);return};f.hash=hashBytes(clean);f.size=int64(len(clean))}
  if e=a.replaceLocal(r.Context(),u,key,f);e!=nil{bad(w,e.Error());return}
  m:=M{"success":true,"key":key};a.fillImageDetails(key,m);jsonOut(w,200,m)
 }

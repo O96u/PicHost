@@ -37,6 +37,7 @@ func (a *app) item(r *http.Request,i imageRow,tags []M,admin bool)M{
  m["thumbnailUrl"]=a.imageOrigin(r)+"/thumb/"+i.Key
  a.fillImageDetails(i.Key,m)
  if i.Mime=="image/svg+xml"{m["thumbnailUrl"]=u}
+ if m["deletedAt"]!=nil{m["thumbnailUrl"]=""}
  if admin{m["owner"]=M{"userId":i.UserID,"username":i.Username}}
  return m
 }
@@ -91,6 +92,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
  for _,f:=range files{
   if e=r.Context().Err();e!=nil{return}
   processed,e:=a.processUpload(f);if e!=nil{uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Image processing failed"}});continue};if processed.path!=f.path{defer os.Remove(processed.path)}
+  if processed.size>limit{uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"FILE_TOO_LARGE","message":"Processed file exceeds upload limit"}});continue}
   i,tags,e:=a.storeImage(r.Context(),processed,u,source,tagNames);if e!=nil{slogImageError(e);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Storage failed"}});continue}
   items=append(items,a.item(r,i,tags,u.Role=="admin"))
  }

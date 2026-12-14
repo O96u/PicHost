@@ -26,7 +26,7 @@ type cancelReader struct{ctx context.Context; r io.Reader}
 func(c cancelReader)Read(p []byte)(int,error){if e:=c.ctx.Err();e!=nil{return 0,e};return c.r.Read(p)}
 func (a *app) objects(ctx context.Context,backendID string)([]archiveObject,error){
  q:="SELECT i.key,u.username,i.original_name,i.content_type,i.uploaded_at,i.source,i.size,i.backend_id,COALESCE(o.ref,''),i.user_id FROM images i JOIN users u ON u.id=i.user_id LEFT JOIN remote_objects o ON o.image_key=i.key"
- args:=[]any{};if backendID!=""{q+=" WHERE i.backend_id=?";args=append(args,backendID)};q+=" ORDER BY i.key LIMIT 100001"
+ args:=[]any{};if backendID!=""{q+=" WHERE i.backend_id=?";args=append(args,backendID)}else{q+=" WHERE NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key)"};q+=" ORDER BY i.key LIMIT 100001"
  rows,e:=a.db.QueryContext(ctx,q,args...);if e!=nil{return nil,e};defer rows.Close()
  out:=[]archiveObject{};for rows.Next(){var v archiveObject;if e=rows.Scan(&v.Key,&v.Username,&v.Name,&v.Mime,&v.At,&v.Source,&v.Size,&v.BackendID,&v.Ref,&v.UserID);e!=nil{return nil,e};if !imageKey.MatchString(v.Key)||v.Size<=0||v.Size>maxFile{return nil,errors.New("Invalid indexed object")};out=append(out,v)}
  if len(out)>archiveEntries{return nil,errors.New("Too many images in one job")};return out,rows.Err()

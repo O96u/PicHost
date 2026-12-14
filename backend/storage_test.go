@@ -63,5 +63,7 @@ func TestStorageS3(t *testing.T){
  migrate("local",created.ID)
  if _,e:=os.Stat(a.imagePath(key));!os.IsNotExist(e){t.Fatal("source local object not deleted")}
  requireCode(t,invoke(h,"DELETE","/api/images?key="+key,"",cookie),200)
+ requireCode(t,invoke(h,"DELETE","/api/admin/storage/"+created.ID,"",cookie),400)
+ requireCode(t,invoke(h,"DELETE","/api/images/trash?key="+key,"",cookie),200)
  requireCode(t,invoke(h,"DELETE","/api/admin/storage/"+created.ID,"",cookie),200)
 }

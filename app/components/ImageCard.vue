@@ -213,7 +213,7 @@ async function copyGalleryUrl() {
         v-if="!imageError"
         :key="`${image.key}-${retryCount}`"
         :src="previewSrc"
-        :alt="image.originalName"
+        :alt="image.displayName || image.originalName"
         loading="lazy"
         class="size-full cursor-zoom-in object-cover object-center"
         role="button"
@@ -247,9 +247,9 @@ async function copyGalleryUrl() {
     <div class="flex flex-col gap-1.5 p-3">
       <p
         class="truncate text-sm font-semibold"
-        :title="image.originalName"
+        :title="image.displayName || image.originalName"
       >
-        {{ image.originalName }}
+        {{ image.displayName || image.originalName }}
       </p>
       <p class="truncate text-xs text-muted">
         {{ uploadedLabel }} · {{ formatFileSize(image.size) }}
@@ -380,7 +380,7 @@ async function copyGalleryUrl() {
         v-if="!imageError"
         :key="`${image.key}-${retryCount}`"
         :src="previewSrc"
-        :alt="image.originalName"
+        :alt="image.displayName || image.originalName"
         loading="lazy"
         class="absolute inset-0 size-full cursor-zoom-in object-cover object-center"
         @error="onPreviewError"
@@ -458,9 +458,9 @@ async function copyGalleryUrl() {
       <div class="min-w-0 flex-1">
         <p
           class="truncate text-xs font-medium"
-          :title="image.originalName"
+          :title="image.displayName || image.originalName"
         >
-          {{ image.originalName }}
+          {{ image.displayName || image.originalName }}
         </p>
         <p class="text-[11px] text-muted">
           {{ formatFileSize(image.size) }}
@@ -481,9 +481,9 @@ async function copyGalleryUrl() {
     >
       <p
         class="truncate text-sm font-medium"
-        :title="image.originalName"
+        :title="image.displayName || image.originalName"
       >
-        {{ image.originalName }}
+        {{ image.displayName || image.originalName }}
       </p>
 
       <button

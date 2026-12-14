@@ -26,6 +26,13 @@ export interface ImageItem {
   key: string
   url: string
   thumbnailUrl?: string
+  sha256?: string
+  width?: number
+  height?: number
+  displayName?: string
+  expiresAt?: string | null
+  deletedAt?: string | null
+  purgeAt?: string | null
   originalName: string
   contentType: string
   size: number

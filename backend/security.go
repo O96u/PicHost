@@ -86,7 +86,7 @@ func(a *app) allowImage(w http.ResponseWriter,r *http.Request)bool{
  for _,v:=range strings.Split(raw,","){if h!=""&&h==v{return true}}
  fail(w,403,"FORBIDDEN","Referer not allowed");return false
 }
-func imageCache(w http.ResponseWriter){if w.Header().Get("Vary")=="Referer"{w.Header().Set("Cache-Control","private, no-store")}else{w.Header().Set("Cache-Control","public, max-age=3600")}}
+func imageCache(w http.ResponseWriter){if w.Header().Get("Vary")=="Referer"{w.Header().Set("Cache-Control","private, no-store")}else{w.Header().Set("Cache-Control","public, max-age=0, must-revalidate")}}
 func(a *app) verificationPublic()M{return M{"method":a.setting("loginVerificationMethod","slider"),"turnstileSiteKey":a.setting("turnstileSiteKey",""),"capApiEndpoint":a.setting("capApiEndpoint","")}}
 func(a *app) secretSetting(k string)string{v:=a.setting(k,"");if v==""{return ""};p,e:=a.unseal("setting:"+k,v);if e!=nil{return ""};return p}
 var verifyHTTP=&http.Client{Timeout:5*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
