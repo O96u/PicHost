@@ -1,7 +1,6 @@
-import type { UploadProgressItem, UploadResponse } from '~/types/image'
-import { prepareFileForUpload } from './useClipboardImage'
+import type { CompressionReport, UploadProgressItem, UploadResponse } from '~/types/image'
 import type { ClientCompressionMode } from './useClipboardImage'
-import type { CompressionReport } from '~/types/image'
+import { prepareFileForUpload } from './useClipboardImage'
 
 interface UploadPolicy {
   maxFileSizeMb: number
@@ -99,7 +98,7 @@ export function useImageUpload() {
         job.prepared = prepared.file
         item.compression = prepared.report
         item.status = 'pending'
-        review ||= prepared.file !== job.file
+        review ||= job.compress && !reason && (job.file.type === 'image/jpeg' || job.file.type === 'image/png')
       }
       if (review) {
         awaitingConfirmation.value = true
@@ -124,7 +123,6 @@ export function useImageUpload() {
             item.status = 'error'
             item.error = locale.value === 'zh-CN' ? '上传策略已变化，请重新选择图片。' : 'Upload policy changed; select the images again.'
           }
-          jobs.splice(0)
           return
         }
       }

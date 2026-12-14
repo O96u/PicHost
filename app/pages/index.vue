@@ -35,6 +35,7 @@ const showProgress = computed(
         || item.status === 'preparing'
         || item.status === 'uploading'
         || item.status === 'error'
+        || !!item.compression
     )
 )
 

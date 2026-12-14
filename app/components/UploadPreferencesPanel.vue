@@ -16,7 +16,7 @@ const {
 const { t, locale } = useI18n()
 const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes, measureRoutes, selectFastest, measuring } = useCdnRoutes()
 const uploadPolicy = useState<{ compressionMode: string, allowedMimeTypes: string[] } | null>('go-upload-policy', () => null)
-const serverHandlesCompression = computed(() => !!uploadPolicy.value && uploadPolicy.value.compressionMode !== 'original')
+const serverHandlesCompression = computed(() => !!uploadPolicy.value && (uploadPolicy.value.compressionMode !== 'original' || !uploadPolicy.value.allowedMimeTypes.includes('image/webp')))
 const widthOptions = computed(() => [{ label: locale.value === 'zh-CN' ? '保持原始分辨率' : 'Keep original resolution', value: 0 }, ...[1280, 1920, 2560, 3840].map(value => ({ label: value + ' px', value }))])
 const modeOptions = computed(() => [
   { label: locale.value === 'zh-CN' ? '有损 WebP' : 'Lossy WebP', value: 'lossy' as const },
@@ -191,7 +191,7 @@ onMounted(() => {
             v-if="serverHandlesCompression"
             class="text-xs text-muted"
           >
-            {{ locale === 'zh-CN' ? '服务器已启用图片压缩，本地预压缩自动跳过。' : 'Server compression is enabled; client compression is skipped.' }}
+            {{ locale === 'zh-CN' ? '服务器已启用压缩或禁止 WebP，本地预压缩自动跳过。' : 'Server compression is enabled or WebP is not allowed; client compression is skipped.' }}
           </p>
           <div
             v-if="userSettings"
