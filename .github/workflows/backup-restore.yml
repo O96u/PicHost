@@ -6,6 +6,7 @@ on:
       - 'packaging/testing/**'
       - 'package.json'
       - '.github/release-preview.txt'
+      - '.github/release-stable.txt'
       - '.github/workflows/backup-restore.yml'
   workflow_dispatch:
     inputs:

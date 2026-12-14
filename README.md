@@ -29,7 +29,7 @@
 
 ---
 
-> 当前 `v2` 为 Go 重构主线，已发布版本见 [Releases](https://github.com/O96u/PicHost/releases)。正式版发布前，请在独立环境测试并备份数据。旧版用户请先阅读升级说明。
+> 当前 `v2` 为 Go 重构主线，版本 `v2.0.0`。实际发布状态见 [Releases](https://github.com/O96u/PicHost/releases)。旧版用户升级前请完整备份并在独立环境验证。
 
 ## 界面预览
 
@@ -69,7 +69,21 @@ PicHost 提供响应式上传页、网格/列表图库、图片详情、API 文�
 
 ### Docker
 
-正式版镜像发布后，从 [Releases](https://github.com/O96u/PicHost/releases/latest) 选择已发布的正式版本，并在 [Docker Hub](https://hub.docker.com/r/muxui/pichost/tags) 确认对应镜像标签。当前开发主线可先从源码构建：
+从 [Docker Hub](https://hub.docker.com/r/muxui/pichost/tags) 确认正式镜像已发布后，可直接运行（示例为 `v2.0.0`，保留实际旧版挂载）：
+
+```bash
+mkdir -p data
+docker run -d \
+  --name pichost \
+  -p 127.0.0.1:6892:6892 \
+  -v ./data:/data \
+  --restart unless-stopped \
+  --security-opt no-new-privileges:true \
+  --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER \
+  muxui/pichost:2.0.0
+```
+
+也可从源码构建：
 
 ```bash
 git clone -b v2 https://github.com/O96u/PicHost.git
@@ -78,7 +92,7 @@ mkdir -p data
 docker compose up -d --build
 ```
 
-默认打开 `http://127.0.0.1:6893`，按引导完成设置。容器内部端口为 6892，默认持久化目录为 `./data:/data`。如需局域网访问，请明确调整 Compose 的端口绑定；初始化前不要直接暴露公网。
+Docker CLI 示例打开 `http://127.0.0.1:6892`，仓库 Compose 示例打开 `http://127.0.0.1:6893`，按引导完成设置。容器内部端口为 6892，默认持久化目录为 `./data:/data`。如需局域网访问，请明确调整 Compose 的端口绑定；初始化前不要直接暴露公网。
 
 已有 Docker 用户升级时继续使用原数据挂载和端口映射；不要新建空目录替代原数据。详细部署及升级说明见 [安装指南](https://muxui.com/projects/pichost#docker)。
 

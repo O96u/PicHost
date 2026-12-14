@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.0.0
+
+- Replace the Node.js server with Go + SQLite and an embedded Nuxt UI SPA, delivered as a single native executable.
+- Support Docker, native Linux AMD64/ARM64 and developer-signed fnOS FPKs; preserve supported data layouts and legacy source data during migration.
+- Add per-user quotas and storage assignment, scoped API tokens with encrypted password-protected retrieval, responsive gallery and image details, trash and expiration, and client/server image compression.
+- Support local, S3-compatible and Telegram storage, dual-domain isolation, multiple CDN routes, origin checks and queued cache invalidation.
+- Add image archives, encrypted site backups, offline restoration, storage migration and security regression coverage.
+- Fix clipboard handling inside dialogs and HTTP fallbacks, simplify issue forms, and restore the original README layout.
+- Publish Docker images only for stable releases; Beta/RC public assets are signed FPKs and checksums.
+
+[Release notes](docs/releases/v2.0.0.md)
+
 ## v2.0.0-beta.10
 
 - Add configurable CDN delivery aliases, provider presets, browser latency measurements and authenticated origin verification.

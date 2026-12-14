@@ -29,7 +29,7 @@
 
 ---
 
-> The `v2` branch is the Go rewrite. See [Releases](https://github.com/O96u/PicHost/releases) for published versions. Before the stable release, test on a separate instance and back up your data. Existing users should read the upgrade guide first.
+> The `v2` branch is the Go rewrite, version `v2.0.0`. See [Releases](https://github.com/O96u/PicHost/releases) for publication status. Back up and validate on a separate instance before upgrading.
 
 ## Screenshots
 
@@ -69,7 +69,21 @@ Updated screenshots will be added after stable acceptance. The [v1 screenshots](
 
 ### Docker
 
-Once the stable image is published, select a published stable version from [Releases](https://github.com/O96u/PicHost/releases/latest) and verify its tag on [Docker Hub](https://hub.docker.com/r/muxui/pichost/tags). To build the current development branch from source:
+After confirming the stable image is available on [Docker Hub](https://hub.docker.com/r/muxui/pichost/tags), run (example version `v2.0.0`; preserve the existing mount when upgrading):
+
+```bash
+mkdir -p data
+docker run -d \
+  --name pichost \
+  -p 127.0.0.1:6892:6892 \
+  -v ./data:/data \
+  --restart unless-stopped \
+  --security-opt no-new-privileges:true \
+  --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER \
+  muxui/pichost:2.0.0
+```
+
+Alternatively, build from source:
 
 ```bash
 git clone -b v2 https://github.com/O96u/PicHost.git
@@ -78,7 +92,7 @@ mkdir -p data
 docker compose up -d --build
 ```
 
-Open `http://127.0.0.1:6893` and complete setup. The internal port is 6892 and the default persistent mount is `./data:/data`. Explicitly change the host port binding for LAN access; do not expose setup publicly.
+Open `http://127.0.0.1:6892` for the CLI example, or `http://127.0.0.1:6893` for the repository Compose example, and complete setup. The internal port is 6892 and the default persistent mount is `./data:/data`. Explicitly change the host port binding for LAN access; do not expose setup publicly.
 
 When upgrading Docker, reuse the original data mount and port mapping. Do not substitute an empty directory for existing data. [Docker guide](https://muxui.com/projects/pichost#docker).
 

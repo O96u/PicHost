@@ -25,7 +25,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-beta.10"
+const version = "2.0.0"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"

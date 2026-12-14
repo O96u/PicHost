@@ -10,6 +10,10 @@ on:
       prerelease:
         required: true
         type: boolean
+      promote_latest:
+        required: false
+        default: false
+        type: boolean
     secrets:
       DOCKERHUB_USERNAME:
         required: true
@@ -34,12 +38,22 @@ jobs:
         env:
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
           PRERELEASE: ${{ inputs.prerelease || github.event.release.prerelease || false }}
+          PROMOTE_LATEST: ${{ inputs.promote_latest || false }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
           test "$TAG" = "v$VERSION"
           grep -Fq "const version = \"$VERSION\"" server/main.go
           [[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+$ ]]
           test "$PRERELEASE" = false
+          gh release view "$TAG" --json isDraft,isPrerelease,assets | jq -e --arg x "pichost_${VERSION}_x86_64.fpk" --arg a "pichost_${VERSION}_arm64.fpk" --arg l "pichost-${VERSION}-linux-amd64.tar.gz" --arg arm "pichost-${VERSION}-linux-arm64.tar.gz" '
+            .isDraft == false and .isPrerelease == false and
+            ([.assets[] | select(.size > 0) | .name] | contains([$x,$a,$l,$arm,"SHA256SUMS","FPK-SHA256SUMS"]))
+          '
+          if [[ "$PROMOTE_LATEST" == true ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          fi
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -52,7 +66,9 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/pichost:${{ steps.version.outputs.value }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/pichost:${{ steps.version.outputs.value }}
+            ${{ inputs.promote_latest && format('{0}/pichost:latest', secrets.DOCKERHUB_USERNAME) || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-# latest is intentionally not changed by this workflow. Promote only after stable acceptance.
+# latest is promoted only by the explicit stable branch release request after all gates pass.
