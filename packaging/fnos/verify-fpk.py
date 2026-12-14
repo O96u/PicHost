@@ -8,7 +8,7 @@ import struct
 import sys
 import tarfile
 
-fpk, arch, platform, version, binary, description, changelog = sys.argv[1:]
+fpk, arch, platform, version, binary, description, changelog, icons = sys.argv[1:]
 assert description.strip() and len(description.splitlines()) == 1
 assert changelog.strip() and len(changelog.splitlines()) == 1
 with tarfile.open(fpk, "r:gz") as outer:
@@ -18,10 +18,26 @@ with tarfile.open(fpk, "r:gz") as outer:
     for name in ("manifest", "app.tgz", "ICON.PNG", "ICON_256.PNG",
                  "cmd/main", "config/privilege", "config/resource"):
         assert name in members, f"missing FPK entry: {name}"
+    for hook in ("install_init", "install_callback", "config_init", "config_callback",
+                 "upgrade_init", "upgrade_callback", "uninstall_init", "uninstall_callback"):
+        member = members["cmd/" + hook]
+        assert member.isfile() and member.mode & 0o111, hook
+    assert members["cmd/lifecycle.py"].isfile()
+    for wizard in ("install", "config", "uninstall"):
+        steps = json.loads(read("wizard/" + wizard))
+        items = [item for step in steps for item in step["items"]]
+        field = "wizard_delete_data" if wizard == "uninstall" else "wizard_admin_port"
+        item = next(item for item in items if item.get("field") == field)
+        assert item["initValue"] == ("no" if wizard == "uninstall" else "6892")
+    for name, size in (("ICON.PNG",64), ("ICON_256.PNG",256)):
+        icon = read(name)
+        assert icon == (pathlib.Path(icons) / name).read_bytes()
+        assert icon[:8] == b"\x89PNG\r\n\x1a\n"
+        assert struct.unpack(">II", icon[16:24]) == (size,size) and icon[25] == 6
     fields = {k.strip(): v.strip() for k, v in
               (line.split("=", 1) for line in read("manifest").decode().splitlines() if "=" in line)}
     expected = {"appname": "pichost", "display_name": "PicHost图床",
-                "desktop_applaunchname": "pichost.Application", "service_port": "6892",
+                "desktop_applaunchname": "pichost.Application", "service_port": "6892", "checkport": "false",
                 "platform": platform, "version": version, "desc": description, "changelog": changelog}
     for k, v in expected.items():
         assert fields.get(k) == v, f"{k}: {fields.get(k)!r} != {v!r}"
@@ -40,7 +56,9 @@ with tarfile.open(fpk, "r:gz") as outer:
         assert data[:6] == b"\x7fELF\x02\x01"
         assert struct.unpack("<H", data[18:20])[0] == {"amd64": 62, "arm64": 183}[arch]
         assert hashlib.sha256(data).digest() == hashlib.sha256(pathlib.Path(binary).read_bytes()).digest()
+        for name, src in (("icon_64.png","ICON.PNG"), ("icon_256.png","ICON_256.PNG")):
+            assert inner.extractfile(payload["ui/images/" + name]).read() == read(src)
         desktop = json.load(inner.extractfile(payload["ui/config"]))[".url"]["pichost.Application"]
         assert desktop["title"] == "PicHost图床" and str(desktop["port"]) == "6892"
         assert not any(pathlib.PurePosixPath(name).name in {"docker-compose.yml", "compose.yaml", "Dockerfile"} for name in payload)
-print("FPK native payload, app metadata, description, changelog, permissions and checksums verified.")
+print("FPK native payload, app metadata, description, changelog, icons, wizards, permissions and checksums verified.")

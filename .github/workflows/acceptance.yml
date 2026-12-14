@@ -214,21 +214,8 @@ jobs:
           bash packaging/build-fpk.sh arm64 --nosign
           for file in dist-v2/*-unsigned.fpk; do test "$(stat -c %s "$file")" -gt 1048576; tar -tf "$file"; done
           (cd dist-v2; sha256sum ./*.fpk > FPK-SHA256SUMS)
-      - name: Simulate package lifecycle on Linux (not fnOS)
-        run: |
-          root=$(mktemp -d)
-          export TRIM_APPDEST="$root/app" TRIM_PKGVAR="$root/var" TRIM_SERVICE_PORT=16893
-          mkdir -p "$TRIM_APPDEST/bin" "$TRIM_PKGVAR"
-          tar -xzf "$(find dist-v2 -name '*linux-amd64.tar.gz' -print -quit)" -C "$TRIM_APPDEST/bin" pichost
-          trap 'cat "$TRIM_PKGVAR/pichost.log" 2>/dev/null || true; bash packaging/fnos/main stop || true; rm -rf "$root"' EXIT
-          bash packaging/fnos/main start
-          bash packaging/fnos/main status
-          curl -fsS http://127.0.0.1:16893/api/health
-          bash packaging/fnos/main stop
-          if bash packaging/fnos/main status; then exit 1; fi
-          bash packaging/fnos/main start
-          curl -fsS http://127.0.0.1:16893/api/health
-          bash packaging/fnos/main stop
+      - name: Simulate native package lifecycle on Linux (not fnOS)
+        run: bash packaging/fnos/test-package-lifecycle.sh
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-fpk-test-packages

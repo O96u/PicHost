@@ -10,7 +10,7 @@ Management operations require a manage token. The upload token is insufficient f
 
 ## Release gates
 
-Version in package.json, server/main.go and tag must match. Tag builds run frontend and Go tests, build Linux binaries, create a draft release with checksums; publishing a v2 release triggers multiarch Docker build. No workflow writes latest. fnOS public releases require signed x86_64 and ARM64 native FPKs. Acceptance CI uses unsigned internal packages only. Package ID `pichost`, display name `PicHost图床`, desktop ID `pichost.Application`, default port 6892 (avoid Fonu's 6893). No Docker or root required. The generated template supplies icons until final branded assets are prepared. Follow the official fnpack documentation: https://developer.fnnas.com/docs/cli/fnpack/ .
+Version in package.json, server/main.go and tag must match. Tag builds run frontend and Go tests, build Linux binaries, create a draft release with checksums; publishing a v2 release triggers multiarch Docker build. No workflow writes latest. fnOS public releases require signed x86_64 and ARM64 native FPKs. Acceptance CI uses unsigned internal packages only. Package ID `pichost`, display name `PicHost图床`, desktop ID `pichost.Application`, default port 6892 (avoid Fonu's 6893). No Docker or root required. Original PicHost RGBA icons are bundled from the checksum-verified v1.4.5 release; no template icons or network download at build time. Follow the official fnpack documentation: https://developer.fnnas.com/docs/cli/fnpack/ .
 
 ### fnOS application description
 
@@ -19,6 +19,14 @@ The store/application-center description is maintained in [fnos/description.md](
 ### fnOS update summary
 
 Maintain a release-specific `docs/releases/v<version>.md` with a short first prose paragraph after the title, followed by detailed sections. `fnos/manifest-changelog.py` extracts that paragraph, joins wrapped lines, removes Markdown link targets, bold markers and inline-code delimiters, and escapes HTML. Both architectures write a single-line `changelog` before signing and verify the archived value. Local/test builds without matching notes use a development-only fallback (never the previous release's notes); an existing invalid summary fails even in test builds. Public releases require valid matching notes (`FPK_REQUIRE_RELEASE_NOTES=1`), and reject missing summaries before signing. Preview with `python3 packaging/fnos/manifest-changelog.py docs/releases/v2.0.0-beta.5.md --required`; tests: `python3 packaging/fnos/test-manifest-changelog.py`. Actual fnOS presentation still requires a device check. Packaging changes trigger signed test artifacts only, without publishing a Release.
+
+### fnOS installation and lifecycle
+
+- Install the ordinary developer-signed FPK for the correct architecture. Choose an unused administration port (1024–65535; default 6892). After installation, open the desktop entry and initialize the administrator in the web setup; passwords are never passed through fnOS wizard environment variables or persisted in a bootstrap file. Keep setup private.
+- To change the port, stop PicHost, open the application configuration wizard, enter an unused port, save, then start again. The port is validated and saved atomically in `TRIM_PKGETC/pichost.port`; the desktop entry is updated to match. No executable configuration is sourced. The default manifest port is advisory; startup checks the selected port. Python 3 and flock are required system utilities, not bundled runtimes.
+- v2 upgrades retain the database, local image files, backups and custom port; the upgrade callback reapplies the desktop entry. v1 direct upgrades are rejected. Backup before installing or upgrading. Reinstallation preserves existing v2 port configuration.
+- Uninstall defaults to keeping data (the package does not actively remove it; fnOS retention still requires a device test). Selecting delete explicitly removes only `TRIM_PKGVAR/data-v2`, PicHost v2 PID/log and `TRIM_PKGETC/pichost.port` after checking the app identity, canonical fnOS private paths, process state, symlinks and mounts. v1 legacy files and external/shared/cloud storage are never actively deleted. Downloaded backups are outside this scope. Failures are reported instead of claiming success.
+- CI validates metadata, all four icons, executable lifecycle hooks, wizard defaults, native payload and checksums. Linux exercises install, custom port, start/stop, config, upgrade and retention; destructive tests use disposable directories. These checks do not establish app-center trust, real retention semantics or store approval.
 
 ### Developer signing and preview retention
 

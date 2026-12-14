@@ -1,0 +1,27 @@
+[
+  {
+    "stepTitle": "管理后台",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_admin_port",
+        "label": "管理后台端口",
+        "initValue": "6892",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入端口"
+          },
+          {
+            "pattern": "^[0-9]{1,5}$",
+            "message": "端口必须是数字"
+          }
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "请先停止 PicHost，再保存空闲端口并重新启动。桌面入口随端口同步。"
+      }
+    ]
+  }
+]

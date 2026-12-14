@@ -31,6 +31,12 @@ mkdir -p app/bin
 tar -xzf "$archive" -C app/bin pichost
 chmod 755 app/bin/pichost
 install -m 755 "$root/packaging/fnos/main" cmd/main
+install -m 644 "$root/packaging/fnos/lifecycle.py" cmd/lifecycle.py
+for hook in install_init install_callback config_init config_callback upgrade_init upgrade_callback uninstall_init uninstall_callback; do
+  install -m 755 "$root/packaging/fnos/cmd/$hook" "cmd/$hook"
+done
+mkdir -p wizard
+for step in install config uninstall; do install -m 644 "$root/packaging/fnos/wizard/$step" "wizard/$step"; done
 description=$(python3 "$root/packaging/fnos/manifest-description.py" "$root/packaging/fnos/description.md")
 notes="$root/docs/releases/v$version.md"
 case "${FPK_REQUIRE_RELEASE_NOTES:-0}" in
@@ -52,12 +58,15 @@ distributor_url=https://github.com/O96u/PicHost
 source=thirdparty
 ctl_stop=true
 service_port=6892
+checkport=false
 desktop_uidir=ui
 desktop_applaunchname=pichost.Application
 EOF
 printf '%s\n' '{"username":"pichost","groupname":"pichost","defaults":{"run-as":"package"}}' > config/privilege
 printf '%s\n' '{}' > config/resource
 mkdir -p app/ui/images
+install -m 644 "$root/packaging/fnos/icons/ICON.PNG" ICON.PNG
+install -m 644 "$root/packaging/fnos/icons/ICON_256.PNG" ICON_256.PNG
 cp ICON.PNG app/ui/images/icon_64.png
 cp ICON_256.PNG app/ui/images/icon_256.png
 printf '%s\n' '{".url":{"pichost.Application":{"title":"PicHost图床","icon":"images/icon_{0}.png","type":"url","protocol":"http","port":"6892","url":"/","allUsers":false}}}' > app/ui/config
@@ -73,5 +82,5 @@ case "${2:-}" in
 esac
 test -s pichost.fpk
 suffix=""; if [[ "${2:-}" == --nosign ]]; then suffix=-unsigned; fi
-python3 "$root/packaging/fnos/verify-fpk.py" pichost.fpk "$arch" "$platform" "$manifest_version" app/bin/pichost "$description" "$changelog"
+python3 "$root/packaging/fnos/verify-fpk.py" pichost.fpk "$arch" "$platform" "$manifest_version" app/bin/pichost "$description" "$changelog" "$root/packaging/fnos/icons"
 cp pichost.fpk "$root/dist-v2/pichost_${version}_${filename_arch}${suffix}.fpk"

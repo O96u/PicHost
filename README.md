@@ -32,7 +32,7 @@ bash packaging/build-linux.sh
 
 输出 Linux AMD64 / ARM64 压缩包及 SHA256SUMS。开发时先在 server/ 运行 go run -mod=readonly -tags nodynamic .，根目录再运行 pnpm dev。原生运行不需要 Node.js。
 
-飞牛：原生 **PicHost图床**（注册包名 `pichost`），默认端口 6892。公开 FPK 使用开发者签名，支持 x86_64 / ARM64；未签名包仅供内部验证。与 v1 同包名，必须先备份、停止并卸载旧应用（不要直接覆盖升级）；v2 数据独立存放在 `TRIM_PKGVAR/data-v2`。详见 [飞牛打包与签名](packaging/README.md)。
+飞牛：原生 **PicHost图床**（注册包名 `pichost`），默认端口 6892（安装向导可配置，网页初始化管理员）。升级保留 v2 数据和端口；卸载默认保留数据。公开 FPK 使用开发者签名，支持 x86_64 / ARM64；未签名包仅供内部验证。与 v1 同包名，必须先备份、停止并卸载旧应用（不要直接覆盖升级）；v2 数据独立存放在 `TRIM_PKGVAR/data-v2`。详见 [飞牛打包与签名](packaging/README.md)。
 
 ## 文档
 

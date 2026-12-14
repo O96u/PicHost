@@ -14,7 +14,7 @@ Open http://127.0.0.1:6893 and create an administrator. Isolated volume pichost-
 
 Build with Node 22, pnpm 10.34.10 and Go 1.27.5 (install pnpm once with `npm install -g pnpm@10.34.10`): pnpm install --frozen-lockfile, pnpm build, bash packaging/build-linux.sh. Development: go run -mod=readonly -tags nodynamic . in server/, then pnpm dev from the root. Native runtime requires no Node.js.
 
-fnOS: native **PicHost图床**, registered package `pichost`, default port 6892. Public x86_64 / ARM64 FPKs require developer signing; unsigned packages are for internal testing only. Back up, stop and uninstall v1 before fresh installation (same package ID, incompatible database); v2 uses `TRIM_PKGVAR/data-v2`. See [packaging and signing](packaging/README.md).
+fnOS: native **PicHost图床**, registered package `pichost`, default port 6892 (configurable at installation; initialize the administrator in the web setup). v2 upgrades retain data and port; uninstall defaults to keeping data. Public x86_64 / ARM64 FPKs require developer signing; unsigned packages are for internal testing only. Back up, stop and uninstall v1 before fresh installation (same package ID, incompatible database); v2 uses `TRIM_PKGVAR/data-v2`. See [packaging and signing](packaging/README.md).
 
 [Quick start](docs-site/en/guide/getting-started.md) · [Configuration](docs-site/en/guide/configuration.md) · [API](docs-site/en/guide/api.md) · [Storage](docs-site/en/guide/storage.md) · [Development](docs-site/en/guide/local-dev.md) · [Acceptance](packaging/ACCEPTANCE.md) · [中文](README.md)
 

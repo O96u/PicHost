@@ -77,3 +77,7 @@ Registered package `pichost`, display name `PicHost图床`, desktop ID `pichost.
 ## fnOS metadata follow-up (P0-2 / P0-3)
 
 P0-2: commit f657f5a passed full acceptance 49225313701, frontend CI 49225313699 and Go CI 49225313708, including both unsigned FPK descriptions. P0-3: version-specific release summary now feeds manifest changelog before signing, with exact archived metadata verification. Missing notes are allowed only for local/test packaging with an explicit development fallback; public releases require valid matching notes. Verify new CI and signed test artifacts before the next release. Real app-center rendering is still pending.
+
+## fnOS P0 follow-up
+
+P0-3: full acceptance 49226082489, CI 49226082446, Go CI 49226082485 and signed artifacts 49226082551 passed. The original icon assets were restored from the checksum-pinned v1.4.5 FPK in run 49226663935. New package lifecycle code adds port-only install/config wizards, web administrator initialization, v2-only upgrade guard and retention, and explicit guarded v2-data removal. No root variant or external shared directory cleanup. Review new CI and signed artifacts; real fnOS install, configuration, upgrade, uninstall/retention, app-center rendering, signature trust and store submission remain pending real devices/developer portal. No minimum fnOS version is claimed without device evidence.

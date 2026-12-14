@@ -4,9 +4,12 @@ set -eu
 : "${TRIM_PKGVAR:?missing data directory}"
 bin="$TRIM_APPDEST/bin/pichost"
 pidfile="$TRIM_PKGVAR/pichost.pid"
-port="${TRIM_SERVICE_PORT:-6892}"
+: "${TRIM_PKGETC:?missing config directory}"
+helper="$(dirname "$0")/lifecycle.py"
 umask 077
 mkdir -p "$TRIM_PKGVAR"
+exec 9<"$TRIM_PKGVAR"
+flock -n 9 || { echo "PicHost lifecycle operation in progress" >&2; exit 1; }
 running() {
   [ -f "$pidfile" ] || return 1
   pid=$(cat "$pidfile")
@@ -14,12 +17,16 @@ running() {
   [ "$pid" -gt 1 ] || return 1
   [ "$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)" = "$(readlink -f "$bin")" ] && kill -0 "$pid" 2>/dev/null
 }
+[ ! -L "$pidfile" ] || { echo "Invalid PicHost PID file" >&2; exit 1; }
 case "${1:-}" in
   start)
     running && exit 0
+    port=$(python3 "$helper" port)
+    python3 "$helper" check-port "$port"
+    [ ! -L "$TRIM_PKGVAR/pichost.log" ] && [ ! -L "$TRIM_PKGVAR/data-v2" ] || { echo "Invalid PicHost data path" >&2; exit 1; }
     rm -f "$pidfile"
     export DATA_DIR="$TRIM_PKGVAR/data-v2" PORT="$port"
-    nohup "$bin" >>"$TRIM_PKGVAR/pichost.log" 2>&1 </dev/null &
+    nohup "$bin" >>"$TRIM_PKGVAR/pichost.log" 2>&1 </dev/null 9>&- &
     launched=$!
     echo "$launched" > "$pidfile"
     # nohup may still be exec'ing the server on the first iteration.
