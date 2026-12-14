@@ -123,7 +123,14 @@ export function useBackup() {
   function applyJobPollResult(job: BackupJobItem) {
     upsertJobInList(job)
     if (job.type === 'full_restore' && job.status === 'done') {
-      finishRestoreFlow(job)
+      if (job.payload.scope === 'images-and-index') {
+        activeJobState.value = null
+        clearWatch()
+        stopPolling()
+        void loadEstimate().catch(() => {})
+      } else {
+        finishRestoreFlow(job)
+      }
       return
     }
     if (job.type === 'full_restore' && job.status === 'failed') {
@@ -227,6 +234,7 @@ export function useBackup() {
           pageSize: jobsPageSize.value
         }
       })
+      const previous = activeJobState.value
       jobs.value = data.jobs
       jobsTotal.value = data.total
       jobsPage.value = data.page
@@ -235,7 +243,12 @@ export function useBackup() {
       if (data.activeJob) {
         activeJobState.value = data.activeJob
       } else if (!watchJobId.value) {
-        activeJobState.value = null
+        const finished = data.jobs.find(job => job.id === previous?.id)
+        if (finished?.type === 'full_restore' && !isActiveJobStatus(finished.status)) {
+          applyJobPollResult(finished)
+        } else {
+          activeJobState.value = null
+        }
       }
       if (!data.activeJob && !watchJobId.value) {
         stopPolling()
@@ -304,10 +317,6 @@ export function useBackup() {
       } catch {
         await pollRestoreJobPublic()
       }
-      return
-    }
-    if (isRestoreWatchActive()) {
-      await pollRestoreJobPublic()
       return
     }
     await loadJobs({ silent: true })

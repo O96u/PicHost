@@ -4,6 +4,7 @@ import type { BackupPackageItem, BackupRestorePreview } from '~/types/backup'
 const props = defineProps<{
   packages: BackupPackageItem[]
   busy: boolean
+  imageOnly?: boolean
   disabled?: boolean
   restoreBusy?: boolean
   activeJob?: { progress: number, total: number, message: string } | null
@@ -26,10 +27,12 @@ const preview = ref<BackupRestorePreview | null>(null)
 const previewLoading = ref(false)
 const confirmOpen = ref(false)
 
-const conflictItems = computed(() => [
-  { label: t('storage.backup.conflictSkip'), value: 'skip' },
-  { label: t('storage.backup.conflictOverwrite'), value: 'overwrite' }
-])
+const conflictItems = computed(() => props.imageOnly
+  ? [{ label: t('storage.backup.conflictSkip'), value: 'skip' }]
+  : [
+      { label: t('storage.backup.conflictSkip'), value: 'skip' },
+      { label: t('storage.backup.conflictOverwrite'), value: 'overwrite' }
+    ])
 
 const selectMenuUi = {
   content: 'min-w-[var(--reka-select-trigger-width)] w-max max-w-[min(100vw-2rem,24rem)]',
@@ -101,7 +104,7 @@ function confirmRestore() {
   emit('restore', {
     file: selectedFile.value ?? undefined,
     archiveName: selectedPackage.value || undefined,
-    conflictMode: conflictMode.value
+    conflictMode: props.imageOnly ? 'skip' : conflictMode.value
   })
   confirmOpen.value = false
   selectedFile.value = null
@@ -126,7 +129,7 @@ const sourceLabel = computed(() => selectedFile.value?.name || selectedPackage.v
           {{ t('storage.backup.restoreTitle') }}
         </h3>
         <p class="mt-0.5 text-sm text-muted">
-          {{ t('storage.backup.restoreSubtitle') }}
+          {{ imageOnly ? (locale === 'zh-CN' ? '恢复到本地磁盘；须先创建同名用户，已有图片将跳过。' : 'Restore to local storage. Matching user accounts must exist; existing images are skipped.') : t('storage.backup.restoreSubtitle') }}
         </p>
       </div>
     </div>
@@ -235,6 +238,9 @@ const sourceLabel = computed(() => selectedFile.value?.name || selectedPackage.v
             {{ sourceLabel }}
           </p>
 
+          <p v-if="preview?.missingOwners" class="mt-2 text-sm text-warning">
+            {{ locale === 'zh-CN' ? '缺少同名用户，请先创建对应账号。' : 'Matching user accounts are missing. Create them before restoring.' }}
+          </p>
           <dl
             v-if="preview"
             class="mt-4 grid grid-cols-2 gap-3 text-sm"

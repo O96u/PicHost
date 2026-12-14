@@ -91,7 +91,7 @@ func (a *app) jobDownload(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) estimate() (M,error){
  var count,bytes int64;e:=a.db.QueryRow("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images").Scan(&count,&bytes)
- return M{"imageCount":count,"imageBytes":bytes,"databaseBytes":0,"totalBytes":bytes},e
+ return M{"imageCount":count,"imageBytes":bytes,"databaseBytes":0,"totalBytes":bytes,"scope":"images-and-index"},e
 }
 func (a *app) backupEstimate(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};est,e:=a.estimate();if e!=nil{internal(w,e);return}

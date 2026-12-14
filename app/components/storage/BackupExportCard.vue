@@ -13,7 +13,7 @@ const emit = defineEmits<{
   export: []
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { formatFileSize } = useFileSize()
 </script>
 
@@ -31,7 +31,7 @@ const { formatFileSize } = useFileSize()
           {{ t('storage.backup.exportTitle') }}
         </h3>
         <p class="mt-0.5 text-sm text-muted">
-          {{ t('storage.backup.exportSubtitle') }}
+          {{ estimate?.scope === 'images-and-index' ? (locale === 'zh-CN' ? '导出原图和图片索引，不包含账号、标签、配置或密钥。' : 'Export images and their index only; accounts, tags, settings and secrets are excluded.') : t('storage.backup.exportSubtitle') }}
         </p>
       </div>
     </div>
@@ -60,7 +60,7 @@ const { formatFileSize } = useFileSize()
             {{ estimate.imageCount }} · {{ formatFileSize(estimate.imageBytes) }}
           </dd>
         </div>
-        <div class="flex items-baseline justify-between gap-2">
+        <div v-if="estimate.scope !== 'images-and-index'" class="flex items-baseline justify-between gap-2">
           <dt class="text-muted">
             {{ t('storage.backup.estimateDatabaseSnapshotLabel') }}
           </dt>
@@ -94,7 +94,7 @@ const { formatFileSize } = useFileSize()
           {{ t('storage.backup.exportIncludesTitle') }}
         </p>
         <ul class="mt-2 space-y-1.5 text-xs leading-relaxed text-muted">
-          <li class="flex items-start gap-2">
+          <li v-if="estimate.scope !== 'images-and-index'" class="flex items-start gap-2">
             <UIcon
               name="i-lucide-check"
               class="mt-0.5 size-3.5 shrink-0 text-primary"

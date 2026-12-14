@@ -148,6 +148,7 @@ function onViewJob(job: BackupJobItem) {
       <StorageBackupRestoreCard
         class="h-full"
         :packages="packages"
+        :image-only="estimate?.scope === 'images-and-index'"
         :busy="anyJobBusy"
         :restore-busy="restoreBusy"
         :active-job="restoreBusy ? activeJob : null"

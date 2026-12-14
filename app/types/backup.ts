@@ -18,6 +18,7 @@ export interface BackupJobItem {
 }
 
 export interface BackupEstimate {
+  scope?: 'images-and-index'
   imageCount: number
   imageBytes: number
   databaseBytes: number
@@ -31,6 +32,9 @@ export interface BackupPackageItem {
 }
 
 export interface BackupRestorePreview {
+  scope?: 'images-and-index'
+  missingOwners?: number
+  targetBackendId?: string
   imageCount: number
   imageBytes: number
   newImages: number
