@@ -1,42 +1,25 @@
 # syntax=docker/dockerfile:1
-
-FROM node:22-alpine AS build
-
-WORKDIR /app
-
-# package-lock.json 由 npm 11 生成；镜像自带 npm 10，需对齐后再 npm ci
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
+WORKDIR /src
 RUN npm install -g npm@11.12.1
-
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci
-
 COPY . .
-RUN npm run build
+RUN npm ci && npm run build
 
-FROM node:22-alpine
+FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS backend
+ARG TARGETOS
+ARG TARGETARCH
+ENV GOTOOLCHAIN=local
+WORKDIR /src
+COPY backend/ .
+COPY --from=frontend /src/.output/public/ ./web/
+RUN go mod download && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -tags nodynamic -trimpath -ldflags="-s -w" -o /pichost .
 
-WORKDIR /app
-
-ENV NODE_ENV=production \
-    NITRO_PORT=6892 \
-    DATA_DIR=/data
-
-COPY --from=build /app/.output ./.output
-COPY --from=build /app/server/utils ./server/utils
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/package.json ./package.json
-COPY server/cli/reset-password.mjs ./server/cli/reset-password.mjs
-COPY server/cli/slider.mjs ./server/cli/slider.mjs
-COPY server/cli/clear-domains.mjs ./server/cli/clear-domains.mjs
-COPY server/cli/backup-cli-loader.mjs ./server/cli/backup-cli-loader.mjs
-COPY server/cli/backup-export.mjs ./server/cli/backup-export.mjs
-COPY server/cli/backup-restore.mjs ./server/cli/backup-restore.mjs
-COPY server/cli/storage-sync.mjs ./server/cli/storage-sync.mjs
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
-
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates && addgroup -S -g 10001 pichost && adduser -S -u 10001 -G pichost pichost && mkdir -p /data-v2 && chown pichost:pichost /data-v2
+COPY --from=backend /pichost /usr/local/bin/pichost
+ENV DATA_DIR=/data-v2 PORT=6892
+USER 10001:10001
 EXPOSE 6892
-VOLUME /data
-
-ENTRYPOINT ["/docker-entrypoint.sh"]
+VOLUME ["/data-v2"]
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O /dev/null "http://127.0.0.1:$PORT/api/health" || exit 1
+ENTRYPOINT ["/usr/local/bin/pichost"]

@@ -32,7 +32,7 @@ const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
 
-//go:embed web
+//go:embed all:web
 var webFS embed.FS
 
 type M = map[string]any

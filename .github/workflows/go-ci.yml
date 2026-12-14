@@ -1,12 +1,7 @@
 name: Go development CI
 on:
   push:
-    paths:
-      - 'backend/**'
-      - 'Dockerfile.go'
-      - 'nuxt.config.ts'
-      - '.github/workflows/go-ci.yml'
-      - 'app/**'
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,32 +11,32 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    env:
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23.x'
           cache: false
-      - name: Resolve pinned dependencies
-        env:
-          GOTOOLCHAIN: local
+      - run: go mod tidy
+      - name: Dependency lock
         run: |
-          go mod tidy
-          echo 'PICHOST_GOMOD_BEGIN'
+          echo PICHOST_GOMOD_BEGIN
           cat go.mod
-          echo 'PICHOST_GOMOD_END'
-          echo 'PICHOST_GOSUM_BEGIN'
+          echo PICHOST_GOMOD_END
+          echo PICHOST_GOSUM_BEGIN
           cat go.sum
-          echo 'PICHOST_GOSUM_END'
+          echo PICHOST_GOSUM_END
       - run: go vet -tags nodynamic ./...
       - run: go test -race -tags nodynamic ./...
-      - run: CGO_ENABLED=0 go build -tags nodynamic ./...
+      - run: CGO_ENABLED=0 go build -mod=readonly -tags nodynamic ./...
   docker:
     needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -f Dockerfile.go -t pichost-go:ci .
+      - run: docker build -t pichost-go:ci .
       - name: Container smoke test
         run: |
           docker run -d --name pichost-go -p 127.0.0.1:6893:6892 pichost-go:ci
@@ -51,5 +46,11 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:6893/api/health
-          curl -fsS http://127.0.0.1:6893/ | grep -q '_nuxt'
+          curl -fsS http://127.0.0.1:6893/ > /tmp/pichost.html
+          asset=$(grep -oE '/_nuxt/[^" ]+\.js' /tmp/pichost.html | head -1)
+          test -n "$asset"
+          curl -fsS "http://127.0.0.1:6893$asset" >/tmp/pichost.js
+          test -s /tmp/pichost.js
+          curl -fsS http://127.0.0.1:6893/gallery | grep -q '_nuxt'
           curl -fsS http://127.0.0.1:6893/api/auth/status
+          test "$(docker exec pichost-go id -u)" = 10001
