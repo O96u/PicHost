@@ -99,3 +99,19 @@ Same-host synthetic comparison run 49228938716 (b447012):
 | docker_stats | 109.5MiB / 15.61GiB | 59.04MiB / 15.61GiB |
 
 Short synthetic workload; rerun on the final candidate. Not sustained-load evidence.
+
+## Sustained load and backup recovery validation
+
+Separate workflows `stress-test.yml` and `backup-restore.yml` launch an isolated production native binary with fresh temporary directories and deterministic original PNG fixtures. They never use NAS data, real accounts, remote storage, or production endpoints. Reports contain synthetic data only; no fixture archives are committed.
+
+| Profile | Actual PNG files | Concurrency | Mixed workload duration (after seeding) |
+| --- | ---: | ---: | ---: |
+| smoke | 1000 | 10 | 60 seconds |
+| basic | 1000 | 10 | 5 minutes |
+| medium | 10000 | 50 | 15 minutes |
+| high | 50000 | 100 | 30 minutes |
+| soak | 10000 | 50 | 60 minutes |
+
+Basic runs automatically when the harness changes; longer profiles are manually dispatched on the release candidate. Mixed workloads include original/thumbnail delivery, gallery pagination, search, and independent upload/trash/restore/purge cycles; bounded seed upload retries track expected rate limits. JSON reports record completed operations, elapsed time, bounded latency samples (P50/P95/P99), RSS/HWM/thread samples and errors. Test checks include no unexpected failed operations, every workload category exercised, restart after SIGKILL following completed requests, complete original-file SHA256 and SQLite integrity/foreign keys, no orphan originals or incomplete local journal/staging files. Small deterministic images are not a real-world photo workload. The result does not establish absence of leaks, crash recovery during an active write, or NAS capacity; inspect RSS trends and latency rather than assuming a single fixed threshold.
+
+Backup verification uses 1000 actual images by default and two accounts, tags, quota, a trash entry and a manage token. It creates and downloads both archive types via HTTP, restores the image archive into a fresh initialized service (matching accounts; image archives do not restore tag assignments), repeats skip-conflict restore, rejects truncated image archives, then restores encrypted site data offline with the executable. Checks include incorrect password, corrupted/truncated ciphertext, existing-target protection, complete hash and metadata comparison, SQLite integrity, login and account visibility, revoked old sessions/tokens and regenerated token, and HTTP retrieval of every restored original. Real device/provider restore, disk exhaustion and kill during active restore remain separate gates. No result is claimed until Actions finishes; attach the report from the exact candidate SHA before RC.
