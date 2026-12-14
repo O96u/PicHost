@@ -114,6 +114,10 @@ async function openTrash() {
   await loadTrash()
 }
 
+function selectTrashPage() {
+  trashSelected.value = trashItems.value.map(item => item.key)
+}
+
 function selectTrash(key: string, value: boolean) {
   trashSelected.value = value
     ? [...new Set([...trashSelected.value, key])]
@@ -680,7 +684,7 @@ watch(isAuthenticated, async (authed, prev) => {
                 variant="outline"
                 :disabled="trashLoading || trashBusy || !trashItems.length"
                 :label="locale === 'zh-CN' ? '选择本页' : 'Select page'"
-                @click="trashSelected = trashItems.map(item => item.key)"
+                @click="selectTrashPage"
               />
               <UButton
                 size="xs"

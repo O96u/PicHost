@@ -32,7 +32,7 @@ func verifyPassword(p,hash string)bool{
  b,e:=scrypt.Key([]byte(p),[]byte(s),32768,8,1,32);return e==nil&&subtle.ConstantTimeCompare(b,expected)==1
 }
 func (a *app) createSession(w http.ResponseWriter,r *http.Request,u *user)error{
- raw:=randomToken(32);_,e:=a.db.Exec("INSERT INTO sessions(token_hash,user_id,expires) VALUES(?,?,?)",digest(raw),u.ID,time.Now().Add(7*24*time.Hour).Unix());if e!=nil{return e}
+ raw:=randomToken(32);res,e:=a.db.Exec("INSERT INTO sessions(token_hash,user_id,expires) SELECT ?,id,? FROM users WHERE id=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",digest(raw),time.Now().Add(7*24*time.Hour).Unix(),u.ID);if e!=nil{return e};if n,_:=res.RowsAffected();n!=1{return sql.ErrNoRows}
  _,_=a.db.Exec("DELETE FROM sessions WHERE expires<=?",time.Now().Unix())
  http.SetCookie(w,&http.Cookie{Name:sessionCookie,Value:raw,Path:"/",HttpOnly:true,Secure:strings.HasPrefix(a.origin(r),"https://"),SameSite:http.SameSiteLaxMode,MaxAge:604800})
  return nil
@@ -56,6 +56,7 @@ func (a *app) account(w http.ResponseWriter,r *http.Request,b authBody,setup boo
  }
  res,e:=tx.Exec("INSERT INTO users(username,password_hash,role) VALUES(?,?,?)",b.Username,hash,role);if e!=nil{fail(w,409,"CONFLICT","Username unavailable");return}
  id,e:=res.LastInsertId();if e!=nil{internal(w,e);return}
+ if e=initUserPolicy(tx,id,role,nil,"");e!=nil{internal(w,e);return}
  if setup{for k,v:=range map[string]string{"allow_registration":fmt.Sprint(b.AllowRegistration),"siteBaseUrl":strings.TrimRight(b.SiteBaseURL,"/"),"imageBaseUrl":strings.TrimRight(b.ImageBaseURL,"/"),"domainSeparation":fmt.Sprint(b.DomainSeparation)}{if _,e=tx.Exec(settingSQL,k,v);e!=nil{internal(w,e);return}}}
  if e=tx.Commit();e!=nil{internal(w,e);return}
  u:=&user{ID:id,Username:b.Username,Role:role};if e=a.createSession(w,r,u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
@@ -78,8 +79,9 @@ func (a *app) login(w http.ResponseWriter,r *http.Request){
  if !a.verifyLogin(r,b){bad(w,"Captcha invalid");return}
  if !a.authWork(w){return};defer func(){<-a.authSlots}()
  var u user;var hash string
- e:=a.db.QueryRow("SELECT id,username,role,password_hash FROM users WHERE username=?",strings.TrimSpace(b.Username)).Scan(&u.ID,&u.Username,&u.Role,&hash)
+ e:=a.db.QueryRow("SELECT id,username,role,password_hash FROM users WHERE username=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",strings.TrimSpace(b.Username)).Scan(&u.ID,&u.Username,&u.Role,&hash)
  if e==sql.ErrNoRows||!verifyPassword(b.Password,hash){fail(w,401,"UNAUTHORIZED","Invalid credentials");return};if e!=nil{internal(w,e);return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();var fresh string;if e=a.db.QueryRow("SELECT password_hash FROM users WHERE id=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",u.ID).Scan(&fresh);e!=nil||fresh!=hash{fail(w,401,"UNAUTHORIZED","Credentials changed");return}
  if e=a.createSession(w,r,&u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
 }
 func (a *app) logout(w http.ResponseWriter,r *http.Request){
@@ -92,9 +94,9 @@ func (a *app) password(w http.ResponseWriter,r *http.Request){
  if !validPassword(b.NewPassword)||b.CurrentPassword==b.NewPassword{bad(w,"Invalid new password");return}
  var old string;if e:=a.db.QueryRow("SELECT password_hash FROM users WHERE id=?",u.ID).Scan(&old);e!=nil{internal(w,e);return}
  if !verifyPassword(b.CurrentPassword,old){fail(w,401,"UNAUTHORIZED","Invalid current password");return}
- hash,e:=passwordHash(b.NewPassword);if e!=nil{internal(w,e);return};tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
+ hash,e:=passwordHash(b.NewPassword);if e!=nil{internal(w,e);return};a.storageMu.Lock();defer a.storageMu.Unlock();if a.current(r)==nil{fail(w,401,"UNAUTHORIZED","Session revoked");return};tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  res,e:=tx.Exec("UPDATE users SET password_hash=? WHERE id=? AND password_hash=?",hash,u.ID,old);if e!=nil{internal(w,e);return};if n,_:=res.RowsAffected();n!=1{fail(w,409,"CONFLICT","Password changed concurrently");return}
- if _,e=tx.Exec("DELETE FROM sessions WHERE user_id=?",u.ID);e!=nil{internal(w,e);return};if e=tx.Commit();e!=nil{internal(w,e);return}
+ if _,e=tx.Exec("DELETE FROM sessions WHERE user_id=?",u.ID);e!=nil{internal(w,e);return};if _,e=tx.Exec("DELETE FROM tokens WHERE user_id=?",u.ID);e!=nil{internal(w,e);return};if e=tx.Commit();e!=nil{internal(w,e);return}
  if e=a.createSession(w,r,u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true})
 }
 func (a *app) captcha(w http.ResponseWriter,r *http.Request){
@@ -125,6 +127,7 @@ func (a *app) tokenInfo(w http.ResponseWriter,r *http.Request){
 func (a *app) regenerate(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
  scope:="upload";if r.ContentLength!=0{var b struct{Scope string};if !readJSON(w,r,&b){return};if b.Scope!=""{scope=b.Scope}};if scope!="upload"&&scope!="manage"{bad(w,"Invalid token scope");return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();if a.current(r)==nil{fail(w,401,"UNAUTHORIZED","Session revoked");return}
  raw:=randomToken(32);tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("DELETE FROM tokens WHERE user_id=?",u.ID);e!=nil{internal(w,e);return}
  if _,e=tx.Exec("INSERT INTO tokens(user_id,token_hash,prefix,scope,created_at) VALUES(?,?,?,?,?)",u.ID,digest(raw),raw[:8],scope,now());e!=nil{internal(w,e);return}

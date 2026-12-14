@@ -11,6 +11,7 @@ import (
  "os"
  "strconv"
  "strings"
+ "sync"
  "time"
  "github.com/aws/aws-sdk-go-v2/aws"
  "github.com/aws/aws-sdk-go-v2/service/s3"
@@ -57,18 +58,19 @@ func (b backend) validate()error{
  };return nil
 }
 func (a *app) storageList(w http.ResponseWriter,r *http.Request){
- if a.require(w,r,false,false,false)==nil{return}
- bs,e:=a.backends();if e!=nil{internal(w,e);return};out:=[]M{};for _,b:=range bs{out=append(out,M{"id":b.ID,"name":b.Name,"type":b.Type})};jsonOut(w,200,M{"backends":out})
+ u:=a.require(w,r,false,false,false);if u==nil{return}
+ p,e:=a.policy(u.ID);if e!=nil{internal(w,e);return};def:=a.setting("default_backend","local");if p.Backend!=""{def=p.Backend}
+ bs,e:=a.backends();if e!=nil{internal(w,e);return};out:=[]M{};for _,b:=range bs{allowed:=b.Enabled&&(b.ID==def||u.Role=="admin"&&p.Backend=="");out=append(out,M{"id":b.ID,"name":b.Name,"type":b.Type,"uploadAllowed":allowed,"enabled":b.Enabled})};jsonOut(w,200,M{"backends":out,"defaultUploadBackendId":def})
 }
 func (a *app) storageInfo(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return}
  bs,e:=a.backends();if e!=nil{internal(w,e);return};active:=a.setting("default_backend","local");out:=[]M{}
  for _,b:=range bs{
   var count,used int64;if e=a.db.QueryRow("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE backend_id=?",b.ID).Scan(&count,&used);e!=nil{internal(w,e);return}
-  var total,free,percent any;if b.Quota.Valid{total=b.Quota.Int64;free=max(int64(0),b.Quota.Int64-used);percent=float64(used)*100/float64(b.Quota.Int64)}
+  capacity:=a.capacity(b,used)
+  var quota any;if b.Quota.Valid{quota=b.Quota.Int64}
   mask:=M{};if b.Secret.AccessKeyID!=""{mask["accessKeyId"]="********"};if b.Secret.SecretAccessKey!=""{mask["secretAccessKey"]="********"};if b.Secret.BotToken!=""{mask["botToken"]="********"}
-  source:="quota";if b.Type=="local"{source="disk"}
-  out=append(out,M{"id":b.ID,"name":b.Name,"type":b.Type,"config":b.Config,"secretsMasked":mask,"quotaBytes":total,"enabled":b.Enabled,"isDefault":b.ID==active,"sortOrder":0,"servingMode":b.Mode,"publicUrl":b.PublicURL,"usage":M{"count":count,"bytes":used},"capacity":M{"usedBytes":used,"totalBytes":total,"freeBytes":free,"percent":percent,"source":source}})
+  out=append(out,M{"id":b.ID,"name":b.Name,"type":b.Type,"config":b.Config,"secretsMasked":mask,"quotaBytes":quota,"enabled":b.Enabled,"isDefault":b.ID==active,"sortOrder":0,"servingMode":b.Mode,"publicUrl":b.PublicURL,"usage":M{"count":count,"bytes":used},"capacity":capacity,"health":a.health(b.ID)})
  }
  jsonOut(w,200,M{"backends":out,"activeBackendId":active,"envOverride":false})
 }
@@ -80,7 +82,8 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  var b backend;var e error;creating:=r.Method=="POST"
  if creating{b=backend{ID:randomToken(12),Enabled:true,Mode:"proxy"}}else{b,e=a.backend(id);if e!=nil{fail(w,404,"INVALID_REQUEST","Storage backend not found");return}}
  var count int;if e=a.db.QueryRow("SELECT (SELECT COUNT(*) FROM images WHERE backend_id=?)+(SELECT COUNT(*) FROM pending_remote_deletes WHERE backend_id=?)",b.ID,b.ID).Scan(&count);e!=nil{internal(w,e);return}
- if r.Method=="DELETE"{if id=="local"||id==active||count!=0{bad(w,"Storage is in use");return};if _,e=a.db.Exec("DELETE FROM storage_backends WHERE id=?",id);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true});return}
+ var bound int;if e=a.db.QueryRow("SELECT COUNT(*) FROM user_policies WHERE backend_id=?",b.ID).Scan(&bound);e!=nil{internal(w,e);return}
+ if r.Method=="DELETE"{if id=="local"||id==active||count!=0||bound!=0{bad(w,"Storage is in use");return};if _,e=a.db.Exec("DELETE FROM storage_backends WHERE id=?",id);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true});return}
  var p backendPatch;if !readJSON(w,r,&p){return}
  if creating{b.Type=p.Type;if b.Type!="s3"&&b.Type!="telegram"{bad(w,"Invalid backend type");return};b.Name=b.Type}
  if p.Name!=nil{b.Name=strings.TrimSpace(*p.Name)}
@@ -88,29 +91,33 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  if p.Secrets!=nil{
   if p.Secrets.AccessKeyID!=""&&p.Secrets.AccessKeyID!="********"{b.Secret.AccessKeyID=p.Secrets.AccessKeyID};if p.Secrets.SecretAccessKey!=""&&p.Secrets.SecretAccessKey!="********"{b.Secret.SecretAccessKey=p.Secrets.SecretAccessKey};if p.Secrets.BotToken!=""&&p.Secrets.BotToken!="********"{if count>0&&p.Secrets.BotToken!=b.Secret.BotToken{bad(w,"Cannot change bot while objects exist");return};b.Secret.BotToken=p.Secrets.BotToken}
  }
- if p.QuotaBytes!=nil{b.Quota=sql.NullInt64{Int64:*p.QuotaBytes,Valid:true}}
+ if p.QuotaBytes!=nil{if *p.QuotaBytes<0{bad(w,"Invalid quota");return};b.Quota=sql.NullInt64{Int64:*p.QuotaBytes,Valid:*p.QuotaBytes!=0}}
  if p.Enabled!=nil{b.Enabled=*p.Enabled}
  if p.ServingMode!=nil{b.Mode=*p.ServingMode};if p.PublicURL!=nil{b.PublicURL=strings.TrimRight(*p.PublicURL,"/")}
  if b.Config.Region==""&&b.Type=="s3"{b.Config.Region="auto"}
  makeDefault:=p.IsDefault!=nil&&*p.IsDefault
- if !b.Enabled&&(b.ID==active||makeDefault){bad(w,"Default storage must remain enabled");return}
+ if !b.Enabled&&(b.ID==active||makeDefault||bound!=0){bad(w,"Default storage must remain enabled");return}
  if e=b.validate();e!=nil{bad(w,e.Error());return}
  c,_:=json.Marshal(b.Config);s,_:=json.Marshal(b.Secret);sealed,e:=a.seal("storage:"+b.ID,string(s));if e!=nil{internal(w,e);return}
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("INSERT INTO storage_backends("+backendCols+") VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,config=excluded.config,secret=excluded.secret,quota=excluded.quota,enabled=excluded.enabled,serving_mode=excluded.serving_mode,public_url=excluded.public_url",b.ID,b.Name,b.Type,string(c),sealed,b.Quota,b.Enabled,b.Mode,b.PublicURL);e!=nil{internal(w,e);return}
  if makeDefault{if _,e=tx.Exec("UPDATE settings SET value=? WHERE key='default_backend'",b.ID);e!=nil{internal(w,e);return}}
+ if _,e=tx.Exec("DELETE FROM storage_health WHERE backend_id=?",b.ID);e!=nil{internal(w,e);return}
  if e=tx.Commit();e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"id":b.ID})
 }
-var remoteHTTP=&http.Client{Timeout:90*time.Second,CheckRedirect:func(req *http.Request,via []*http.Request)error{return http.ErrUseLastResponse}}
+var remoteHTTP=&http.Client{Timeout:90*time.Second,Transport:remoteTransport(),CheckRedirect:func(req *http.Request,via []*http.Request)error{return http.ErrUseLastResponse}}
+func remoteTransport()*http.Transport{t:=http.DefaultTransport.(*http.Transport).Clone();t.MaxIdleConns=64;t.MaxIdleConnsPerHost=8;t.MaxConnsPerHost=16;t.ResponseHeaderTimeout=30*time.Second;t.TLSHandshakeTimeout=10*time.Second;return t}
+var s3Cache=struct{sync.Mutex;clients map[string]*s3.Client}{clients:map[string]*s3.Client{}}
 func (b backend) s3client()*s3.Client{
+ raw,_:=json.Marshal([]any{b.Config,b.Secret});key:=digest(string(raw));s3Cache.Lock();defer s3Cache.Unlock();if c:=s3Cache.clients[key];c!=nil{return c};if len(s3Cache.clients)>=64{for k:=range s3Cache.clients{delete(s3Cache.clients,k);break}}
  creds:=aws.CredentialsProviderFunc(func(context.Context)(aws.Credentials,error){return aws.Credentials{AccessKeyID:b.Secret.AccessKeyID,SecretAccessKey:b.Secret.SecretAccessKey,Source:"PicHost"},nil})
- return s3.New(s3.Options{Region:b.Config.Region,Credentials:creds,BaseEndpoint:aws.String(b.Config.Endpoint),UsePathStyle:b.Config.ForcePathStyle,HTTPClient:remoteHTTP})
+ c:=s3.New(s3.Options{Region:b.Config.Region,Credentials:creds,BaseEndpoint:aws.String(b.Config.Endpoint),UsePathStyle:b.Config.ForcePathStyle,HTTPClient:remoteHTTP});s3Cache.clients[key]=c;return c
 }
 func (b backend) objectKey(key string)string{if p:=strings.Trim(b.Config.Prefix,"/");p!=""{return p+"/"+key};return key}
 func (b backend) put(ctx context.Context,key string,f staged)(string,error){
  if b.Type=="telegram"{return b.telegramPut(ctx,key,f)}
  in,e:=os.Open(f.path);if e!=nil{return "",e};defer in.Close()
- _,e=b.s3client().PutObject(ctx,&s3.PutObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key)),Body:in,ContentLength:aws.Int64(f.size),ContentType:aws.String(f.mime)})
+ _,e=b.s3client().PutObject(ctx,&s3.PutObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key)),Body:in,ContentLength:aws.Int64(f.size),ContentType:aws.String(f.mime),IfNoneMatch:aws.String("*")})
  return "",e
 }
 func (b backend) remove(ctx context.Context,key,ref string)error{
@@ -139,11 +146,7 @@ func (b backend) serve(w http.ResponseWriter,r *http.Request,key,mime,ref string
 }
 func (a *app) storageTest(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};b,e:=a.backend(r.PathValue("id"));if e!=nil{fail(w,404,"INVALID_REQUEST","Storage not found");return}
- ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
- switch b.Type{case "local":f,err:=os.CreateTemp(a.dir,"test-");e=err;if err==nil{f.Close();e=os.Remove(f.Name())}
- case "s3":_,e=b.s3client().HeadBucket(ctx,&s3.HeadBucketInput{Bucket:aws.String(b.Config.Bucket)})
- case "telegram":e=b.telegramTest(ctx)}
- msg:="Connection successful";if e!=nil{msg="Connection failed"};jsonOut(w,200,M{"ok":e==nil,"message":msg})
+ h:=a.probeStorage(r.Context(),b);jsonOut(w,200,h)
 }
 func (a *app) cleanupRemote(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};a.storageMu.Lock();defer a.storageMu.Unlock()

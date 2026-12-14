@@ -135,7 +135,7 @@ func (a *app) backupRestore(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) restoreArchive(ctx context.Context,id,path,mode string)error{
  dir,e:=os.MkdirTemp(filepath.Join(a.dir,"staging"),"restore-");if e!=nil{return e};defer os.RemoveAll(dir)
- items:=[]restoredObject{};owners:=map[string]int64{};total:=0;var bytesNeeded int64
+ items:=[]restoredObject{};owners:=map[string]int64{};userBytes:=map[int64]int64{};total:=0;var bytesNeeded int64
  _,e=a.readArchive(ctx,path,func(v archiveImage,in io.Reader)error{
   total++;var owner int64
   if e:=a.db.QueryRow("SELECT id FROM users WHERE username=?",v.Username).Scan(&owner);e!=nil{return errors.New("Restore requires existing matching users")}
@@ -145,8 +145,9 @@ func (a *app) restoreArchive(ctx context.Context,id,path,mode string)error{
   f,e:=a.stage(in,v.Name);if e!=nil{return e};defer os.Remove(f.path)
   if f.mime!=v.Mime||f.size!=v.Size{return errors.New("Image content mismatch")}
   dest:=filepath.Join(dir,fmt.Sprint(total));if e=os.Rename(f.path,dest);e!=nil{return e}
-  items=append(items,restoredObject{archiveImage:v,path:dest,width:f.width,height:f.height});bytesNeeded+=v.Size;return nil
+  items=append(items,restoredObject{archiveImage:v,path:dest,width:f.width,height:f.height});bytesNeeded+=v.Size;userBytes[owner]+=v.Size;return nil
  });if e!=nil{return e}
+ for owner,n:=range userBytes{if e=a.checkUserQuota(owner,n);e!=nil{return e}}
  b,e:=a.backend("local");if e!=nil{return e};if b.Quota.Valid{var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id='local'").Scan(&used);e!=nil{return e};if used>b.Quota.Int64||bytesNeeded>b.Quota.Int64-used{return errors.New("Local quota exceeded")}}
  if e=a.progress(id,0,len(items),"Validated archive; restoring local images");e!=nil{return e}
  tx,e:=a.db.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()

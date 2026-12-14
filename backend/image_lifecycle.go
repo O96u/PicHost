@@ -105,6 +105,7 @@ func(a *app) replaceLocal(ctx context.Context,u *user,key string,f staged)error{
  if e:=a.db.QueryRow("SELECT user_id,size,content_type,backend_id FROM images WHERE key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=images.key)",key).Scan(&owner,&oldSize,&mime,&id);e!=nil{return errors.New("Image not found")}
  if u.Role!="admin"&&u.ID!=owner{return errors.New("Image access denied")}
  if id!="local"||mime!=f.mime{return errors.New("Replacement requires local storage and the same image format")}
+ if e:=a.checkUserQuota(owner,f.size-oldSize);e!=nil{return e}
  b,e:=a.backend(id);if e!=nil{return e};if b.Quota.Valid{var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id=?",id).Scan(&used);e!=nil{return e};if used-oldSize+f.size>b.Quota.Int64{return errors.New("Storage quota exceeded")}}
  dest:=a.imagePath(key);old:=filepath.Join(a.dir,"staging","replace-"+randomToken(16))
  if e=os.Link(dest,old);e!=nil{return e};committed:=false;swapped:=false

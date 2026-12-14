@@ -67,7 +67,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
  if r.ContentLength>requestLimit{replyErr(413,"FILE_TOO_LARGE","Request too large");return}
  r.Body=http.MaxBytesReader(w,r.Body,requestLimit)
  reader,e:=r.MultipartReader();if e!=nil{replyErr(400,"INVALID_REQUEST","Multipart request required");return}
- files:=[]staged{};uploadErrors:=[]M{};tagNames:=[]string{};token:="";parts:=0;fileCount:=0
+ files:=[]staged{};uploadErrors:=[]M{};tagNames:=[]string{};token:="";backendID:="";parts:=0;fileCount:=0
  defer func(){for _,f:=range files{os.Remove(f.path)}}()
  for{
   part,e:=reader.NextPart();if e==io.EOF{break};if e!=nil{replyErr(400,"INVALID_REQUEST","Invalid or oversized multipart body");return}
@@ -78,7 +78,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
    f,e:=a.stage(part,part.FileName());if e!=nil{uploadErrors=append(uploadErrors,M{"name":part.FileName(),"error":M{"code":"INVALID_FILE_SIGNATURE","message":e.Error()}})}else if f.size>limit||!a.mimeAllowed(f.mime){os.Remove(f.path);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"INVALID_REQUEST","message":"Image rejected by upload policy"}})}else{files=append(files,f)}
   }else{
    b,e:=io.ReadAll(io.LimitReader(part,8193));if e!=nil||len(b)>8192{replyErr(400,"INVALID_REQUEST","Field too large");return}
-   if field=="token"{token=strings.TrimSpace(string(b))}
+   if field=="token"{token=strings.TrimSpace(string(b))};if field=="backendId"{backendID=strings.TrimSpace(string(b))}
    if field=="tagNames"{var arr []string;if json.Unmarshal(b,&arr)==nil{tagNames=append(tagNames,arr...)}else if len(b)>0{tagNames=append(tagNames,string(b))}}
   }
   if e=part.Close();e!=nil{replyErr(400,"INVALID_REQUEST","Invalid multipart body");return}
@@ -93,7 +93,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
   if e=r.Context().Err();e!=nil{return}
   processed,e:=a.processUpload(f);if e!=nil{uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Image processing failed"}});continue};if processed.path!=f.path{defer os.Remove(processed.path)}
   if processed.size>limit{uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"FILE_TOO_LARGE","message":"Processed file exceeds upload limit"}});continue}
-  i,tags,e:=a.storeImage(r.Context(),processed,u,source,tagNames);if e!=nil{slogImageError(e);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Storage failed"}});continue}
+  i,tags,e:=a.storeImageTo(r.Context(),processed,u,source,tagNames,backendID);if e!=nil{slogImageError(e);code,msg:="UPLOAD_FAILED","Storage failed";if errors.Is(e,errQuota){code="QUOTA_EXCEEDED";msg=e.Error()}else if errors.Is(e,errStorageDenied){code="FORBIDDEN";msg=e.Error()};uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":code,"message":msg}});continue}
   items=append(items,a.item(r,i,tags,u.Role=="admin"))
  }
  if easy{if len(items)==0{replyErr(400,"UPLOAD_FAILED","Image rejected");return};i:=items[0];jsonOut(w,200,M{"result":"success","code":200,"url":i["url"],"srcName":i["originalName"],"thumb":i["url"],"del":""});return}
@@ -101,16 +101,24 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
 }
 func slogImageError(e error){fmt.Fprintln(os.Stderr,"image operation:",e)}
 func (a *app) storeImage(ctx context.Context,f staged,u *user,source string,names []string)(imageRow,[]M,error){
+ return a.storeImageTo(ctx,f,u,source,names,"")
+}
+func (a *app) storeImageTo(ctx context.Context,f staged,u *user,source string,names []string,requested string)(imageRow,[]M,error){
  ext:=imageExtension(f.mime)
  key:="images/"+time.Now().UTC().Format("2006/01")+"/"+randomToken(16)+"."+ext
  i:=imageRow{Key:key,UserID:u.ID,Name:f.name,Mime:f.mime,Size:f.size,At:now(),Source:source,Username:u.Username}
  a.storageMu.Lock();defer a.storageMu.Unlock()
- b,e:=a.backend(a.setting("default_backend","local"));if e!=nil||!b.Enabled{return i,nil,errors.New("Default storage unavailable")}
+ b,e:=a.uploadBackend(u,requested);if e!=nil{return i,nil,e}
  i.BackendID=b.ID;i.BackendName=b.Name;i.BackendType=b.Type
  if f.hash!=""&&a.setting("deduplicateImages","true")=="true"{existing,found,e:=a.findDuplicate(ctx,u,b,f.hash,names);if e!=nil{return i,nil,e};if found{tags,e:=a.tagsForImage(existing.Key);return existing,tags,e}}
+ if e=a.checkUserQuota(u.ID,f.size);e!=nil{return i,nil,e}
  var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id=?",b.ID).Scan(&used);e!=nil{return i,nil,e}
- if b.Quota.Valid&&(used>b.Quota.Int64||f.size>b.Quota.Int64-used){return i,nil,errors.New("Storage quota exceeded")}
+ if b.Quota.Valid&&(used>b.Quota.Int64||f.size>b.Quota.Int64-used){return i,nil,fmt.Errorf("%w: storage capacity exceeded",errQuota)}
  dest:=a.imagePath(key)
+ var ref string;written:=false;committed:=false
+ defer func(){if written&&!committed{if b.Type=="local"{_ = os.Remove(dest)}else if e:=b.remove(context.Background(),key,ref);e!=nil{_,_=a.db.Exec("INSERT OR IGNORE INTO pending_remote_deletes(key,backend_id,ref) VALUES(?,?,?)",key,b.ID,ref)}}}()
+ // Remote IO is outside SQLite transactions; storageMu still serializes capacity changes.
+ if b.Type=="local"{if e=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return i,nil,e};if e=os.Rename(f.path,dest);e!=nil{return i,nil,e}}else{ref,e=b.put(ctx,key,f);if e!=nil{return i,nil,e}};written=true
  tx,e:=a.db.BeginTx(ctx,nil);if e!=nil{return i,nil,e};defer tx.Rollback()
  if _,e=tx.Exec("INSERT INTO images(key,user_id,original_name,content_type,size,uploaded_at,source,backend_id) VALUES(?,?,?,?,?,?,?,?)",i.Key,i.UserID,i.Name,i.Mime,i.Size,i.At,i.Source,b.ID);e!=nil{return i,nil,e}
  for _,name:=range names{
@@ -119,12 +127,8 @@ func (a *app) storeImage(ctx context.Context,f staged,u *user,source string,name
  }
  if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?)",key,f.hash,f.width,f.height);e!=nil{return i,nil,e}
  if e=record(tx,i,"upload");e!=nil{return i,nil,e}
- var ref string
- if b.Type=="local"{if e=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return i,nil,e};if e=os.Rename(f.path,dest);e!=nil{return i,nil,e}}else{
-  ref,e=b.put(ctx,key,f);if e!=nil{return i,nil,e}
-  if _,e=tx.Exec("INSERT INTO remote_objects(image_key,ref) VALUES(?,?)",key,ref);e!=nil{_ = b.remove(context.Background(),key,ref);return i,nil,e}
- }
- if e=tx.Commit();e!=nil{if b.Type=="local"{_ = os.Remove(dest)}else{_ = b.remove(context.Background(),key,ref)};return i,nil,e}
+ if b.Type!="local"{if _,e=tx.Exec("INSERT INTO remote_objects(image_key,ref) VALUES(?,?)",key,ref);e!=nil{return i,nil,e}}
+ if e=tx.Commit();e!=nil{return i,nil,e};committed=true
  tags,e:=a.tagsForImage(key);return i,tags,e
 }
 func record(tx *sql.Tx,i imageRow,action string)error{

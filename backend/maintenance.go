@@ -48,14 +48,18 @@ func (a *app) pruneThumbsLocked(){
  for i,x:=range items{if total<=maxCache&&len(items)-i<=10000{break};if os.Remove(filepath.Join(dir,x.name))==nil{total-=x.size}}
 }
 func (a *app) maintenance(ctx context.Context){
- tick:=time.NewTicker(time.Hour);defer tick.Stop()
+ tick:=time.NewTicker(5*time.Minute);defer tick.Stop()
+ lastCleanup:=time.Time{}
  for{
   if ctx.Err()!=nil{return}
+  a.checkStorageHealth(ctx)
+  if time.Since(lastCleanup)>=time.Hour{lastCleanup=time.Now()
   a.backfillImageHashes(ctx)
   a.purgeExpiredTrash(ctx)
   n:=a.cleanupExpired(ctx);if n>0{slog.Info("expired images removed","count",n)}
   a.thumbMu.Lock();a.pruneThumbsLocked();a.thumbMu.Unlock()
   if days:=a.intSetting("logRetentionDays",30);days>0{_,e:=a.db.Exec("DELETE FROM activity_logs WHERE id IN (SELECT id FROM activity_logs WHERE created_at<? ORDER BY id LIMIT 1000)",time.Now().UTC().AddDate(0,0,-days).Format("2006-01-02T15:04:05.000Z"));if e!=nil{slog.Error("log cleanup failed","error",e)}}
+  }
   select{case <-ctx.Done():return;case <-tick.C:}
  }
 }

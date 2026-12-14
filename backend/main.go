@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.5"
+const version = "2.0.0-alpha.6"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -52,7 +52,7 @@ type app struct {
  limits map[string]window
  captchas map[string]challenge
  uploadSlots chan struct{}
- trustedProxy bool
+ trustedProxies []*net.IPNet
 }
 type window struct { n int; until time.Time }
 type challenge struct { target int; until time.Time; confirmed bool }
@@ -63,13 +63,17 @@ PRAGMA foreign_keys=ON;
 PRAGMA journal_mode=WAL;
 PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','user')), auto_delete_days INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS user_policies(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,disabled INTEGER NOT NULL DEFAULT 0,quota_bytes INTEGER NOT NULL DEFAULT 0,backend_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
 CREATE TABLE IF NOT EXISTS tokens(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT UNIQUE NOT NULL, prefix TEXT NOT NULL,scope TEXT NOT NULL CHECK(scope IN ('upload','manage')),created_at TEXT NOT NULL);
+DELETE FROM tokens WHERE id NOT IN (SELECT MAX(id) FROM tokens GROUP BY user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS tokens_one_per_user ON tokens(user_id);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS storage_backends(id TEXT PRIMARY KEY,name TEXT NOT NULL,type TEXT NOT NULL,config TEXT NOT NULL,secret TEXT NOT NULL,quota INTEGER,enabled INTEGER NOT NULL DEFAULT 1,serving_mode TEXT NOT NULL DEFAULT 'proxy',public_url TEXT NOT NULL DEFAULT '');
 INSERT OR IGNORE INTO storage_backends(id,name,type,config,secret) VALUES('local','Local','local','{}','{}');
 INSERT OR IGNORE INTO settings(key,value) VALUES('default_backend','local');
+CREATE TABLE IF NOT EXISTS storage_health(backend_id TEXT PRIMARY KEY REFERENCES storage_backends(id) ON DELETE CASCADE,ok INTEGER NOT NULL,latency_ms INTEGER NOT NULL,checked_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),original_name TEXT NOT NULL,content_type TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,source TEXT NOT NULL CHECK(source IN ('web','api')),backend_id TEXT NOT NULL DEFAULT 'local');
 CREATE TABLE IF NOT EXISTS image_details(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,sha256 TEXT NOT NULL DEFAULT '',width INTEGER NOT NULL DEFAULT 0,height INTEGER NOT NULL DEFAULT 0,display_name TEXT NOT NULL DEFAULT '',expires_at TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS image_details_hash ON image_details(sha256);
@@ -103,7 +107,9 @@ func newApp(dir string) (*app,error) {
  if err=os.Chmod(filepath.Join(dir,"pichost-v2.db"),0600);err!=nil{db.Close();return nil,err}
  if _,e:=os.Stat(filepath.Join(dir,"secret.key"));os.IsNotExist(e){var n int;if err=db.QueryRow("SELECT (SELECT COUNT(*) FROM storage_backends WHERE secret LIKE 'enc:v1:%')+(SELECT COUNT(*) FROM settings WHERE key IN ('turnstileSecretKey','capSecret') AND value LIKE 'enc:v1:%')").Scan(&n);err!=nil||n>0{db.Close();return nil,errors.New("Encryption key missing; restore secret.key before starting")}}
  key,err:=loadSecretKey(dir);if err!=nil{db.Close();return nil,err}
- a:=&app{secretKey:key,authSlots:make(chan struct{},2),db:db,dir:dir,limits:map[string]window{},captchas:map[string]challenge{},uploadSlots:make(chan struct{},4),trustedProxy:os.Getenv("TRUST_PROXY")=="true"}
+ proxies,err:=parseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS"));if err!=nil{db.Close();return nil,err}
+ if os.Getenv("TRUST_PROXY")=="true"&&len(proxies)==0{slog.Warn("TRUST_PROXY ignored; configure TRUSTED_PROXY_CIDRS explicitly")}
+ a:=&app{secretKey:key,authSlots:make(chan struct{},2),db:db,dir:dir,limits:map[string]window{},captchas:map[string]challenge{},uploadSlots:make(chan struct{},4),trustedProxies:proxies}
  if err=a.migrateSecrets();err!=nil{db.Close();return nil,err};return a,nil
 }
 func randomToken(n int) string { b:=make([]byte,n);if _,err:=rand.Read(b);err!=nil{panic(err)};return hex.EncodeToString(b) }
@@ -121,7 +127,6 @@ func readJSON(w http.ResponseWriter,r *http.Request,v any)bool{
  return true
 }
 func boundedInt(raw string, fallback,min,max int)int{n,e:=strconv.Atoi(raw);if e!=nil{return fallback};if n<min{return min};if n>max{return max};return n}
-func (a *app) ip(r *http.Request)string{h,_,e:=net.SplitHostPort(r.RemoteAddr);if e!=nil{h=r.RemoteAddr};if a.trustedProxy{if v:=strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"),",")[0]);net.ParseIP(v)!=nil{h=v}};return h}
 func (a *app) rate(key string,max int,ttl time.Duration)bool{
  a.mu.Lock();defer a.mu.Unlock()
  t:=time.Now()
@@ -135,13 +140,13 @@ func (a *app) initialized()bool{var n int;return a.db.QueryRow("SELECT COUNT(*) 
 func (a *app) current(r *http.Request)*user{
  c,e:=r.Cookie(sessionCookie);if e!=nil{return nil}
  var u user
- e=a.db.QueryRow("SELECT u.id,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?",digest(c.Value),time.Now().Unix()).Scan(&u.ID,&u.Username,&u.Role)
+ e=a.db.QueryRow("SELECT u.id,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>? AND NOT EXISTS(SELECT 1 FROM user_policies p WHERE p.user_id=u.id AND p.disabled=1)",digest(c.Value),time.Now().Unix()).Scan(&u.ID,&u.Username,&u.Role)
  if e!=nil{return nil};return &u
 }
 func (a *app) token(raw string,upload bool)*user{
  if raw==""||len(raw)>256{return nil}
  var u user;var scope string
- e:=a.db.QueryRow("SELECT u.id,u.username,u.role,t.scope FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=?",digest(raw)).Scan(&u.ID,&u.Username,&u.Role,&scope)
+ e:=a.db.QueryRow("SELECT u.id,u.username,u.role,t.scope FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND NOT EXISTS(SELECT 1 FROM user_policies p WHERE p.user_id=u.id AND p.disabled=1)",digest(raw)).Scan(&u.ID,&u.Username,&u.Role,&scope)
  if e!=nil||(!upload&&scope!="manage"){return nil};u.Role="user";return &u
 }
 func (a *app) require(w http.ResponseWriter,r *http.Request,api,upload,admin bool)*user{
@@ -154,7 +159,7 @@ func (a *app) require(w http.ResponseWriter,r *http.Request,api,upload,admin boo
 func (a *app) origin(r *http.Request)string{
  if s:=a.setting("siteBaseUrl","");s!=""{return s}
  if s:=os.Getenv("SITE_BASE_URL");s!=""{return strings.TrimRight(s,"/")}
- scheme:="http";if r.TLS!=nil||(a.trustedProxy&&r.Header.Get("X-Forwarded-Proto")=="https"){scheme="https"}
+ scheme:="http";if r.TLS!=nil||(a.trustsPeer(r)&&r.Header.Get("X-Forwarded-Proto")=="https"){scheme="https"}
  return scheme+"://"+a.requestHost(r)
 }
 func (a *app) sameOrigin(r *http.Request)bool{
@@ -177,6 +182,9 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/auth/captcha",a.captcha)
  m.HandleFunc("POST /api/auth/captcha/confirm",a.confirm)
  m.HandleFunc("GET /api/user/api-token",a.tokenInfo)
+ m.HandleFunc("DELETE /api/user/api-token",a.revokeToken)
+ m.HandleFunc("PATCH /api/user/api-token",a.changeTokenScope)
+ m.HandleFunc("GET /api/user/quota",a.quotaAPI)
  m.HandleFunc("POST /api/user/api-token/regenerate",a.regenerate)
  m.HandleFunc("POST /api/settings/api-token/regenerate",a.regenerate)
  m.HandleFunc("GET /api/images",a.list)
@@ -205,6 +213,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/user/settings",a.userSettings)
  m.HandleFunc("PATCH /api/user/settings",a.userSettings)
  m.HandleFunc("GET /api/admin/storage",a.storageInfo)
+ m.HandleFunc("GET /api/admin/storage/templates",a.storageTemplates)
  m.HandleFunc("POST /api/admin/storage",a.storageChange)
  m.HandleFunc("PATCH /api/admin/storage/{id}",a.storageChange)
  m.HandleFunc("DELETE /api/admin/storage/{id}",a.storageChange)

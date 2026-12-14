@@ -10,18 +10,21 @@ import (
  "net/url"
  "os"
  "strings"
+ "sync"
  "time"
 )
 type telegramRef struct { FileID string `json:"file_id"`; MessageID int64 `json:"message_id"` }
+var telegramClients=struct{sync.Mutex;clients map[string]*http.Client}{clients:map[string]*http.Client{}}
 func (b backend) tgClient()*http.Client{
  if b.Config.APIProxyURL==""{return remoteHTTP}
- u,_:=url.Parse(b.Config.APIProxyURL)
- tr:=http.DefaultTransport.(*http.Transport).Clone();tr.Proxy=http.ProxyURL(u)
- return &http.Client{Transport:tr,Timeout:90*time.Second,CheckRedirect:remoteHTTP.CheckRedirect}
+ telegramClients.Lock();defer telegramClients.Unlock();key:=b.Config.APIProxyURL;if c:=telegramClients.clients[key];c!=nil{return c}
+ if len(telegramClients.clients)>=32{for k,c:=range telegramClients.clients{c.CloseIdleConnections();delete(telegramClients.clients,k);break}}
+ u,_:=url.Parse(key);tr:=remoteTransport();tr.Proxy=http.ProxyURL(u)
+ c:=&http.Client{Transport:tr,Timeout:90*time.Second,CheckRedirect:remoteHTTP.CheckRedirect};telegramClients.clients[key]=c;return c
 }
 func (b backend) tgCall(ctx context.Context,method,contentType string,body io.Reader,out any)error{
  req,e:=http.NewRequestWithContext(ctx,"POST","https://api.telegram.org/bot"+b.Secret.BotToken+"/"+method,body);if e!=nil{return errors.New("Telegram request invalid")};req.Header.Set("Content-Type",contentType)
- client:=b.tgClient();if client!=remoteHTTP{defer client.CloseIdleConnections()}
+ client:=b.tgClient()
  resp,e:=client.Do(req);if e!=nil{return errors.New("Telegram request failed")};defer resp.Body.Close()
  var result struct{OK bool; Result json.RawMessage; Description string}
  if e=json.NewDecoder(io.LimitReader(resp.Body,1<<20)).Decode(&result);e!=nil||!result.OK||resp.StatusCode!=200{
@@ -49,6 +52,6 @@ func (b backend) telegramOpen(ctx context.Context,ref string)(io.ReadCloser,erro
  if e:=b.tgJSON(ctx,"getFile",M{"file_id":t.FileID},&info);e!=nil{return nil,e}
  if info.Path==""||strings.ContainsAny(info.Path,"?#\\")||strings.Contains(info.Path,"..")||strings.HasPrefix(info.Path,"/"){return nil,errors.New("Invalid Telegram file path")}
  req,e:=http.NewRequestWithContext(ctx,"GET","https://api.telegram.org/file/bot"+b.Secret.BotToken+"/"+info.Path,nil);if e!=nil{return nil,errors.New("Invalid Telegram download")}
- client:=b.tgClient();resp,e:=client.Do(req);if client!=remoteHTTP{client.CloseIdleConnections()};if e!=nil{return nil,errors.New("Telegram download failed")};if resp.StatusCode!=200{resp.Body.Close();return nil,errors.New("Telegram download failed")};return resp.Body,nil
+ client:=b.tgClient();resp,e:=client.Do(req);if e!=nil{return nil,errors.New("Telegram download failed")};if resp.StatusCode!=200{resp.Body.Close();return nil,errors.New("Telegram download failed")};return resp.Body,nil
 }
 func (b backend) telegramTest(ctx context.Context)error{if e:=b.tgJSON(ctx,"getMe",M{},nil);e!=nil{return e};return b.tgJSON(ctx,"getChat",M{"chat_id":b.Config.ChatID},nil)}

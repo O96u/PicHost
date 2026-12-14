@@ -18,6 +18,8 @@ var configInts=map[string][3]int{
  "loginRateWindowMinutes":{1,1440,15},
  "logRetentionDays":{0,3650,30},
  "trashRetentionDays":{1,365,7},
+ "defaultUserQuotaMiB":{0,1048576,0},
+ "storageHealthIntervalMinutes":{5,1440,60},
  "webpQuality":{1,100,80},
 }
 const defaultMimes="image/jpeg,image/png,image/gif,image/webp,image/svg+xml,image/x-icon"

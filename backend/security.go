@@ -63,7 +63,7 @@ func validateDomains(site,img string,separation bool)error{
  return nil
 }
 func(a *app) requestHost(r *http.Request)string{
- if a.trustedProxy{if v:=strings.TrimSpace(r.Header.Get("X-Forwarded-Host"));v!=""&&!strings.ContainsAny(v,",/\\?# \r\n"){return v}}
+ if a.trustsPeer(r){if v:=strings.TrimSpace(r.Header.Get("X-Forwarded-Host"));v!=""&&!strings.ContainsAny(v,",/\\?# \r\n"){return v}}
  return r.Host
 }
 func hostname(raw string)string{u,e:=url.Parse(raw);if e!=nil{return ""};return strings.ToLower(u.Hostname())}
