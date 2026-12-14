@@ -151,3 +151,23 @@ jobs:
           NPM_RESULT: ${{ steps.npm.outcome }}
           GO_RESULT: ${{ steps.govuln.outcome }}
         run: test "$NPM_RESULT" = success && test "$GO_RESULT" = success
+  s3-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: backend/go.sum
+      - name: Disposable MinIO integration
+        env:
+          PIC_TEST_S3_ENDPOINT: http://127.0.0.1:19000
+          PIC_TEST_S3_ACCESS: pichost-test
+          PIC_TEST_S3_SECRET: pichost-test-secret
+        run: |
+          docker run -d --name minio-ci -p 127.0.0.1:19000:9000 -e MINIO_ROOT_USER="$PIC_TEST_S3_ACCESS" -e MINIO_ROOT_PASSWORD="$PIC_TEST_S3_SECRET" quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          trap 'docker logs minio-ci; docker rm -f minio-ci' EXIT
+          for i in $(seq 1 40); do curl -fsS "$PIC_TEST_S3_ENDPOINT/minio/health/ready" && break; sleep 1; done
+          curl -fsS "$PIC_TEST_S3_ENDPOINT/minio/health/ready"
+          cd backend
+          go test -mod=readonly -tags nodynamic -run '^TestRealS3$' -v -count=1

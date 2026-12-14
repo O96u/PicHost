@@ -1,0 +1,31 @@
+name: Compare v1 and v2 resource use
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'packaging/compare-versions.py'
+      - '.github/workflows/compare-v1.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: acf81404d1069d76f5da45c79154677db140569a
+          path: baseline-v1
+      - name: Build both versions from source
+        run: |
+          docker build -t pichost-v1-baseline baseline-v1
+          mv baseline-v1 "$RUNNER_TEMP/pichost-v1-source"
+          docker build -t pichost-v2-candidate .
+      - name: Run comparable workloads
+        run: python3 packaging/compare-versions.py | tee comparison.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v1-v2-comparison
+          path: comparison.txt
