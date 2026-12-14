@@ -190,6 +190,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/user/quota",a.quotaAPI)
  m.HandleFunc("GET /api/user/upload-policy",a.uploadPolicyAPI)
  m.HandleFunc("GET /api/admin/runtime",a.runtimeAPI)
+ m.HandleFunc("GET /api/version/latest",a.versionAPI)
  m.HandleFunc("POST /api/user/api-token/regenerate",a.regenerate)
  m.HandleFunc("POST /api/settings/api-token/regenerate",a.regenerate)
  m.HandleFunc("GET /api/images",a.list)
@@ -236,7 +237,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /images/{path...}",a.serveImage)
  m.HandleFunc("GET /thumb/images/{path...}",a.thumbnail)
  m.HandleFunc("POST /api/admin/storage/cleanup",a.cleanupRemote)
- m.HandleFunc("/api/",func(w http.ResponseWriter,r *http.Request){fail(w,501,"NOT_IMPLEMENTED","This endpoint is not available in the Go development build")})
+ m.HandleFunc("/api/",func(w http.ResponseWriter,r *http.Request){fail(w,404,"NOT_FOUND","Unknown API endpoint")})
  root,_:=fs.Sub(webFS,"web")
  static:=http.FileServer(http.FS(root))
  m.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){

@@ -253,42 +253,6 @@ export function useAuth() {
     }
   }
 
-  async function migrate(input: {
-    username: string
-    password: string
-    allowRegistration: boolean
-  }): Promise<AuthActionResult> {
-    const validationError = validateAuthInput(input.username, input.password)
-    if (validationError) {
-      return { ok: false, error: t(`auth.errors.${validationError}`) }
-    }
-
-    try {
-      const result = await $fetch<{ success: boolean, user: AuthUser }>(
-        '/api/auth/migrate',
-        {
-          method: 'POST',
-          credentials: 'include',
-          body: {
-            username: input.username.trim(),
-            password: input.password,
-            allowRegistration: input.allowRegistration
-          }
-        }
-      )
-      user.value = result.user
-      status.value = 'authenticated'
-      hasValidatedOnce.value = true
-      await fetchStatus()
-      return { ok: true }
-    } catch (error: unknown) {
-      return {
-        ok: false,
-        error: getFetchErrorMessage(error, t('auth.migrateFailed'))
-      }
-    }
-  }
-
   async function changePassword(
     currentPassword: string,
     newPassword: string
@@ -348,7 +312,6 @@ export function useAuth() {
     login,
     register,
     setup,
-    migrate,
     changePassword,
     logout,
     handleAuthError,

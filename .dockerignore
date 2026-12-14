@@ -7,3 +7,8 @@ data
 dist
 .env
 *.md
+
+data-v2
+backend/backend
+backend/pichost
+dist-v2

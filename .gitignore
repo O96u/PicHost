@@ -45,3 +45,9 @@ dist-fpk/
 docs-site/.vitepress/cache
 docs-site/.vitepress/dist
 docs-site/public/screenshots
+
+# Go runtime data and binaries
+/data-v2/
+/backend/backend
+/backend/pichost
+/dist-v2/

@@ -15,7 +15,7 @@ export default defineNuxtConfig({
     '@nuxtjs/i18n'
   ],
 
-  ssr: process.env.PICHOST_GO_BUILD !== 'true',
+  ssr: false,
 
   devtools: {
     enabled: true
@@ -36,11 +36,7 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     appVersion: pkg.version,
-    devBypassAccess: process.env.DEV_BYPASS_ACCESS === 'true',
-    adminSecret: '',
-    siteBaseUrl: '',
-    imageBaseUrl: '',
-    apiUploadToken: ''
+    public: { appVersion: pkg.version }
   },
 
   devServer: {
@@ -51,7 +47,6 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-06-30',
 
   nitro: {
-    preset: 'node-server',
     publicAssets: [
       {
         baseURL: '/cap',
@@ -59,9 +54,12 @@ export default defineNuxtConfig({
         maxAge: 60 * 60 * 24 * 30
       }
     ],
-    scheduledTasks: {
-      '0 3 * * *': ['auto-delete']
-    }
+    devProxy: {
+      '/api': { target: 'http://127.0.0.1:6892/api', changeOrigin: false },
+      '/images': { target: 'http://127.0.0.1:6892/images', changeOrigin: false },
+      '/thumb': { target: 'http://127.0.0.1:6892/thumb', changeOrigin: false }
+    },
+    prerender: { crawlLinks: false, routes: ['/'] }
   },
 
   vite: {

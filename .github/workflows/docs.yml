@@ -2,7 +2,7 @@ name: docs
 
 on:
   push:
-    branches: [main]
+    branches: [v1]
     paths:
       - 'docs-site/**'
       - 'docs/screenshots/**'
@@ -54,6 +54,7 @@ jobs:
           path: docs-site/.vitepress/dist
 
   deploy:
+    if: github.ref == 'refs/heads/v1'
     needs: build
     runs-on: ubuntu-latest
     permissions:

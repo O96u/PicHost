@@ -4,9 +4,8 @@ import logoDark from '~/assets/image/logo-dark.png'
 import { isPasswordValid } from '~/utils/password-strength'
 import { willActivateDomainSeparation } from '~/utils/domain-separation'
 
-const route = useRoute()
 const router = useRouter()
-const { setup, migrate, fetchStatus } = useAuth()
+const { setup, fetchStatus } = useAuth()
 const toast = useToast()
 const { t, locale } = useI18n()
 
@@ -15,9 +14,6 @@ const domainSeparationDocUrl = computed(() =>
     ? 'https://o96u.github.io/PicHost/en/guide/domain-separation'
     : 'https://o96u.github.io/PicHost/guide/domain-separation'
 )
-
-const needsMigration = ref(false)
-const isMigrate = computed(() => needsMigration.value || route.query.migrate === '1')
 
 const username = ref('')
 const password = ref('')
@@ -28,93 +24,6 @@ const siteBaseUrl = ref('')
 const imageBaseUrl = ref('')
 const loading = ref(false)
 const domainSeparationConfirmOpen = ref(false)
-
-const setupMode = ref<'init' | 'restore'>('init')
-const restoreFile = ref<File | null>(null)
-const restoreFileInput = ref<HTMLInputElement | null>(null)
-const restoreLoading = ref(false)
-const restoreJobId = ref<string | null>(null)
-const restoreProgress = ref({ progress: 0, total: 0, message: '' })
-let restorePollTimer: ReturnType<typeof setInterval> | null = null
-
-function stopRestorePolling() {
-  if (restorePollTimer) {
-    clearInterval(restorePollTimer)
-    restorePollTimer = null
-  }
-}
-
-function pickRestoreFile() {
-  restoreFileInput.value?.click()
-}
-
-function onRestoreFileChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  restoreFile.value = input.files?.[0] ?? null
-  if (input) input.value = ''
-}
-
-async function pollRestoreJob(jobId: string) {
-  try {
-    const data = await $fetch<{ job: { status: string, progress: number, total: number, message: string, error: string | null } }>(
-      `/api/setup/restore/${jobId}`
-    )
-    restoreProgress.value = {
-      progress: data.job.progress,
-      total: data.job.total,
-      message: data.job.message
-    }
-    if (data.job.status === 'done') {
-      stopRestorePolling()
-      restoreLoading.value = false
-      toast.add({
-        title: t('setup.restoreSuccess'),
-        description: t('setup.restoreSecretsHint'),
-        color: 'success'
-      })
-      await router.replace('/')
-      return
-    }
-    if (data.job.status === 'failed') {
-      stopRestorePolling()
-      restoreLoading.value = false
-      toast.add({
-        title: t('setup.restoreFailed'),
-        description: data.job.error ?? data.job.message,
-        color: 'error'
-      })
-    }
-  } catch {
-    stopRestorePolling()
-    restoreLoading.value = false
-    toast.add({ title: t('setup.restoreFailed'), color: 'error' })
-  }
-}
-
-async function submitRestore() {
-  if (!restoreFile.value || restoreLoading.value) return
-  restoreLoading.value = true
-  try {
-    const form = new FormData()
-    form.append('file', restoreFile.value)
-    const data = await $fetch<{ job: { id: string } }>('/api/setup/restore', {
-      method: 'POST',
-      body: form
-    })
-    restoreJobId.value = data.job.id
-    restorePollTimer = setInterval(() => {
-      void pollRestoreJob(data.job.id)
-    }, 1500)
-    await pollRestoreJob(data.job.id)
-  } catch {
-    restoreLoading.value = false
-    toast.add({ title: t('setup.restoreFailed'), color: 'error' })
-  }
-}
-
-onUnmounted(() => {
-  stopRestorePolling()
-})
 
 const domainSeparationWouldActivate = computed(() =>
   willActivateDomainSeparation(
@@ -137,12 +46,7 @@ const canSubmit = computed(() => {
 
 onMounted(async () => {
   const status = await fetchStatus()
-  needsMigration.value = status.needsMigration
-  if (status.legacyMode && !status.needsMigration) {
-    await router.replace('/')
-    return
-  }
-  if (status.initialized && !status.needsMigration) {
+  if (status.initialized) {
     await router.replace('/')
     return
   }
@@ -182,13 +86,11 @@ async function performSubmit() {
       siteBaseUrl: domainSeparation.value ? siteBaseUrl.value.trim() : undefined,
       imageBaseUrl: domainSeparation.value ? imageBaseUrl.value.trim() : undefined
     }
-    const result = isMigrate.value
-      ? await migrate(payload)
-      : await setup(payload)
+    const result = await setup(payload)
 
     if (result.ok) {
       toast.add({
-        title: isMigrate.value ? t('setup.migrateSuccess') : t('setup.initSuccess'),
+        title: t('setup.initSuccess'),
         color: 'success'
       })
       await router.replace('/')
@@ -231,33 +133,16 @@ async function performSubmit() {
             <span class="text-highlighted">Pic</span><span class="text-primary">Host</span>
           </h1>
           <p class="text-sm text-muted">
-            {{ isMigrate ? t('setup.migrateTitle') : t('setup.initTitle') }}
+            {{ t('setup.initTitle') }}
           </p>
         </div>
       </div>
 
-      <div class="mb-6 flex rounded-lg border border-default p-1">
-        <button
-          type="button"
-          class="flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors"
-          :class="setupMode === 'init' ? 'bg-primary text-inverted' : 'text-muted hover:text-default'"
-          @click="setupMode = 'init'"
-        >
-          {{ t('setup.modeInit') }}
-        </button>
-        <button
-          v-if="!isMigrate"
-          type="button"
-          class="flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors"
-          :class="setupMode === 'restore' ? 'bg-primary text-inverted' : 'text-muted hover:text-default'"
-          @click="setupMode = 'restore'"
-        >
-          {{ t('setup.modeRestore') }}
-        </button>
-      </div>
+      <p class="mb-5 text-xs text-muted">
+        {{ locale === 'zh-CN' ? 'v2 需要独立的新数据目录。加密整站备份请先使用离线 restore-site 命令恢复。' : 'v2 requires a new data directory. Restore encrypted site backups offline using restore-site before starting.' }}
+      </p>
 
       <form
-        v-if="setupMode === 'init'"
         class="flex w-full flex-col gap-5"
         @submit.prevent="submit"
       >
@@ -368,7 +253,7 @@ async function performSubmit() {
 
         <UButton
           type="submit"
-          :label="isMigrate ? t('setup.migrateSubmit') : t('setup.initSubmit')"
+          :label="t('setup.initSubmit')"
           icon="i-lucide-user-plus"
           size="lg"
           block
@@ -378,72 +263,6 @@ async function performSubmit() {
         />
       </form>
 
-      <div
-        v-else
-        class="flex w-full flex-col gap-5"
-      >
-        <div class="space-y-1.5">
-          <label class="text-xs text-muted">{{ t('storage.backup.restoreUploadLabel') }}</label>
-          <button
-            type="button"
-            class="flex w-full flex-col items-center gap-1.5 rounded-lg border-2 border-dashed px-3 py-4 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-            :class="restoreFile
-              ? 'border-primary/50 bg-primary/5'
-              : 'border-warning/40 bg-warning/5 hover:border-warning/60 hover:bg-warning/10'"
-            :disabled="restoreLoading"
-            @click="pickRestoreFile"
-          >
-            <div
-              class="flex size-8 items-center justify-center rounded-full"
-              :class="restoreFile ? 'bg-primary/15 text-primary' : 'bg-warning/15 text-warning'"
-            >
-              <UIcon
-                :name="restoreFile ? 'i-lucide-check' : 'i-lucide-upload'"
-                class="size-4.5"
-              />
-            </div>
-            <span class="max-w-full truncate text-sm font-medium text-default">
-              {{ restoreFile?.name ?? t('storage.backup.restoreUpload') }}
-            </span>
-            <span
-              v-if="!restoreFile"
-              class="text-xs text-muted"
-            >
-              {{ t('storage.backup.restoreUploadHint') }}
-            </span>
-          </button>
-        </div>
-
-        <div class="rounded-lg bg-muted/15 px-3 py-2.5 text-xs leading-relaxed text-muted">
-          {{ t('setup.restoreHint') }}
-        </div>
-
-        <StorageBackupJobProgress
-          v-if="restoreLoading"
-          :message="restoreProgress.message || t('setup.restoreSubmit')"
-          :progress="restoreProgress.progress"
-          :total="restoreProgress.total"
-        />
-
-        <UButton
-          :label="t('setup.restoreSubmit')"
-          icon="i-lucide-upload"
-          size="lg"
-          block
-          class="w-full"
-          :loading="restoreLoading"
-          :disabled="!restoreFile"
-          @click="submitRestore"
-        />
-
-        <input
-          ref="restoreFileInput"
-          type="file"
-          accept=".phost.tar.gz,.tar.gz"
-          class="hidden"
-          @change="onRestoreFileChange"
-        >
-      </div>
     </div>
 
     <UModal
