@@ -49,7 +49,7 @@ func(a *app) migrateSecrets()error{
   var check backendSecrets;if e=json.Unmarshal([]byte(x.value),&check);e!=nil{return e}
   encrypted,e:=a.seal("storage:"+x.id,x.value);if e!=nil{return e}
   if _,e=tx.Exec("UPDATE storage_backends SET secret=? WHERE id=?",encrypted,x.id);e!=nil{return e}
- };if e=tx.Commit();e!=nil{return e};for _,k:=range []string{"turnstileSecretKey","capSecret"}{if v:=a.setting(k,"");v!=""{if _,e=a.unseal("setting:"+k,v);e!=nil{return e}}};return nil
+ };if e=tx.Commit();e!=nil{return e};for _,k:=range []string{"turnstileSecretKey","capSecret","cdnPurgeConfig"}{if v:=a.setting(k,"");v!=""{if _,e=a.unseal("setting:"+k,v);e!=nil{return e}}};return nil
 }
 func(a *app) authWork(w http.ResponseWriter)bool{select{case a.authSlots<-struct{}{}:return true;default:fail(w,429,"RATE_LIMIT","Authentication busy");return false}}
 func originURL(raw string)(*url.URL,error){

@@ -127,6 +127,7 @@ function remove(index: number) {
           @click="add"
         />
       </div>
+      <SettingsCdnPurge />
       <p class="text-xs text-muted">
         {{ tr('请遵守源站 Cache-Control，不要强制缓存受保护图片。国内节点通常需要备案。', 'Respect origin Cache-Control. Mainland China generally requires ICP filing.') }}
       </p>

@@ -100,6 +100,27 @@ CREATE TABLE IF NOT EXISTS local_file_journal(image_key TEXT PRIMARY KEY,kind TE
 CREATE TABLE IF NOT EXISTS backup_reports(job_id TEXT PRIMARY KEY,report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS retained_copies(image_key TEXT NOT NULL,backend_id TEXT NOT NULL,ref TEXT NOT NULL,sha256 TEXT NOT NULL,size INTEGER NOT NULL,PRIMARY KEY(image_key,backend_id));
 CREATE TABLE IF NOT EXISTS backup_jobs(id TEXT PRIMARY KEY,type TEXT NOT NULL,status TEXT NOT NULL,progress INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',payload TEXT NOT NULL DEFAULT '{}',archive TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,finished_at TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS cdn_purge_queue(path TEXT PRIMARY KEY,generation TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL DEFAULT 0);
+CREATE TRIGGER IF NOT EXISTS cdn_purge_delete BEFORE DELETE ON images WHEN EXISTS(SELECT 1 FROM settings WHERE key='cdnPurgeConfig' AND value!='') BEGIN
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/'||OLD.key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/thumb/'||OLD.key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) SELECT '/thumb/'||OLD.key||'?v='||substr((SELECT sha256 FROM image_details WHERE image_key=OLD.key),1,16),lower(hex(randomblob(16))) WHERE length((SELECT sha256 FROM image_details WHERE image_key=OLD.key))>=16 ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+END;
+CREATE TRIGGER IF NOT EXISTS cdn_purge_trash AFTER INSERT ON image_trash WHEN EXISTS(SELECT 1 FROM settings WHERE key='cdnPurgeConfig' AND value!='') BEGIN
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/'||NEW.image_key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/thumb/'||NEW.image_key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) SELECT '/thumb/'||NEW.image_key||'?v='||substr((SELECT sha256 FROM image_details WHERE image_key=NEW.image_key),1,16),lower(hex(randomblob(16))) WHERE length((SELECT sha256 FROM image_details WHERE image_key=NEW.image_key))>=16 ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+END;
+CREATE TRIGGER IF NOT EXISTS cdn_purge_restore BEFORE DELETE ON image_trash WHEN EXISTS(SELECT 1 FROM settings WHERE key='cdnPurgeConfig' AND value!='') BEGIN
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/'||OLD.image_key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/thumb/'||OLD.image_key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) SELECT '/thumb/'||OLD.image_key||'?v='||substr((SELECT sha256 FROM image_details WHERE image_key=OLD.image_key),1,16),lower(hex(randomblob(16))) WHERE length((SELECT sha256 FROM image_details WHERE image_key=OLD.image_key))>=16 ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+END;
+CREATE TRIGGER IF NOT EXISTS cdn_purge_details AFTER UPDATE OF sha256,expires_at ON image_details WHEN (OLD.sha256!=NEW.sha256 OR OLD.expires_at!=NEW.expires_at) AND EXISTS(SELECT 1 FROM settings WHERE key='cdnPurgeConfig' AND value!='') BEGIN
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/'||OLD.image_key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) VALUES('/thumb/'||OLD.image_key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+ INSERT INTO cdn_purge_queue(path,generation) SELECT '/thumb/'||OLD.image_key||'?v='||substr(OLD.sha256,1,16),lower(hex(randomblob(16))) WHERE length(OLD.sha256)>=16 ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
+END;
 UPDATE backup_jobs SET status='failed',error='Interrupted by restart',finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status IN ('pending','running');
 CREATE INDEX IF NOT EXISTS activity_user_date ON activity_logs(user_id,created_at DESC);
 `
@@ -114,7 +135,7 @@ func newApp(dir string) (*app,error) {
  db.SetMaxOpenConns(1)
  if _,err=db.Exec(schema);err!=nil{db.Close();return nil,err}
  if err=os.Chmod(filepath.Join(dir,"pichost-v2.db"),0600);err!=nil{db.Close();return nil,err}
- if _,e:=os.Stat(filepath.Join(dir,"secret.key"));os.IsNotExist(e){var n int;if err=db.QueryRow("SELECT (SELECT COUNT(*) FROM storage_backends WHERE secret LIKE 'enc:v1:%')+(SELECT COUNT(*) FROM settings WHERE key IN ('turnstileSecretKey','capSecret') AND value LIKE 'enc:v1:%')").Scan(&n);err!=nil||n>0{db.Close();return nil,errors.New("Encryption key missing; restore secret.key before starting")}}
+ if _,e:=os.Stat(filepath.Join(dir,"secret.key"));os.IsNotExist(e){var n int;if err=db.QueryRow("SELECT (SELECT COUNT(*) FROM storage_backends WHERE secret LIKE 'enc:v1:%')+(SELECT COUNT(*) FROM settings WHERE key IN ('turnstileSecretKey','capSecret','cdnPurgeConfig') AND value LIKE 'enc:v1:%')").Scan(&n);err!=nil||n>0{db.Close();return nil,errors.New("Encryption key missing; restore secret.key before starting")}}
  key,err:=loadSecretKey(dir);if err!=nil{db.Close();return nil,err}
  proxies,err:=parseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS"));if err!=nil{db.Close();return nil,err}
  if os.Getenv("TRUST_PROXY")=="true"&&len(proxies)==0{slog.Warn("TRUST_PROXY ignored; configure TRUSTED_PROXY_CIDRS explicitly")}
@@ -239,6 +260,8 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/image-cdn-routes",a.cdnRoutesAPI)
  m.HandleFunc("GET "+cdnProbePath,a.cdnProbe)
  m.HandleFunc("POST /api/admin/cdn-check",a.cdnCheckAPI)
+ m.HandleFunc("GET /api/admin/cdn-purge",a.cdnPurgeAPI)
+ m.HandleFunc("PATCH /api/admin/cdn-purge",a.cdnPurgeAPI)
  m.HandleFunc("GET /api/stats",a.stats)
  m.HandleFunc("GET /api/logs",a.logs)
  m.HandleFunc("DELETE /api/logs",a.clearLogs)
@@ -322,7 +345,8 @@ func main(){
  gate.publish(a.handler())
  maintenanceDone:=make(chan struct{})
  go func(){defer close(maintenanceDone);a.maintenance(ctx)}()
+ cdnDone:=make(chan struct{});go func(){defer close(cdnDone);a.cdnMaintenance(ctx)}()
  slog.Info("PicHost","version",version,"port",port)
  if e=<-served;e!=nil&&!errors.Is(e,http.ErrServerClosed){slog.Error("serve","error",e)}
- stop();<-shutdownDone;<-maintenanceDone;a.stopJobs()
+ stop();<-shutdownDone;<-maintenanceDone;<-cdnDone;a.stopJobs()
 }

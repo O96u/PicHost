@@ -36,7 +36,7 @@ export function useCdnRoutes() {
       for (let i = 0; i < snapshot.length; i += 4) {
         if (revision !== sessionRevision.value) return
         await Promise.all(snapshot.slice(i, i + 4).map(async (route) => {
-          const nonce = crypto.randomUUID()
+          const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
           const start = performance.now()
           try {
             const res = await fetch(route.origin + '/_pichost/cdn-probe?nonce=' + nonce, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) })

@@ -26,7 +26,7 @@ func recoverConfig(dir string,login bool)error{
  u:=url.URL{Scheme:"file",Path:filepath.ToSlash(filepath.Join(dir,"pichost-v2.db")),RawQuery:"mode=rw"}
  db,e:=sql.Open("sqlite",u.String());if e!=nil{return e};defer db.Close()
  tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
- changes:=map[string]string{"siteBaseUrl":"","imageBaseUrl":"","domainSeparation":"false","cdnRoutes":"[]"};if login{changes=map[string]string{"loginVerificationMethod":"slider"}}
+ changes:=map[string]string{"siteBaseUrl":"","imageBaseUrl":"","domainSeparation":"false","cdnRoutes":"[]","cdnPurgeConfig":""};if login{changes=map[string]string{"loginVerificationMethod":"slider"}}
  for k,v:=range changes{if _,e=tx.Exec(settingSQL,k,v);e!=nil{return e}}
  if e=tx.Commit();e!=nil{return e}
  if login{fmt.Println("Login verification reset to slider. Saved provider credentials retained.");return nil}
