@@ -11,7 +11,7 @@ FROM golang:1.23-alpine AS backend
 WORKDIR /src
 COPY backend/ .
 COPY --from=frontend /src/.output/public/ ./web/
-RUN go mod tidy && CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /pichost .
+RUN go mod tidy && CGO_ENABLED=0 go test -tags nodynamic ./... && CGO_ENABLED=0 go build -tags nodynamic -trimpath -ldflags="-s -w" -o /pichost .
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates && addgroup -S pichost && adduser -S -G pichost pichost && mkdir -p /data-v2 && chown pichost:pichost /data-v2

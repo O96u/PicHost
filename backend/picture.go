@@ -15,9 +15,11 @@ import (
  "strconv"
  "strings"
  "unicode"
+ "sync"
  webpenc "github.com/gen2brain/webp"
 )
 
+var webpEncodeMu sync.Mutex
 func hashBytes(data []byte)string{h:=sha256.Sum256(data);return hex.EncodeToString(h[:])}
 func imageExtension(mime string)string{return map[string]string{"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp","image/svg+xml":"svg","image/x-icon":"ico"}[mime]}
 func validDimensions(w,h int)bool{return w>0&&h>0&&int64(w)<=16_000_000/int64(h)}
@@ -124,7 +126,7 @@ func(a *app) processUpload(f staged)(staged,error){
   // APNG has an acTL chunk; preserve animation and avoid flattening it.
   if f.mime!="image/png"||!bytes.Contains(data,[]byte("acTL")){
    img,e:=decodeRaster(data,f.mime);if e!=nil{return f,e}
-   var out bytes.Buffer;if e=webpenc.Encode(&out,img,webpenc.Options{Quality:a.intSetting("webpQuality",80),Method:3});e!=nil{return f,e}
+   var out bytes.Buffer;quality:=a.intSetting("webpQuality",80);webpEncodeMu.Lock();e=webpenc.Encode(&out,img,webpenc.Options{Quality:quality,Method:3});webpEncodeMu.Unlock();if e!=nil{return f,e}
    if mode=="webp"||out.Len()<len(data){data=out.Bytes()}
   }
  }

@@ -9,6 +9,7 @@ export type ErrorCode
     | 'INVALID_FILE_SIGNATURE'
     | 'INVALID_IMAGE_KEY'
     | 'IMAGE_NOT_FOUND'
+    | 'QUOTA_EXCEEDED'
     | 'UPLOAD_FAILED'
     | 'DELETE_FAILED'
 

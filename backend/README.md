@@ -8,7 +8,7 @@ From the repository root:
 
     docker compose -f docker-compose.go.yml up --build
 
-Open http://127.0.0.1:6893. For API-only development: cd backend; go mod tidy; go test ./...; go run .
+Open http://127.0.0.1:6893. For API-only development: cd backend; go mod tidy; go test -tags nodynamic ./...; go run -tags nodynamic .
 
 The frontend is generated as a Nuxt SPA and embedded into the Go binary. The runtime does not need Node.js. Docker runs as a non-root user. The local Go build contains a placeholder frontend until the actual SPA is generated.
 
@@ -33,3 +33,5 @@ Alpha.5: scoped SHA-256 deduplication of final stored bytes (new uploads/restore
 The gallery exposes a Trash dialog within the existing navigation; no new top-level navigation. Batch restore and permanent deletion are supported. Existing v1 builds do not show this dialog.
 
 Alpha.6: each user retains one token (unique database constraint), with revocation and scope change; password reset/change or disabling revokes sessions and tokens. User quotas include trash; 0 means unlimited. New regular users inherit defaultUserQuotaMiB at creation, not retroactively. Optional single storage binding restricts upload routing; unbound regular users use the default, unbound admin sessions may choose enabled backends. Multipart backendId selects a permitted backend. User quota checked for replacement and image restore too. Storage usage distinguishes real local filesystem capacity from indexed remote quota; health probes record status, latency and time, not full write/read/delete validation. Health interval default 60 minutes; no external notifications. TRUST_PROXY=true alone is no longer accepted: set TRUSTED_PROXY_CIDRS to explicit trusted IPs/networks, and configure proxies to overwrite forwarded host/proto and append or overwrite X-Forwarded-For correctly. Remote upload IO is now outside SQLite transactions; process-wide storage lock still serializes mutations, and crash orphan reconciliation remains pending. S3 and Telegram client caches are bounded. Templates are configuration suggestions; real providers require testing. User/storage management and upload selection frontend completion is planned in alpha.8.
+
+The supported build uses the `nodynamic` tag with gen2brain/webp v0.5.1 to avoid dynamic-library loading in Alpine. This is a fix for the alpha.5 Docker test segmentation fault; revalidate the container before release.

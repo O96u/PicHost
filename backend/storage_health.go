@@ -17,7 +17,7 @@ func(a *app) capacity(b backend,indexed int64)M{
   result["diskTotalBytes"]=total;result["diskFreeBytes"]=free;result["diskUsedBytes"]=used;result["source"]="disk"
  }}
  if b.Quota.Valid{qfree:=max(int64(0),b.Quota.Int64-indexed);result["quotaFreeBytes"]=qfree
-  if !known||qfree<free{total=b.Quota.Int64;free=qfree;used=indexed;known=true;result["source"]="quota"}
+  if !known||qfree<=free{total=b.Quota.Int64;free=qfree;used=indexed;known=true;result["source"]="quota"}
  }
  if known&&total>0{
   percent:=float64(used)*100/float64(total);warning:="normal"
