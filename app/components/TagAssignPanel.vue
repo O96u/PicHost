@@ -114,7 +114,6 @@ async function createFromQuery() {
   }
 }
 
-defineExpose({ reloadRecent: loadRecentIds })
 </script>
 
 <template>

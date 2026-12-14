@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0.0-beta.9
+
+- Harden administrator authorization, cross-account image and tag isolation, and credential revocation at mutation boundaries.
+- Restrict storage visibility to authorized upload destinations and the account's historical images.
+- Reset private UI state on identity changes and extend desktop/mobile role regression tests.
+- Improve site settings, quota semantics, backup package management, transfer verification and retries.
+
+[Release notes](docs/releases/v2.0.0-beta.9.md)
+
 ## v2.0.0-beta.8
 
 - Preserve existing Docker mounts and detect new installations versus legacy upgrades automatically; show live startup and migration stages in the browser and block setup on migration failure.
