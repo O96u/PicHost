@@ -84,7 +84,7 @@ try {
   await page.keyboard.press('Escape')
   await page.getByTestId('trash-dialog').waitFor({ state: 'hidden' })
   assert.ok((await context.request.get(result.items[0].url)).ok())
-  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=basic', '/api/admin/runtime'], ['/settings?tab=upload', '/api/settings'], ['/settings?tab=maintenance', '/api/settings'], ['/settings?tab=logs', '/api/logs']]) {
+  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=basic', '/api/settings'], ['/settings?tab=about', '/api/admin/runtime'], ['/settings?tab=upload', '/api/settings'], ['/settings?tab=maintenance', '/api/settings'], ['/settings?tab=logs', '/api/logs']]) {
     console.log('Checking page:', route, endpoint)
     const loaded = page.waitForResponse(r => r.url().includes(endpoint) && r.request().method() === 'GET')
     const navigation = await page.goto(base + route)
@@ -109,7 +109,36 @@ try {
       assert.equal(await publicUrl.count(), 0)
       await page.getByRole('button', { name: '取消', exact: true }).click()
     }
-    if (route === '/settings?tab=basic') await page.getByText('运行信息', { exact: true }).waitFor()
+    if (route === '/settings?tab=basic') {
+      const name = page.locator('input[data-testid=site-name], [data-testid=site-name] input')
+      await name.waitFor()
+      assert.equal(await name.inputValue(), 'PicHost')
+      assert.equal(await page.getByText('运行信息', { exact: true }).count(), 0)
+      assert.ok(await page.getByTestId('basic-save').isDisabled())
+      await name.fill('Browser PicHost')
+      await page.getByTestId('brand-logo-file').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+      await page.getByTestId('brand-favicon-file').setInputFiles({ name: 'favicon.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+      await page.locator('[data-testid=brand-logo-reset]:enabled').waitFor()
+      await page.locator('[data-testid=brand-favicon-reset]:enabled').waitFor()
+      const updated = page.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method() === 'PATCH')
+      await page.getByTestId('basic-save').click()
+      assert.ok((await updated).ok())
+      await page.locator('header img[src^="/api/site/logo"]').first().waitFor({ state: 'attached' })
+      await page.locator('link[rel=icon][href^="/api/site/favicon"]').waitFor({ state: 'attached' })
+      assert.equal((await request('/api/site/branding')).siteName, 'Browser PicHost')
+      await page.reload()
+      await name.waitFor()
+      assert.equal(await name.inputValue(), 'Browser PicHost')
+      await name.fill('PicHost')
+      await page.getByTestId('brand-logo-reset').click()
+      await page.getByTestId('brand-favicon-reset').click()
+      const reset = page.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method() === 'PATCH')
+      await page.getByTestId('basic-save').click()
+      assert.ok((await reset).ok())
+      await page.locator('link[rel=icon][href="/favicon.png"]').waitFor({ state: 'attached' })
+      assert.equal((await request('/api/site/branding')).logoUrl, '')
+    }
+    if (route === '/settings?tab=about') await page.getByText('运行信息', { exact: true }).waitFor()
     if (route === '/settings?tab=upload') await page.getByText('服务端图片处理', { exact: true }).waitFor()
     if (route === '/settings?tab=maintenance') {
       await page.getByText('回收站保留天数', { exact: true }).waitFor()
@@ -149,6 +178,14 @@ try {
   await anonymous.close()
   await request('/api/user/api-token', { method: 'DELETE' })
   // Check the actual rendered mobile viewport and both color modes.
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(base + '/settings?tab=basic')
+    await page.getByTestId('basic-save').waitFor()
+    await page.getByTestId('settings-mobile-navigation').waitFor()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), 'mobile basic settings overflow: ' + width)
+    await page.screenshot({ path: 'browser-results/basic-mobile-' + width + '.png', fullPage: true })
+  }
   // Exercise the new cards at narrow mobile widths without changing backup APIs.
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })

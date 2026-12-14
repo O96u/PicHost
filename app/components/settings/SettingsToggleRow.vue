@@ -28,6 +28,7 @@ const model = defineModel<boolean>({ required: true })
     <USwitch
       v-model="model"
       :disabled="disabled"
+      :aria-label="title"
       class="mt-0.5 shrink-0"
     />
   </div>

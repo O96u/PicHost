@@ -103,9 +103,9 @@ async function submit() {
         <div class="space-y-1">
           <h1 class="break-all text-xl font-bold tracking-tight sm:text-2xl">
             <template v-if="branding.siteName === 'PicHost'">
-                  <span class="text-highlighted">Pic</span><span class="text-primary">Host</span>
-                </template>
-                <span v-else>{{ branding.siteName }}</span>
+              <span class="text-highlighted">Pic</span><span class="text-primary">Host</span>
+            </template>
+            <span v-else>{{ branding.siteName }}</span>
           </h1>
           <p class="break-words text-sm text-muted">
             {{ branding.siteDescription || t('app.tagline') }}

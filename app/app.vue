@@ -16,10 +16,19 @@ useHead(() => ({
   ]
 }))
 
+const defaultsReady = ref(false)
+let previousDefaultLocale: string | undefined
+
 async function applyDefaults() {
-  if (!hasAppearanceOverride('locale') && branding.value.defaultLocale !== 'browser' && locale.value !== branding.value.defaultLocale) {
-    await setLocale(branding.value.defaultLocale)
+  if (!hasAppearanceOverride('locale')) {
+    const preferred = branding.value.defaultLocale
+    if (preferred !== 'browser' && locale.value !== preferred) {
+      await setLocale(preferred)
+    } else if (preferred === 'browser' && previousDefaultLocale && previousDefaultLocale !== 'browser') {
+      await setLocale(navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en')
+    }
   }
+  previousDefaultLocale = branding.value.defaultLocale
   if (!hasAppearanceOverride('theme')) colorMode.preference = branding.value.defaultTheme
 }
 
@@ -40,9 +49,10 @@ onMounted(async () => {
     // The default brand is usable during initial setup or server downtime.
   }
   await applyDefaults()
+  defaultsReady.value = true
 })
 watch(() => [branding.value.defaultLocale, branding.value.defaultTheme], () => {
-  void applyDefaults()
+  if (defaultsReady.value) void applyDefaults()
 })
 </script>
 

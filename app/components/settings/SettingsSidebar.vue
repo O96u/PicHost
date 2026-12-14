@@ -12,6 +12,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const searchQuery = ref('')
+const mobileItems = computed(() => props.items.map(item => ({ label: item.label, value: item.id, icon: item.icon })))
 
 const filteredItems = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
@@ -27,7 +28,17 @@ function selectTab(id: SettingsTab) {
 
 <template>
   <aside class="flex w-full shrink-0 flex-col border-b border-default bg-neutral-50 dark:bg-neutral-900/30 lg:w-56 lg:border-b-0 lg:border-r xl:w-60">
-    <div class="border-b border-default p-3">
+    <div class="p-3 lg:hidden">
+      <USelect
+        :model-value="modelValue"
+        :items="mobileItems"
+        :aria-label="t('nav.settings')"
+        class="w-full"
+        data-testid="settings-mobile-navigation"
+        @update:model-value="selectTab"
+      />
+    </div>
+    <div class="hidden border-b border-default p-3 lg:block">
       <UInput
         v-model="searchQuery"
         size="sm"
@@ -46,7 +57,7 @@ function selectTab(id: SettingsTab) {
       </UInput>
     </div>
 
-    <nav class="flex-1 space-y-0.5 p-3">
+    <nav class="hidden flex-1 space-y-0.5 p-3 lg:block">
       <p
         v-if="searchQuery.trim() && !filteredItems.length"
         class="px-3 py-6 text-center text-xs text-muted"

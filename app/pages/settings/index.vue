@@ -536,9 +536,33 @@ watch(isAdmin, () => {
                   <SettingsMaintenancePanel mode="runtime" />
                   <SettingsSection :title="locale === 'zh-CN' ? '项目链接' : 'Project links'">
                     <div class="flex flex-wrap gap-2 py-4">
-                      <UButton to="https://muxui.com/projects/pichost" target="_blank" rel="noopener noreferrer" color="neutral" variant="outline" icon="i-lucide-globe" :label="locale === 'zh-CN' ? '项目官网' : 'Website'" />
-                      <UButton to="https://github.com/O96u/PicHost" target="_blank" rel="noopener noreferrer" color="neutral" variant="outline" icon="i-lucide-github" label="GitHub" />
-                      <UButton to="https://github.com/O96u/PicHost/issues" target="_blank" rel="noopener noreferrer" color="neutral" variant="outline" icon="i-lucide-message-square" :label="locale === 'zh-CN' ? '问题反馈' : 'Feedback'" />
+                      <UButton
+                        to="https://muxui.com/projects/pichost"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-globe"
+                        :label="locale === 'zh-CN' ? '项目官网' : 'Website'"
+                      />
+                      <UButton
+                        to="https://github.com/O96u/PicHost"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-github"
+                        label="GitHub"
+                      />
+                      <UButton
+                        to="https://github.com/O96u/PicHost/issues"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-message-square"
+                        :label="locale === 'zh-CN' ? '问题反馈' : 'Feedback'"
+                      />
                     </div>
                   </SettingsSection>
                 </SettingsPanel>
@@ -777,7 +801,6 @@ watch(isAdmin, () => {
                 class="settings-referer-section"
               >
                 <SettingsPanel v-if="settings">
-
                   <SettingsPlainSection
                     :title="t('settings.refererProtection')"
                     :hint="t('settings.refererHint')"
