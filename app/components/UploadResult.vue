@@ -26,13 +26,13 @@ function statusLabel(status: UploadProgressItem['status']) {
 }
 function reportLabel(reason: CompressionReport['reason']) {
   const labels: Record<CompressionReport['reason'], [string, string]> = {
-    compressed: ['有损 WebP', 'Lossy WebP'],
-    lossless: ['已验证无损 WebP', 'Verified lossless WebP'],
+    'compressed': ['有损 WebP', 'Lossy WebP'],
+    'lossless': ['已验证无损 WebP', 'Verified lossless WebP'],
     'not-smaller': ['压缩未减小体积，保留原图', 'No size reduction; original retained'],
-    unsupported: ['格式不支持预压缩，保留原图', 'Format not supported; original retained'],
-    animated: ['保留动画原图', 'Animation retained'],
-    limit: ['超出客户端处理限制，保留原图', 'Client processing limit; original retained'],
-    encoder: ['编码不可用，保留原图', 'Encoder unavailable; original retained'],
+    'unsupported': ['格式不支持预压缩，保留原图', 'Format not supported; original retained'],
+    'animated': ['保留动画原图', 'Animation retained'],
+    'limit': ['超出客户端处理限制，保留原图', 'Client processing limit; original retained'],
+    'encoder': ['编码不可用，保留原图', 'Encoder unavailable; original retained'],
     'lossless-unavailable': ['无法验证无损，保留原图', 'Lossless unavailable; original retained'],
     'server-policy': ['由服务器处理', 'Server processing'],
     'policy-unavailable': ['上传策略不可用，跳过预压缩', 'Policy unavailable; client compression skipped'],
