@@ -86,7 +86,7 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  if p.Name!=nil{b.Name=strings.TrimSpace(*p.Name)}
  if p.Config!=nil{if count>0&&*p.Config!=b.Config{bad(w,"Cannot change storage location while objects exist");return};b.Config=*p.Config}
  if p.Secrets!=nil{
-  if p.Secrets.AccessKeyID!=""{b.Secret.AccessKeyID=p.Secrets.AccessKeyID};if p.Secrets.SecretAccessKey!=""{b.Secret.SecretAccessKey=p.Secrets.SecretAccessKey};if p.Secrets.BotToken!=""{if count>0&&p.Secrets.BotToken!=b.Secret.BotToken{bad(w,"Cannot change bot while objects exist");return};b.Secret.BotToken=p.Secrets.BotToken}
+  if p.Secrets.AccessKeyID!=""&&p.Secrets.AccessKeyID!="********"{b.Secret.AccessKeyID=p.Secrets.AccessKeyID};if p.Secrets.SecretAccessKey!=""&&p.Secrets.SecretAccessKey!="********"{b.Secret.SecretAccessKey=p.Secrets.SecretAccessKey};if p.Secrets.BotToken!=""&&p.Secrets.BotToken!="********"{if count>0&&p.Secrets.BotToken!=b.Secret.BotToken{bad(w,"Cannot change bot while objects exist");return};b.Secret.BotToken=p.Secrets.BotToken}
  }
  if p.QuotaBytes!=nil{b.Quota=sql.NullInt64{Int64:*p.QuotaBytes,Valid:true}}
  if p.Enabled!=nil{b.Enabled=*p.Enabled}
@@ -123,7 +123,8 @@ func (b backend) open(ctx context.Context,key,ref string)(io.ReadCloser,error){
  out,e:=b.s3client().GetObject(ctx,&s3.GetObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{return nil,e};return out.Body,nil
 }
 func (b backend) serve(w http.ResponseWriter,r *http.Request,key,mime,ref string){
- if b.Mode=="public"&&b.Type=="s3"{u,e:=url.Parse(b.PublicURL);if e!=nil{fail(w,502,"UNAVAILABLE","Invalid public URL");return};u.Path=strings.TrimRight(u.Path,"/")+"/"+b.objectKey(key);u.RawPath="";http.Redirect(w,r,u.String(),302);return}
+ if b.Mode=="public"&&b.Type=="s3"{
+  if w.Header().Get("Vary")=="Referer"{fail(w,403,"FORBIDDEN","Use proxy serving mode with Referer protection");return}u,e:=url.Parse(b.PublicURL);if e!=nil{fail(w,502,"UNAVAILABLE","Invalid public URL");return};u.Path=strings.TrimRight(u.Path,"/")+"/"+b.objectKey(key);u.RawPath="";http.Redirect(w,r,u.String(),302);return}
  if b.Type=="s3"{
   c:=b.s3client()
   if r.Method=="HEAD"{out,e:=c.HeadObject(r.Context(),&s3.HeadObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};w.Header().Set("Content-Type",mime);if out.ContentLength!=nil{w.Header().Set("Content-Length",strconv.FormatInt(*out.ContentLength,10))};return}

@@ -96,6 +96,7 @@ func newApp(dir string) (*app,error) {
  db.SetMaxOpenConns(1)
  if _,err=db.Exec(schema);err!=nil{db.Close();return nil,err}
  if err=os.Chmod(filepath.Join(dir,"pichost-v2.db"),0600);err!=nil{db.Close();return nil,err}
+ if _,e:=os.Stat(filepath.Join(dir,"secret.key"));os.IsNotExist(e){var n int;if err=db.QueryRow("SELECT (SELECT COUNT(*) FROM storage_backends WHERE secret LIKE 'enc:v1:%')+(SELECT COUNT(*) FROM settings WHERE key IN ('turnstileSecretKey','capSecret') AND value LIKE 'enc:v1:%')").Scan(&n);err!=nil||n>0{db.Close();return nil,errors.New("Encryption key missing; restore secret.key before starting")}}
  key,err:=loadSecretKey(dir);if err!=nil{db.Close();return nil,err}
  a:=&app{secretKey:key,authSlots:make(chan struct{},2),db:db,dir:dir,limits:map[string]window{},captchas:map[string]challenge{},uploadSlots:make(chan struct{},4),trustedProxy:os.Getenv("TRUST_PROXY")=="true"}
  if err=a.migrateSecrets();err!=nil{db.Close();return nil,err};return a,nil

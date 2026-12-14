@@ -27,7 +27,7 @@ func (a *app) cleanupExpired(ctx context.Context)int{
 func serveThumb(w http.ResponseWriter,r *http.Request,path string)bool{
  f,e:=os.Open(path);if e!=nil{return false};defer f.Close()
  st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular()||time.Since(st.ModTime())>7*24*time.Hour{return false}
- w.Header().Set("Content-Type","image/jpeg");w.Header().Set("Cache-Control","public, max-age=3600");http.ServeContent(w,r,"thumbnail.jpg",st.ModTime(),f);return true
+ w.Header().Set("Content-Type","image/jpeg");imageCache(w);http.ServeContent(w,r,"thumbnail.jpg",st.ModTime(),f);return true
 }
 func (a *app) saveThumb(path string,data []byte){
  a.thumbMu.Lock();defer a.thumbMu.Unlock()
@@ -53,6 +53,7 @@ func (a *app) maintenance(ctx context.Context){
   if ctx.Err()!=nil{return}
   n:=a.cleanupExpired(ctx);if n>0{slog.Info("expired images removed","count",n)}
   a.thumbMu.Lock();a.pruneThumbsLocked();a.thumbMu.Unlock()
+  if days:=a.intSetting("logRetentionDays",30);days>0{_,e:=a.db.Exec("DELETE FROM activity_logs WHERE id IN (SELECT id FROM activity_logs WHERE created_at<? ORDER BY id LIMIT 1000)",time.Now().UTC().AddDate(0,0,-days).Format("2006-01-02T15:04:05.000Z"));if e!=nil{slog.Error("log cleanup failed","error",e)}}
   select{case <-ctx.Done():return;case <-tick.C:}
  }
 }

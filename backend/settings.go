@@ -23,7 +23,10 @@ func (a *app) stats(w http.ResponseWriter,r *http.Request){
  t:=time.Now().UTC();today:=t.Format("2006-01-02");yesterday:=t.AddDate(0,0,-1).Format("2006-01-02");month:=t.Format("2006-01");lastMonth:=t.AddDate(0,-1,0).Format("2006-01")
  counts:=map[string]int64{}
  for k,v:=range map[string]string{"uploadToday":today,"uploadYesterday":yesterday,"uploadMonth":month,"uploadLastMonth":lastMonth}{var count int64;params:=append(append([]any{},args...),v+"%");if e=a.db.QueryRow("SELECT COUNT(*) FROM images i WHERE "+where+" AND uploaded_at LIKE ?",params...).Scan(&count);e!=nil{internal(w,e);return};counts[k]=count}
- m:=M{"storedCount":n,"uploadTotal":n,"uploadBytesTotal":bytes,"deleteToday":0,"deleteMonth":0,"deleteTotal":0,"bySource":M{"web":web,"api":api},"byFolder":[]M{{"folder":"images","count":n,"bytes":bytes}},"byFolderUploads":[]M{{"folder":"images","count":n}},"storageUsage":M{"usedBytes":bytes,"totalBytes":nil,"percent":nil}}
+ var deletedToday,deletedMonth,deletedTotal int64
+ filter:="action='delete'";logArgs:=[]any{};if u.Role!="admin"{filter+=" AND user_id=?";logArgs=append(logArgs,u.ID)}
+ if e=a.db.QueryRow("SELECT COALESCE(SUM(created_at LIKE ?),0),COALESCE(SUM(created_at LIKE ?),0),COUNT(*) FROM activity_logs WHERE "+filter,append([]any{today+"%",month+"%"},logArgs...)...).Scan(&deletedToday,&deletedMonth,&deletedTotal);e!=nil{internal(w,e);return}
+ m:=M{"storedCount":n,"uploadTotal":n,"uploadBytesTotal":bytes,"deleteToday":deletedToday,"deleteMonth":deletedMonth,"deleteTotal":deletedTotal,"bySource":M{"web":web,"api":api},"byFolder":[]M{{"folder":"images","count":n,"bytes":bytes}},"byFolderUploads":[]M{{"folder":"images","count":n}},"storageUsage":M{"usedBytes":bytes,"totalBytes":nil,"percent":nil}}
  for k,v:=range counts{m[k]=v};if u.Role=="admin"{var users int;if e=a.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&users);e!=nil{internal(w,e);return};m["userCount"]=users}
  jsonOut(w,200,m)
 }

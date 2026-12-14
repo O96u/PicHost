@@ -120,7 +120,7 @@ func (a *app) confirm(w http.ResponseWriter,r *http.Request){
 func (a *app) tokenInfo(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
  var prefix,scope string;_ = a.db.QueryRow("SELECT prefix,scope FROM tokens WHERE user_id=? ORDER BY id DESC LIMIT 1",u.ID).Scan(&prefix,&scope)
- jsonOut(w,200,M{"apiUploadToken":"","tokenPrefix":prefix,"tokenScope":scope,"hasToken":prefix!="","tokenSource":"db","envTokenOverride":false,"env":M{"webpQuality":80,"refererConfigured":false,"siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}})
+ jsonOut(w,200,M{"apiUploadToken":"","tokenPrefix":prefix,"tokenScope":scope,"hasToken":prefix!="","tokenSource":"db","envTokenOverride":false,"env":M{"webpQuality":80,"refererConfigured":a.setting("allowedRefererHosts","")!="","siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}})
 }
 func (a *app) regenerate(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
