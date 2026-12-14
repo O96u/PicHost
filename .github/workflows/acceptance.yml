@@ -2,6 +2,7 @@ name: v2 acceptance
 on:
   push:
     branches: [v2]
+    tags: ['v2.*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,7 +10,35 @@ concurrency:
   group: acceptance-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: server/go.sum
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build and checksum both native archives
+        run: bash packaging/build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-linux-binaries
+          path: dist-v2/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
   native:
+    needs: build
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -23,23 +52,17 @@ jobs:
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/download-artifact@v4
         with:
-          node-version: 22
-          cache: pnpm
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.5'
-          cache: true
-          cache-dependency-path: server/go.sum
-      - run: pnpm install --frozen-lockfile && pnpm build
-      - name: Build native binary
+          name: validated-linux-binaries
+          path: dist-v2
+      - name: Verify and extract tested architecture
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
-          cp -R .output/public/. server/web/
-          mkdir -p dist-v2
-          cd server
-          CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -trimpath -ldflags="-s -w" -o ../dist-v2/pichost .
+          cd dist-v2
+          sha256sum -c SHA256SUMS
+          tar -xzf "pichost-"*"-linux-${ARCH}.tar.gz"
       - name: Native process and resource smoke
         run: |
           bash packaging/verify-native.sh dist-v2/pichost | tee native-report.txt
@@ -52,6 +75,12 @@ jobs:
           curl -fsS http://127.0.0.1:6893/api/health
           curl -fsS http://127.0.0.1:6893/ > /tmp/pichost-index.html
           grep -q '_nuxt' /tmp/pichost-index.html
+          asset=$(grep -oE '/_nuxt/[^" ]+\.js' /tmp/pichost-index.html | head -1)
+          test -n "$asset"
+          curl -fsS "http://127.0.0.1:6893$asset" >/tmp/pichost.js
+          test -s /tmp/pichost.js
+          curl -fsS http://127.0.0.1:6893/gallery | grep -q '_nuxt'
+          curl -fsS http://127.0.0.1:6893/api/auth/status
           test "$(docker exec pichost-acceptance id -u)" = 0
       - uses: actions/upload-artifact@v4
         if: always()
@@ -59,22 +88,24 @@ jobs:
           name: native-${{ matrix.arch }}-report
           path: native-report.txt
   browser:
+    needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version: '1.27.5'
-          cache-dependency-path: server/go.sum
-      - run: pnpm install --frozen-lockfile && pnpm build
-      - run: |
-          cp -R .output/public/. server/web/
-          cd server
-          CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -o "$RUNNER_TEMP/pichost" .
+          name: validated-linux-binaries
+          path: dist-v2
+      - name: Verify and extract browser test binary
+        run: |
+          cd dist-v2
+          sha256sum -c SHA256SUMS
+          tar -xzf pichost-*-linux-amd64.tar.gz -C "$RUNNER_TEMP" pichost
       - name: Install isolated browser test tooling
         run: |
           export PLAYWRIGHT_ROOT="$RUNNER_TEMP/browser-tools"
@@ -99,6 +130,7 @@ jobs:
           path: browser-results/
   benchmark:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
@@ -119,6 +151,7 @@ jobs:
           path: benchmark.txt
   security:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -170,6 +203,7 @@ jobs:
         run: test "$PNPM_RESULT" = success && test "$GO_RESULT" = success
   s3-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
@@ -196,19 +230,20 @@ jobs:
           cd server
           go test -mod=readonly -tags nodynamic -run '^TestRealS3$' -v -count=1
   fpk:
+    needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - uses: actions/setup-go@v5
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
         with:
-          go-version: '1.27.5'
-          cache-dependency-path: server/go.sum
-      - run: pnpm install --frozen-lockfile && pnpm build
-      - run: bash packaging/build-linux.sh
+          name: validated-linux-binaries
+          path: dist-v2
+      - run: cd dist-v2 && sha256sum -c SHA256SUMS
       - name: Verify official fnpack
         run: |
           mkdir -p "$RUNNER_TEMP/fnpack-bin"

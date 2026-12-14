@@ -1,4 +1,4 @@
-name: Notify Muxui project metadata
+name: Release maintenance
 on:
   release:
     types: [published]
@@ -27,3 +27,33 @@ jobs:
             exit 0
           fi
           gh api --method POST repos/O96u/muxui-space/dispatches -f event_type=pichost-release
+
+  prune:
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v2.')
+    permissions:
+      contents: write
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - name: Verify published v2 release and expected signed assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v2\.[0-9]+\.[0-9]+(-(beta|rc)\.[1-9][0-9]{0,2})?$ ]]
+          version="${TAG#v}"
+          gh release view "$TAG" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/release.json"
+          jq -e --arg x "pichost_${version}_x86_64.fpk" --arg a "pichost_${version}_arm64.fpk" --argjson preview "$([[ "$TAG" == *-* ]] && echo true || echo false)" '
+            .isDraft == false and .isPrerelease == $preview and
+            ([.assets[] | select(.size > 0) | .name] | contains([$x,$a,"FPK-SHA256SUMS"]))
+          ' "$RUNNER_TEMP/release.json"
+      - name: Remove superseded previews only after publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: python3 .github/scripts/prune_prereleases.py

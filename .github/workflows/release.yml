@@ -30,28 +30,29 @@ jobs:
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: pnpm
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.5'
-          cache: false
+          package-manager-cache: false
       - name: Require successful acceptance on exact commit
+        id: acceptance
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH_PREVIEW: ${{ inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/v2') }}
         run: |
           set -euo pipefail
-          required='["ci","Go development CI","v2 acceptance"]'
+          required='["ci","v2 acceptance"]'
           if [[ "$GITHUB_REF_TYPE" == tag || "$PUBLISH_PREVIEW" == true ]]; then
-            required='["ci","Go development CI","v2 acceptance","Backup and restore validation","Legacy upgrade validation"]'
+            required='["ci","v2 acceptance","Backup and restore validation","Legacy upgrade validation"]'
           fi
           for attempt in $(seq 1 120); do
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/acceptance.json"
-            if jq -es --argjson required "$required" '([.[].workflow_runs[] | select(.conclusion == "success") | .name] | contains($required))' "$RUNNER_TEMP/acceptance.json"; then exit 0; fi
+            if jq -es --argjson required "$required" '([.[].workflow_runs[] | select(.conclusion == "success") | .name] | contains($required))' "$RUNNER_TEMP/acceptance.json"; then
+              run_id=$(jq -ers --arg sha "$GITHUB_SHA" '[.[].workflow_runs[] | select(.name == "v2 acceptance" and .path == ".github/workflows/acceptance.yml" and .head_sha == $sha and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.id) | last | .id // empty' "$RUNNER_TEMP/acceptance.json")
+              [[ "$run_id" =~ ^[0-9]+$ ]]
+              echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if jq -es --argjson required "$required" 'any(.[].workflow_runs[]; (.name as $name | $required | index($name)) != null and .status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out"))' "$RUNNER_TEMP/acceptance.json"; then
               echo "::error::Acceptance failed on the release commit"; exit 1
             fi
@@ -82,17 +83,29 @@ jobs:
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           grep -Fq "const version = \"$VERSION\"" server/main.go
           python3 packaging/fnos/manifest-changelog.py "docs/releases/v$VERSION.md" --required >/dev/null
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint && pnpm typecheck && pnpm test
-      - run: cd server && go vet -mod=readonly -tags nodynamic ./... && go test -mod=readonly -race -tags nodynamic ./...
-      - run: pnpm build
-      - name: Build native Linux archives
-        run: bash packaging/build-linux.sh
+      - name: Download exact-commit acceptance binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: validated-linux-binaries
+          path: dist-v2
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.acceptance.outputs.run_id }}
+      - name: Verify archives before signing
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cd dist-v2
+          sha256sum -c SHA256SUMS
+          for arch in amd64 arm64; do test -s "pichost-${TAG#v}-linux-${arch}.tar.gz"; done
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 3
       - uses: actions/upload-artifact@v4
         with:
           name: linux-binaries
           path: dist-v2/*
           if-no-files-found: error
+          compression-level: 0
   fpk:
     needs: build
     runs-on: ubuntu-24.04

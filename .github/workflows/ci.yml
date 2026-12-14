@@ -1,15 +1,17 @@
 name: ci
 
-on: push
+on:
+  push:
+    branches: [v2]
+    tags: ['v2.*']
+  workflow_dispatch:
+permissions:
+  contents: read
 
 jobs:
-  ci:
-    runs-on: ${{ matrix.os }}
-
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        node: [22]
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -19,7 +21,7 @@ jobs:
       - name: Install node
         uses: actions/setup-node@v6
         with:
-          node-version: ${{ matrix.node }}
+          node-version: 22
           cache: pnpm
 
       - name: Install dependencies
@@ -51,3 +53,24 @@ jobs:
       - name: Generate SPA
         run: pnpm build
 
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: true
+          cache-dependency-path: server/go.sum
+      - run: go mod download
+      - run: go mod tidy && git diff --exit-code -- go.mod go.sum
+      - run: go vet -mod=readonly -tags nodynamic ./...
+      - run: go test -mod=readonly -race -tags nodynamic ./...
+      - run: CGO_ENABLED=0 go build -mod=readonly -tags nodynamic ./...
