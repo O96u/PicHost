@@ -2,7 +2,7 @@
 
 轻量、自托管图床。Go + SQLite 后端、Nuxt UI 前端，编译为一个独立二进制。支持本地磁盘、S3 兼容存储和 Telegram。
 
-> 当前版本为测试版 `v2.0.0-beta.9`，接入旧版数据迁移。请先备份并在测试副本验证，飞牛实机升级仍待验证。项目文档统一在 [MuxUI · PicHost](https://muxui.com/projects/pichost) 更新。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
+> 当前版本为测试版 `v2.0.0-beta.10`，接入旧版数据迁移。请先备份并在测试副本验证，飞牛实机升级仍待验证。项目文档统一在 [MuxUI · PicHost](https://muxui.com/projects/pichost) 更新。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
 
 ## 功能
 
@@ -10,6 +10,7 @@
 - 管理员与普通用户、配额、存储绑定，每用户一个可撤销的 API Token。
 - 多存储、健康检测、数据迁移、图片备份、加密整站备份及离线恢复。
 - 双域名分离、Referer 防盗链、滑块 / Turnstile / Cap 登录验证。
+- 多 CDN 访问线路、浏览器延迟测速、回源检测及自动缓存刷新（Cloudflare、EdgeOne、腾讯云 CDN 原生接口，其他厂商通过 Webhook）；[配置说明](docs/cdn-routes.md)。
 
 ## Docker 部署
 
@@ -35,7 +36,7 @@ bash packaging/build-linux.sh
 
 ## 飞牛 fnOS 安装
 
-从 [Releases](https://github.com/O96u/PicHost/releases) 下载适合设备架构的开发者签名 FPK（x86_64 或 ARM64）。进入应用中心 → 手动安装，选择 FPK 和安装存储空间，填写管理员账号、密码、确认密码及后台端口（默认 6892），安装完成后从桌面打开 PicHost图床并登录。原生运行无需 Docker 或 Node.js。
+从 [Releases](https://github.com/O96u/PicHost/releases) 下载适合设备架构的开发者签名 FPK（x86_64 或 ARM64）。进入应用中心 → 手动安装，选择 FPK 和安装存储空间，填写管理员账号、密码、确认密码、后台端口（默认 6892）及开放用户注册选项（默认关闭），安装完成后从桌面打开 PicHost图床并登录。域名分离和 CDN 线路均在后台配置，使用 IP 与端口即可完成初始安装。原生运行无需 Docker 或 Node.js。
 
 旧版升级请先备份原数据目录；兼容版本升级会保留数据、账号和端口。升级前确认两条反代及 HTTPS 可用，旧版数据由启动程序自动识别。误配置域名导致后台不可访问时，可在受信网络内备份数据后执行 `docker exec pichost pichost clear-domains`（第一个 pichost 为容器名）。
 

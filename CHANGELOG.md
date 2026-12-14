@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.0.0-beta.10
+
+- Add configurable CDN delivery aliases, provider presets, browser latency measurements and authenticated origin verification.
+- Queue per-URL cache purges with encrypted credentials, per-route retry tracking, native Cloudflare, EdgeOne and Tencent CDN adapters, and HTTPS webhook support.
+- Redesign responsive image details, share calendar controls, fix upload preference clipping and unify link copying, settings spacing and backup button sizes.
+- Extend fnOS installation with optional user registration, native volume-selection declaration and post-install domain guidance; retain existing configuration on reinstall.
+- Expand browser, CDN authorization, cache lifecycle, packaging and migration regression coverage.
+
+[Release notes](docs/releases/v2.0.0-beta.10.md)
+
 ## v2.0.0-beta.9
 
 - Harden administrator authorization, cross-account image and tag isolation, and credential revocation at mutation boundaries.
