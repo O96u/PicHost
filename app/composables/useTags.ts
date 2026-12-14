@@ -12,15 +12,20 @@ export function useTags() {
   const items = useState<ImageTag[]>('tags-list', () => [])
   const loading = ref(false)
   const loaded = ref(false)
+  const { sessionRevision } = useAuth()
+  let loadedRevision = -1
 
   async function fetchTags(force = false) {
-    if (loaded.value && !force) return items.value
+    const revision = sessionRevision.value
+    if (loaded.value && loadedRevision === revision && !force) return items.value
     loading.value = true
     try {
       const data = await $fetch<TagListResponse>('/api/tags', {
         credentials: 'include'
       })
+      if (revision !== sessionRevision.value) return []
       items.value = data.items
+      loadedRevision = revision
       loaded.value = true
       return data.items
     } finally {

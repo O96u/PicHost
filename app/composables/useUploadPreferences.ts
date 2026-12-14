@@ -40,16 +40,15 @@ function readStored(): UploadPreferences {
       autoCopyMarkdown: parsed.autoCopyMarkdown === true,
       copyFormat: isCopyFormat(parsed.copyFormat) ? parsed.copyFormat : DEFAULTS.copyFormat,
       clientWebpQuality: clampQuality(parsed.clientWebpQuality),
-      lastTagIds: Array.isArray(parsed.lastTagIds)
-        ? parsed.lastTagIds.filter(id => Number.isInteger(id) && id > 0)
-        : DEFAULTS.lastTagIds
+      // Tag IDs are account data, not device-wide preferences.
+      lastTagIds: []
     }
   } catch {
     return { ...DEFAULTS }
   }
 }
 
-function writeStored(prefs: UploadPreferences) {
+function writeStored(prefs: Omit<UploadPreferences, 'lastTagIds'>) {
   if (import.meta.server) return
   localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))
 }
@@ -68,7 +67,6 @@ export function useUploadPreferences() {
     autoCopyMarkdown.value = stored.autoCopyMarkdown
     copyFormat.value = stored.copyFormat
     clientWebpQuality.value = stored.clientWebpQuality
-    lastTagIds.value = stored.lastTagIds
     loaded.value = true
   }
 
@@ -81,8 +79,7 @@ export function useUploadPreferences() {
       compressEnabled: compressEnabled.value,
       autoCopyMarkdown: autoCopyMarkdown.value,
       copyFormat: copyFormat.value,
-      clientWebpQuality: clampQuality(clientWebpQuality.value),
-      lastTagIds: lastTagIds.value
+      clientWebpQuality: clampQuality(clientWebpQuality.value)
     })
   }
 
@@ -94,7 +91,7 @@ export function useUploadPreferences() {
     savePreferences()
   }
 
-  watch([compressEnabled, autoCopyMarkdown, copyFormat, clientWebpQuality, lastTagIds], () => {
+  watch([compressEnabled, autoCopyMarkdown, copyFormat, clientWebpQuality], () => {
     if (loaded.value) {
       savePreferences()
     }

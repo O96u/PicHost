@@ -2,6 +2,25 @@
 const { t, setLocale, locale } = useI18n()
 const colorMode = useColorMode()
 const { branding, refreshBranding } = useSiteBranding()
+const { pageResetKey, checkSession } = useAuth()
+let checkingFocus = false
+async function refreshSessionOnFocus() {
+  if (document.visibilityState !== 'visible' || checkingFocus) return
+  checkingFocus = true
+  try {
+    await checkSession()
+  } finally {
+    checkingFocus = false
+  }
+}
+onMounted(() => {
+  window.addEventListener('focus', refreshSessionOnFocus)
+  document.addEventListener('visibilitychange', refreshSessionOnFocus)
+})
+onUnmounted(() => {
+  window.removeEventListener('focus', refreshSessionOnFocus)
+  document.removeEventListener('visibilitychange', refreshSessionOnFocus)
+})
 
 useHead(() => ({
   title: branding.value.siteName === 'PicHost' ? t('app.title') : branding.value.siteName,
@@ -58,6 +77,6 @@ watch(() => [branding.value.defaultLocale, branding.value.defaultTheme], () => {
 
 <template>
   <UApp>
-    <NuxtPage />
+    <NuxtPage :key="pageResetKey" />
   </UApp>
 </template>

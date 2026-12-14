@@ -96,15 +96,46 @@ export function useAuth() {
   /** 是否已完成至少一次会话校验（用于避免路由切换时反复全屏 loading） */
   const hasValidatedOnce = useState('auth-validated-once', () => false)
 
+  // A change of identity must discard private state, even when both accounts
+  // are authenticated (for example, a login in another browser tab).
+  const sessionRevision = useState('auth-session-revision', () => 0)
+  const pageResetKey = useState('auth-page-reset-key', () => 0)
+  const tagItems = useState<unknown[]>('tags-list', () => [])
+  const lastTagIds = useState<number[]>('upload-pref-last-tag-ids', () => [])
+  const recentTagIds = useState<number[]>('recent-tag-ids', () => [])
+  const uploadBackend = useState('upload-backend-id', () => '')
+  const uploadPolicy = useState<unknown>('go-upload-policy', () => null)
+  let disposed = false
+  if (getCurrentScope()) onScopeDispose(() => { disposed = true })
+
+  function setSessionUser(next: AuthUser | null) {
+    const previous = user.value
+    if (previous?.id !== next?.id || previous?.username !== next?.username || previous?.role !== next?.role) {
+      sessionRevision.value++
+      tagItems.value = []
+      lastTagIds.value = []
+      recentTagIds.value = []
+      uploadBackend.value = ''
+      uploadPolicy.value = null
+      if (previous) pageResetKey.value++
+    }
+    user.value = next
+    status.value = next ? 'authenticated' : 'unauthenticated'
+  }
+
   const isChecking = computed(() => status.value === 'checking' && !hasValidatedOnce.value)
   const isAuthenticated = computed(() => status.value === 'authenticated')
   const isAdmin = computed(() => user.value?.role === 'admin')
 
   async function fetchStatus(): Promise<AuthStatusResponse> {
+    const revision = sessionRevision.value
     const data = await $fetch<AuthStatusResponse>('/api/auth/status', {
       credentials: 'include'
     })
-    authStatus.value = data
+    if (revision === sessionRevision.value) {
+      authStatus.value = data
+      if (user.value) setSessionUser(data.user)
+    }
     return data
   }
 
@@ -113,28 +144,24 @@ export function useAuth() {
     if (!silent) {
       status.value = 'checking'
     }
+    const revision = sessionRevision.value
     try {
       const data = await fetchStatus()
+      if (revision !== sessionRevision.value) return isAuthenticated.value
       hasValidatedOnce.value = true
-      if (data.user) {
-        user.value = data.user
-        status.value = 'authenticated'
-        return true
-      }
-      user.value = null
-      status.value = 'unauthenticated'
-      return false
+      setSessionUser(data.user)
+      return Boolean(data.user)
     } catch {
+      if (revision !== sessionRevision.value) return isAuthenticated.value
       hasValidatedOnce.value = true
-      user.value = null
-      status.value = 'unauthenticated'
+      setSessionUser(null)
       return false
     }
   }
 
   function markUnauthenticated() {
-    status.value = 'unauthenticated'
-    user.value = null
+    setSessionUser(null)
+    if (authStatus.value) authStatus.value = { ...authStatus.value, user: null }
   }
 
   async function login(
@@ -153,10 +180,8 @@ export function useAuth() {
           ...buildVerificationBody(verification)
         }
       })
-      if (result.user) {
-        user.value = result.user
-      }
-      status.value = 'authenticated'
+      if (!result.user) return { ok: false, error: t('auth.loginFailed') }
+      setSessionUser(result.user)
       hasValidatedOnce.value = true
       await fetchStatus()
       return { ok: true }
@@ -191,8 +216,7 @@ export function useAuth() {
           }
         }
       )
-      user.value = result.user
-      status.value = 'authenticated'
+      setSessionUser(result.user)
       hasValidatedOnce.value = true
       await fetchStatus()
       return { ok: true }
@@ -233,8 +257,7 @@ export function useAuth() {
           }
         }
       )
-      user.value = result.user
-      status.value = 'authenticated'
+      setSessionUser(result.user)
       hasValidatedOnce.value = true
       await fetchStatus()
       return { ok: true }
@@ -273,27 +296,32 @@ export function useAuth() {
     try {
       await $fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
     } catch {
-      // 忽略登出失败
-    } finally {
-      status.value = 'unauthenticated'
-      user.value = null
-      hasValidatedOnce.value = true
+      // Do not report a successful logout if the server did not confirm it.
+      await checkSession()
+      return
     }
+    markUnauthenticated()
+    hasValidatedOnce.value = true
     try {
       await fetchStatus()
     } catch {
-      // 保留既有公开配置（loginVerification 等）
+      // Keep the last public login configuration.
     }
   }
 
   function handleAuthError(error: unknown) {
+    if (disposed) return
     if (isUnauthorizedError(error)) {
       markUnauthenticated()
+    } else if (typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 403) {
+      void checkSession()
     }
   }
 
   return {
     status,
+    sessionRevision,
+    pageResetKey,
     user,
     authStatus,
     isChecking,

@@ -294,10 +294,17 @@ onMounted(async () => {
   await loadStorage()
 })
 
-watch(isAuthenticated, async (authed) => {
-  if (authed && isAdmin.value) {
-    await loadStorage()
+watch([isAuthenticated, isAdmin], async ([authed, admin]) => {
+  if (!authed || !admin) {
+    storageData.value = null
+    formOpen.value = false
+    deleteOpen.value = false
+    editingBackend.value = null
+    deleteTarget.value = null
+    if (authed) await navigateTo('/', { replace: true })
+    return
   }
+  await loadStorage()
 })
 </script>
 

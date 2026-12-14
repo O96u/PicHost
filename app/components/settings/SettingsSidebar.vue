@@ -67,6 +67,7 @@ function selectTab(id: SettingsTab) {
       <button
         v-for="item in filteredItems"
         :key="item.id"
+        :data-testid="'settings-tab-' + item.id"
         type="button"
         class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition-colors"
         :class="modelValue === item.id

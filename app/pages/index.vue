@@ -51,9 +51,7 @@ onMounted(async () => {
     await navigateTo('/setup')
     return
   }
-  if (!isAuthenticated.value) {
-    await checkSession()
-  }
+  await checkSession()
   if (isAuthenticated.value) {
     await Promise.all([loadPage(), fetchTags()])
   }
@@ -62,7 +60,7 @@ onMounted(async () => {
 watch(isAuthenticated, async (authed, prev) => {
   if (authed && prev === false) {
     await nextTick()
-    await loadPage()
+    await Promise.all([loadPage(), fetchTags(true)])
   } else if (!authed) {
     sessionItems.value = []
     previewOpen.value = false
