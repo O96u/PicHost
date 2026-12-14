@@ -23,6 +23,7 @@ const pageSize = ref(20)
 const busy = ref(false)
 const open = ref(false)
 const selected = ref<Account | null>(null)
+const DEFAULT_BACKEND = '__default__'
 const draft = reactive({ username: '', password: '', role: 'user', quota: 0, disabled: false, backendId: '' })
 const defaultQuota = ref(0)
 const quotaDraft = ref(0)
@@ -43,7 +44,7 @@ async function load() {
     defaultQuota.value = settings.defaultUserQuotaMiB ?? 0
     quotaDraft.value = defaultQuota.value
     const storage = await $fetch<{ backends: Array<{ id: string, name: string, enabled: boolean }> }>('/api/admin/storage')
-    backends.value = [{ label: tr('默认存储', 'Default storage'), value: '' }, ...storage.backends.filter(b => b.enabled).map(b => ({ label: b.name, value: b.id }))]
+    backends.value = [{ label: tr('默认存储', 'Default storage'), value: DEFAULT_BACKEND }, ...storage.backends.filter(b => b.enabled).map(b => ({ label: b.name, value: b.id }))]
   } catch {
     toast.add({ title: tr('加载失败', 'Load failed'), color: 'error' })
   } finally {
@@ -66,7 +67,7 @@ async function saveDefaultQuota() {
 function edit(account: Account | null) {
   selected.value = account
   showPassword.value = false
-  Object.assign(draft, { username: account?.username || '', password: '', role: account?.role || 'user', quota: account ? account.quotaBytes / 1048576 : defaultQuota.value, disabled: account?.disabled || false, backendId: account?.backendId || '' })
+  Object.assign(draft, { username: account?.username || '', password: '', role: account?.role || 'user', quota: account ? account.quotaBytes / 1048576 : defaultQuota.value, disabled: account?.disabled || false, backendId: account?.backendId || DEFAULT_BACKEND })
   open.value = true
 }
 async function save() {
@@ -74,10 +75,11 @@ async function save() {
     toast.add({ title: tr('请检查用户名、密码及配额', 'Check username, password and quota'), color: 'warning' })
     return
   }
+  if (busy.value) return
   busy.value = true
   try {
     const account = selected.value
-    const body = { quotaBytes: Math.round(draft.quota * 1048576), backendId: draft.backendId, ...(!account || account.role !== draft.role ? { role: draft.role } : {}), ...(!account || account.disabled !== draft.disabled ? { disabled: draft.disabled } : {}), ...(draft.password ? { password: draft.password } : {}), ...(!account ? { username: draft.username.trim() } : {}) }
+    const body = { quotaBytes: Math.round(draft.quota * 1048576), backendId: draft.backendId === DEFAULT_BACKEND ? '' : draft.backendId, ...(!account || account.role !== draft.role ? { role: draft.role } : {}), ...(!account || account.disabled !== draft.disabled ? { disabled: draft.disabled } : {}), ...(draft.password ? { password: draft.password } : {}), ...(!account ? { username: draft.username.trim() } : {}) }
     await $fetch(account ? '/api/admin/users/' + account.id : '/api/admin/users', { method: account ? 'PATCH' : 'POST', body })
     open.value = false
     draft.password = ''
@@ -264,7 +266,7 @@ onMounted(load)
           class="space-y-5"
           @submit.prevent="save"
         >
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid items-start gap-4 sm:grid-cols-2">
             <UFormField
               :label="tr('用户名', 'Username')"
               :help="tr('3–32 位字母、数字或下划线', '3–32 letters, digits or underscores')"
@@ -278,7 +280,7 @@ onMounted(load)
                 class="w-full"
               />
             </UFormField>
-            <UFormField :label="tr('角色', 'Role')">
+            <UFormField :label="tr('角色', 'Role')" required>
               <USelect
                 v-model="draft.role"
                 :items="[{ label: tr('普通用户', 'User'), value: 'user' }, { label: tr('管理员', 'Administrator'), value: 'admin' }]"
@@ -295,6 +297,7 @@ onMounted(load)
           >
             <UInput
               v-model="draft.password"
+              :disabled="ownAccount || busy"
               :type="showPassword ? 'text' : 'password'"
               autocomplete="new-password"
               class="w-full"
@@ -315,7 +318,7 @@ onMounted(load)
             <h3 class="text-sm font-semibold">
               {{ tr('存储与权限', 'Storage & access') }}
             </h3>
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid items-start gap-4 sm:grid-cols-2">
               <UFormField
                 :label="tr('存储配额（MiB）', 'Quota (MiB)')"
                 :help="tr('0 表示不限', '0 means unlimited')"

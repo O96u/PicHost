@@ -24,8 +24,7 @@ export interface StorageFormPayload {
   }
   servingMode: 'proxy' | 'public'
   publicUrl: string
-  quotaValue: string
-  quotaUnit: QuotaUnit
+  quotaBytes: number | null
 }
 
 const props = defineProps<{
@@ -40,7 +39,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { bytesToQuotaInput, QUOTA_UNITS } = useFileSize()
+const { bytesToQuotaInput, quotaToBytes, QUOTA_UNITS } = useFileSize()
 
 const name = ref('')
 const provider = ref<StorageProvider>('r2')
@@ -56,6 +55,7 @@ const botToken = ref('')
 const apiProxyUrl = ref('')
 const servingMode = ref<'proxy' | 'public'>('proxy')
 const publicUrl = ref('')
+const quotaLimited = ref(false)
 const quotaValue = ref('')
 const quotaUnit = ref<QuotaUnit>('GB')
 
@@ -115,7 +115,8 @@ const prefixRepeated = computed(() => {
   const basePath = new URL(publicUrl.value.trim()).pathname.replace(/^\/+|\/+$/g, '')
   return basePath === objectPrefix || basePath.endsWith('/' + objectPrefix)
 })
-const formValid = computed(() => isTelegram.value || (validBase(resolvedEndpoint.value) && !publicError.value))
+const quotaBytes = computed(() => quotaLimited.value ? quotaToBytes(quotaValue.value, quotaUnit.value) : 0)
+const formValid = computed(() => quotaBytes.value !== null && (isTelegram.value || (validBase(resolvedEndpoint.value) && !publicError.value)))
 
 function providerLabel(value: StorageProvider): string {
   return providerOptions.value.find(option => option.value === value)?.label
@@ -189,6 +190,7 @@ function resetCreateDefaults() {
   apiProxyUrl.value = ''
   servingMode.value = 'proxy'
   publicUrl.value = ''
+  quotaLimited.value = false
   quotaValue.value = ''
   quotaUnit.value = 'GB'
 }
@@ -206,6 +208,7 @@ function loadBackend(backend: StorageBackendItem | null | undefined) {
     apiProxyUrl.value = backend.config.apiProxyUrl ?? ''
     botToken.value = ''
     const quota = bytesToQuotaInput(backend.quotaBytes)
+  quotaLimited.value = !!backend.quotaBytes
     quotaValue.value = quota.value
     quotaUnit.value = quota.unit
     servingMode.value = 'proxy'
@@ -227,6 +230,7 @@ function loadBackend(backend: StorageBackendItem | null | undefined) {
   servingMode.value = backend.servingMode
   publicUrl.value = backend.publicUrl
   const quota = bytesToQuotaInput(backend.quotaBytes)
+    quotaLimited.value = !!backend.quotaBytes
   quotaValue.value = quota.value
   quotaUnit.value = quota.unit
   accessKeyId.value = ''
@@ -264,8 +268,7 @@ function handleSubmit() {
     },
     servingMode: isTelegram.value ? 'proxy' : servingMode.value,
     publicUrl: publicUrl.value.trim(),
-    quotaValue: String(quotaValue.value ?? '').trim(),
-    quotaUnit: quotaUnit.value
+    quotaBytes: quotaBytes.value
   })
 }
 </script>
@@ -516,11 +519,18 @@ function handleSubmit() {
     </template>
 
     <div class="space-y-2">
-      <label class="text-sm">
-        {{ t('storage.quotaTotal') }}
-        <span class="text-error">*</span>
-      </label>
-      <div class="flex gap-2">
+      <div class="flex items-center justify-between gap-3">
+        <label class="text-sm font-medium">{{ t('storage.quotaTotal') }}</label>
+        <USwitch
+          v-model="quotaLimited"
+          :aria-label="t('storage.quotaTotal')"
+          data-testid="storage-quota-enabled"
+        />
+      </div>
+      <div
+        v-if="quotaLimited"
+        class="flex gap-2"
+      >
         <UInput
           :model-value="String(quotaValue)"
           type="number"
@@ -538,7 +548,7 @@ function handleSubmit() {
         />
       </div>
       <p class="text-xs text-muted">
-        {{ isTelegram ? t('storage.telegramQuotaHint') : t('storage.quotaHint') }}
+        {{ quotaLimited ? t('storage.quotaHint') : t('storage.quotaUnlimitedHint') }}
       </p>
     </div>
 

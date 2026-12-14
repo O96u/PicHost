@@ -91,7 +91,7 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  if p.Secrets!=nil{
   if p.Secrets.AccessKeyID!=""&&p.Secrets.AccessKeyID!="********"{b.Secret.AccessKeyID=p.Secrets.AccessKeyID};if p.Secrets.SecretAccessKey!=""&&p.Secrets.SecretAccessKey!="********"{b.Secret.SecretAccessKey=p.Secrets.SecretAccessKey};if p.Secrets.BotToken!=""&&p.Secrets.BotToken!="********"{if count>0&&p.Secrets.BotToken!=b.Secret.BotToken{bad(w,"Cannot change bot while objects exist");return};b.Secret.BotToken=p.Secrets.BotToken}
  }
- if p.QuotaBytes!=nil{if *p.QuotaBytes<0{bad(w,"Invalid quota");return};b.Quota=sql.NullInt64{Int64:*p.QuotaBytes,Valid:*p.QuotaBytes!=0}}
+ if p.QuotaBytes!=nil{if *p.QuotaBytes<0||*p.QuotaBytes>9007199254740991{bad(w,"Invalid quota");return};b.Quota=sql.NullInt64{Int64:*p.QuotaBytes,Valid:*p.QuotaBytes!=0}}
  if p.Enabled!=nil{b.Enabled=*p.Enabled}
  if p.ServingMode!=nil{b.Mode=*p.ServingMode};if p.PublicURL!=nil{b.PublicURL=strings.TrimRight(strings.TrimSpace(*p.PublicURL),"/")}
  if b.Config.Region==""&&b.Type=="s3"{b.Config.Region="auto"}

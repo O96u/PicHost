@@ -16,7 +16,8 @@ func clearDomainsCommand(args []string)error{
  dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data"};if len(args)==2{dir=args[1]}
  return clearDomains(dir)
 }
-func clearDomains(dir string)error{
+func clearDomains(dir string)error{return recoverConfig(dir,false)}
+func recoverConfig(dir string,login bool)error{
  dir,e:=filepath.Abs(dir);if e!=nil{return e}
  root,e:=existingCurrent(dir);if e!=nil{return e}
  child:=filepath.Join(dir,"current");nested:=migratedCurrent(child)
@@ -25,8 +26,10 @@ func clearDomains(dir string)error{
  u:=url.URL{Scheme:"file",Path:filepath.ToSlash(filepath.Join(dir,"pichost-v2.db")),RawQuery:"mode=rw"}
  db,e:=sql.Open("sqlite",u.String());if e!=nil{return e};defer db.Close()
  tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
- for k,v:=range map[string]string{"siteBaseUrl":"","imageBaseUrl":"","domainSeparation":"false"}{if _,e=tx.Exec(settingSQL,k,v);e!=nil{return e}}
+ changes:=map[string]string{"siteBaseUrl":"","imageBaseUrl":"","domainSeparation":"false"};if login{changes=map[string]string{"loginVerificationMethod":"slider"}}
+ for k,v:=range changes{if _,e=tx.Exec(settingSQL,k,v);e!=nil{return e}}
  if e=tx.Commit();e!=nil{return e}
+ if login{fmt.Println("Login verification reset to slider. Saved provider credentials retained.");return nil}
  fmt.Println("Domain separation disabled and saved domain URLs cleared. Review optional SITE_BASE_URL before restarting.")
  return nil
 }

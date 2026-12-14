@@ -102,6 +102,8 @@ func (a *app) readArchive(ctx context.Context,path string,visit func(archiveImag
 type restoreInput struct{ ArchiveName,ConflictMode string; DryRun bool }
 func (a *app) backupRestore(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return}
+ // Large authenticated transfers need a bounded deadline independent of ordinary API requests.
+ rc:=http.NewResponseController(w);_ = rc.SetReadDeadline(time.Now().Add(2*time.Hour));_ = rc.SetWriteDeadline(time.Now().Add(2*time.Hour))
  if !a.rate("restore:"+a.ip(r),10,15*time.Minute){fail(w,429,"RATE_LIMIT","Too many restore requests");return}
  var b restoreInput;var path string;uploaded:=false;keep:=false
  defer func(){if uploaded&&!keep{_ = os.Remove(path)}}()

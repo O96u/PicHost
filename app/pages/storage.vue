@@ -89,10 +89,9 @@ async function loadStorage() {
   }
 }
 
-const { quotaToBytes } = useFileSize()
 
 function buildPatchBody(payload: StorageFormPayload) {
-  const quotaBytes = quotaToBytes(payload.quotaValue, payload.quotaUnit)
+  const quotaBytes = payload.quotaBytes
   if (payload.backendType === 'telegram') {
     const body: Record<string, unknown> = {
       type: 'telegram',
@@ -148,7 +147,7 @@ function openEdit(backend: StorageBackendItem) {
 }
 
 async function onFormSubmit(payload: StorageFormPayload) {
-  if (!quotaToBytes(payload.quotaValue, payload.quotaUnit)) {
+  if (payload.quotaBytes === null) {
     toast.add({ title: t('storage.quotaRequired'), color: 'warning' })
     return
   }

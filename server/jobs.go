@@ -96,6 +96,7 @@ func (a *app) jobDownload(w http.ResponseWriter,r *http.Request){
  f,e:=os.Open(filepath.Join(a.dir,"backups",j.Archive));if e!=nil{fail(w,404,"INVALID_REQUEST","Archive unavailable");return};defer f.Close()
  st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular(){fail(w,404,"INVALID_REQUEST","Archive unavailable");return}
  if filepath.Ext(j.Archive)==".age"{w.Header().Set("Content-Type","application/octet-stream")}else{w.Header().Set("Content-Type","application/gzip")};w.Header().Set("Cache-Control","no-store");w.Header().Set("Content-Disposition",fmt.Sprintf("attachment; filename=%q",j.Archive))
+ _ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2*time.Hour))
  http.ServeContent(w,r,j.Archive,st.ModTime(),f)
 }
 func (a *app) estimate() (M,error){
