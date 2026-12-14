@@ -48,6 +48,6 @@ docs-site/public/screenshots
 
 # Go runtime data and binaries
 /data-v2/
-/backend/backend
-/backend/pichost
+/server/server
+/server/pichost
 /dist-v2/

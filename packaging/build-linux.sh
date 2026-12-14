@@ -7,7 +7,7 @@ test -d .output/public/_nuxt
 version=$(node -p "require('./package.json').version")
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
-cp -R backend/. "$temp/"
+cp -R server/. "$temp/"
 rm -rf "$temp/web"
 mkdir -p "$temp/web" "$root/dist-v2"
 cp -R .output/public/. "$temp/web/"

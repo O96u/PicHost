@@ -33,11 +33,11 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           test "$GITHUB_REF_NAME" = "v$VERSION"
-          grep -Fq "const version = \"$VERSION\"" backend/main.go
+          grep -Fq "const version = \"$VERSION\"" server/main.go
       - run: npm install -g npm@11.12.1
       - run: npm ci
       - run: npm run lint && npm run typecheck && npm test
-      - run: cd backend && go vet -mod=readonly -tags nodynamic ./... && go test -mod=readonly -race -tags nodynamic ./...
+      - run: cd server && go vet -mod=readonly -tags nodynamic ./... && go test -mod=readonly -race -tags nodynamic ./...
       - run: npm run build
       - name: Build native Linux archives
         run: bash packaging/build-linux.sh

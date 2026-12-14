@@ -9,7 +9,7 @@ Feature freeze: no v1 database upgrade; no new navigation or multi-token feature
 - fnOS: build with official fnpack, then test package install, desktop entry, status/start/stop, restart, image access, update and uninstall behavior on disposable fnOS device. Do not use a v1 app ID or data directory. No signed FPK is claimed until generated and inspected.
 - Release only after current commit's required CI/acceptance reports are reviewed, vulnerabilities triaged/remediated, and manual device/provider gates completed. No tag/latest changes during beta.2 source work.
 
-Run local benchmarks: cd backend && go test -mod=readonly -tags nodynamic -run '^$' -bench 'Benchmark(Gallery|Upload|ImageDelivery|WebP)$' -benchmem -benchtime=5x.
+Run local benchmarks: cd server && go test -mod=readonly -tags nodynamic -run '^$' -bench 'Benchmark(Gallery|Upload|ImageDelivery|WebP)$' -benchmem -benchtime=5x.
 
 Artifacts contain test fixtures/reports and screenshots, not user data.
 

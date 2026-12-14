@@ -31,14 +31,14 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: true
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: server/go.sum
       - run: npm install -g npm@11.12.1
       - run: npm ci && npm run build
       - name: Build native binary
         run: |
-          cp -R .output/public/. backend/web/
+          cp -R .output/public/. server/web/
           mkdir -p dist-v2
-          cd backend
+          cd server
           CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -trimpath -ldflags="-s -w" -o ../dist-v2/pichost .
       - name: Native process and resource smoke
         run: |
@@ -68,12 +68,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: server/go.sum
       - run: npm install -g npm@11.12.1
       - run: npm ci && npm run build
       - run: |
-          cp -R .output/public/. backend/web/
-          cd backend
+          cp -R .output/public/. server/web/
+          cd server
           CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -o "$RUNNER_TEMP/pichost" .
       - name: Install isolated browser test tooling
         run: |
@@ -101,9 +101,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: server/go.sum
       - name: Run repeatable benchmarks
-        working-directory: backend
+        working-directory: server
         run: |
           set -o pipefail
           go version
@@ -124,7 +124,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: server/go.sum
       - run: npm install -g npm@11.12.1
       - name: npm audit (build-time dependencies included)
         id: npm
@@ -138,7 +138,7 @@ jobs:
       - name: Go vulnerability scan
         id: govuln
         continue-on-error: true
-        working-directory: backend
+        working-directory: server
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           set -o pipefail
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: server/go.sum
       - name: Build disposable MinIO from pinned upstream source
         run: |
           git clone --depth 1 --branch RELEASE.2025-04-22T22-12-26Z https://github.com/minio/minio.git "$RUNNER_TEMP/minio-src"
@@ -181,7 +181,7 @@ jobs:
           trap 'cat "$RUNNER_TEMP/minio.log"; kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
           for i in $(seq 1 40); do curl -fsS "$PIC_TEST_S3_ENDPOINT/minio/health/ready" && break; sleep 1; done
           curl -fsS "$PIC_TEST_S3_ENDPOINT/minio/health/ready"
-          cd backend
+          cd server
           go test -mod=readonly -tags nodynamic -run '^TestRealS3$' -v -count=1
   fpk:
     runs-on: ubuntu-24.04
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: server/go.sum
       - run: npm install -g npm@11.12.1
       - run: npm ci && npm run build
       - run: bash packaging/build-linux.sh
