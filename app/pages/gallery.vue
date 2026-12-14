@@ -698,13 +698,22 @@ watch(isAuthenticated, async (authed, prev) => {
                 @click="changeTrash(trashSelected, true)"
               />
             </div>
-            <p v-if="trashLoading" class="py-6 text-center text-muted">
+            <p
+              v-if="trashLoading"
+              class="py-6 text-center text-muted"
+            >
               {{ t('common.loadingSession') }}
             </p>
-            <p v-else-if="!trashItems.length" class="py-6 text-center text-muted">
+            <p
+              v-else-if="!trashItems.length"
+              class="py-6 text-center text-muted"
+            >
               {{ locale === 'zh-CN' ? '回收站为空' : 'Trash is empty' }}
             </p>
-            <div v-else class="divide-y divide-default">
+            <div
+              v-else
+              class="divide-y divide-default"
+            >
               <div
                 v-for="item in trashItems"
                 :key="item.key"
@@ -719,7 +728,9 @@ watch(isAuthenticated, async (authed, prev) => {
                   class="size-5 shrink-0 text-muted"
                 />
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-sm">{{ item.displayName || item.originalName }}</p>
+                  <p class="truncate text-sm">
+                    {{ item.displayName || item.originalName }}
+                  </p>
                   <p class="text-xs text-muted">
                     {{ formatFileSize(item.size) }} · {{ item.purgeAt ? new Date(item.purgeAt).toLocaleString(locale) : '—' }}
                   </p>
