@@ -6,9 +6,6 @@ const props = defineProps<{
   loading: boolean
   regenerating: boolean
   canRegenerate: boolean
-  tokenSource?: 'env' | 'db' | 'none'
-  envTokenOverride?: boolean
-  isAdmin?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -29,17 +26,6 @@ const displayValue = computed(() => {
   if (tokenVisible.value) return props.token
   return '•'.repeat(Math.min(props.token.length, 40))
 })
-
-function tokenSourceLabel(source: 'env' | 'db' | 'none' | undefined) {
-  switch (source) {
-    case 'env':
-      return t('api.tokenSourceEnv')
-    case 'db':
-      return t('api.tokenSourceDb')
-    default:
-      return t('api.tokenSourceNone')
-  }
-}
 
 async function copyToken() {
   if (!props.token || copying.value) return
@@ -69,16 +55,7 @@ async function copyToken() {
 
     <div class="space-y-4 p-5 sm:p-6">
       <UAlert
-        v-if="envTokenOverride"
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-triangle-alert"
-        :title="t('api.envOverrideTitle')"
-        :description="t('api.envOverrideDesc')"
-      />
-
-      <UAlert
-        v-else-if="!token && !configured && !loading"
+        v-if="!token && !configured && !loading"
         color="info"
         variant="subtle"
         icon="i-lucide-info"
@@ -125,13 +102,11 @@ async function copyToken() {
       </div>
 
       <p
-        v-if="tokenSource"
         class="text-xs text-muted"
       >
-        {{ tokenSourceLabel(tokenSource) }}
-        · {{ t('api.tokenHeader') }}
+        {{ t('api.tokenHeader') }}
         <code class="font-mono">Auth-Token: &lt;token&gt;</code>
-        <template v-if="token && !envTokenOverride">
+        <template v-if="token">
           · {{ t('api.tokenInvalidate') }}
         </template>
       </p>

@@ -19,8 +19,6 @@ export interface LoginVerificationPublicConfig {
 export interface AuthStatusResponse {
   initialized: boolean
   allowRegistration: boolean
-  legacyMode: boolean
-  needsMigration: boolean
   loginVerification: LoginVerificationPublicConfig
   user: AuthUser | null
 }
@@ -140,14 +138,12 @@ export function useAuth() {
   }
 
   async function login(
-    credentials: { username: string, password: string }
-      | { secret: string },
+    credentials: { username: string, password: string },
     verification: LoginVerificationPayload
-  ): Promise<{ ok: boolean, needsMigration?: boolean, error?: string }> {
+  ): Promise<{ ok: boolean, error?: string }> {
     try {
       const result = await $fetch<{
         success: boolean
-        needsMigration?: boolean
         user?: AuthUser
       }>('/api/auth/login', {
         method: 'POST',
@@ -157,9 +153,6 @@ export function useAuth() {
           ...buildVerificationBody(verification)
         }
       })
-      if (result.needsMigration) {
-        return { ok: true, needsMigration: true }
-      }
       if (result.user) {
         user.value = result.user
       }

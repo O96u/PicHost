@@ -283,7 +283,7 @@ async function executeDelete() {
 
 onMounted(async () => {
   const status = await fetchStatus()
-  if (!status.initialized && !status.legacyMode) {
+  if (!status.initialized) {
     await navigateTo('/setup')
     return
   }

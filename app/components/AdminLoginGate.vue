@@ -10,13 +10,11 @@ const { t } = useI18n()
 
 const username = ref('')
 const password = ref('')
-const secret = ref('')
 const loading = ref(false)
 const verificationRef = ref<{ reset: () => Promise<void> } | null>(null)
 const verificationPayload = ref<LoginVerificationPayload | null>(null)
 const verificationMountKey = ref(0)
 
-const legacyMode = computed(() => authStatus.value?.legacyMode ?? false)
 const allowRegistration = computed(() => authStatus.value?.allowRegistration ?? false)
 const loginVerification = computed(() =>
   authStatus.value?.loginVerification ?? { method: 'slider' as const }
@@ -24,7 +22,7 @@ const loginVerification = computed(() =>
 
 const canSubmit = computed(() =>
   Boolean(verificationPayload.value)
-  && (legacyMode.value ? Boolean(secret.value) : Boolean(username.value && password.value))
+  && Boolean(username.value && password.value)
 )
 
 function onVerificationVerified(payload: LoginVerificationPayload) {
@@ -44,7 +42,7 @@ onMounted(async () => {
   verificationPayload.value = null
   verificationMountKey.value += 1
   const status = await fetchStatus()
-  if (!status.initialized && !status.legacyMode) {
+  if (!status.initialized) {
     await router.replace('/setup')
     return
   }
@@ -56,24 +54,17 @@ async function submit() {
 
   try {
     const verification = verificationPayload.value
-    const result = legacyMode.value
-      ? await login({ secret: secret.value }, verification)
-      : await login({ username: username.value.trim(), password: password.value }, verification)
+    const result = await login({ username: username.value.trim(), password: password.value }, verification)
 
     if (result.ok) {
-      if (result.needsMigration) {
-        await router.replace('/setup?migrate=1')
-        return
-      }
       username.value = ''
       password.value = ''
-      secret.value = ''
       await resetVerification()
       toast.add({ title: t('auth.loginSuccess'), color: 'success' })
     } else {
       await resetVerification()
       toast.add({
-        title: result.error ?? (legacyMode.value ? t('auth.loginFailedSecret') : t('auth.loginFailedCredentials')),
+        title: result.error ?? t('auth.loginFailedCredentials'),
         color: 'error'
       })
     }
@@ -122,62 +113,39 @@ async function submit() {
         class="flex w-full flex-col gap-5"
         @submit.prevent="submit"
       >
-        <template v-if="legacyMode">
-          <div class="w-full space-y-2">
-            <label
-              for="admin-secret"
-              class="block text-sm font-medium text-default"
-            >
-              {{ t('auth.adminSecret') }}
-            </label>
-            <PasswordInput
-              id="admin-secret"
-              v-model="secret"
-              :placeholder="t('auth.adminSecretPlaceholder')"
-              autocomplete="current-password"
-              @keyup.enter="submit"
-            />
-            <p class="text-xs leading-relaxed text-muted">
-              {{ t('auth.legacyHint') }}
-            </p>
-          </div>
-        </template>
+        <div class="w-full space-y-2">
+          <label
+            for="login-username"
+            class="block text-sm font-medium text-default"
+          >
+            {{ t('auth.username') }}
+          </label>
+          <UInput
+            id="login-username"
+            v-model="username"
+            :placeholder="t('auth.username')"
+            autocomplete="username"
+            size="lg"
+            class="w-full"
+            :ui="{ root: 'w-full' }"
+          />
+        </div>
 
-        <template v-else>
-          <div class="w-full space-y-2">
-            <label
-              for="login-username"
-              class="block text-sm font-medium text-default"
-            >
-              {{ t('auth.username') }}
-            </label>
-            <UInput
-              id="login-username"
-              v-model="username"
-              :placeholder="t('auth.username')"
-              autocomplete="username"
-              size="lg"
-              class="w-full"
-              :ui="{ root: 'w-full' }"
-            />
-          </div>
-
-          <div class="w-full space-y-2">
-            <label
-              for="login-password"
-              class="block text-sm font-medium text-default"
-            >
-              {{ t('auth.password') }}
-            </label>
-            <PasswordInput
-              id="login-password"
-              v-model="password"
-              :placeholder="t('auth.password')"
-              autocomplete="current-password"
-              @keyup.enter="submit"
-            />
-          </div>
-        </template>
+        <div class="w-full space-y-2">
+          <label
+            for="login-password"
+            class="block text-sm font-medium text-default"
+          >
+            {{ t('auth.password') }}
+          </label>
+          <PasswordInput
+            id="login-password"
+            v-model="password"
+            :placeholder="t('auth.password')"
+            autocomplete="current-password"
+            @keyup.enter="submit"
+          />
+        </div>
 
         <LoginVerification
           :key="verificationMountKey"

@@ -1,11 +1,8 @@
 <script setup lang="ts">
 interface UserTokenResponse {
-  apiUploadToken: string
   tokenPrefix?: string
   tokenScope?: 'upload' | 'manage'
-  hasToken?: boolean
-  tokenSource: 'env' | 'db' | 'none'
-  envTokenOverride: boolean
+  hasToken: boolean
   env: {
     webpQuality: number
     refererConfigured: boolean
@@ -15,7 +12,7 @@ interface UserTokenResponse {
   }
 }
 
-const { isChecking, isAuthenticated, checkSession, handleAuthError, fetchStatus, isAdmin } = useAuth()
+const { isChecking, isAuthenticated, checkSession, handleAuthError, fetchStatus } = useAuth()
 const toast = useToast()
 const { t, locale } = useI18n()
 
@@ -26,7 +23,6 @@ const confirmRegenerateOpen = ref(false)
 const regenerateResultOpen = ref(false)
 const newToken = ref('')
 const tokenScope = ref<'upload' | 'manage'>('upload')
-const goTokenMode = computed(() => tokenSettings.value?.hasToken !== undefined)
 const scopeOptions = computed(() => [
   { label: locale.value === 'zh-CN' ? '仅上传' : 'Upload only', value: 'upload' as const },
   { label: locale.value === 'zh-CN' ? '上传及管理自己的图片' : 'Upload and manage own images', value: 'manage' as const }
@@ -42,7 +38,7 @@ const baseUrl = computed(() => {
   return tokenSettings.value?.env.imageBaseUrl ?? ''
 })
 
-const tokenDisplay = computed(() => newToken.value || tokenSettings.value?.apiUploadToken || '')
+const tokenDisplay = computed(() => newToken.value)
 const canRegenerate = computed(() => !loading.value)
 
 const authHeader = computed(() =>
@@ -108,7 +104,7 @@ async function confirmRegenerate() {
   try {
     const response = await $fetch<{ apiUploadToken: string }>(
       '/api/user/api-token/regenerate',
-      { method: 'POST', credentials: 'include', ...(goTokenMode.value ? { body: { scope: tokenScope.value } } : {}) }
+      { method: 'POST', credentials: 'include', body: { scope: tokenScope.value } }
     )
     newToken.value = response.apiUploadToken
     regenerateResultOpen.value = true
@@ -133,7 +129,7 @@ function closeRegenerateResult() {
 
 onMounted(async () => {
   const status = await fetchStatus()
-  if (!status.initialized && !status.legacyMode) {
+  if (!status.initialized) {
     await navigateTo('/setup')
     return
   }
@@ -190,17 +186,15 @@ watch(isAuthenticated, async (authed, prev) => {
               :loading="loading"
               :regenerating="regenerating"
               :can-regenerate="canRegenerate"
-              token-source="db"
-              :is-admin="isAdmin"
               @regenerate="requestRegenerate"
             />
 
-            <p v-if="goTokenMode && tokenSettings?.hasToken && !tokenDisplay" class="px-4 py-2 text-xs text-muted">
+            <p v-if="tokenSettings?.hasToken && !tokenDisplay" class="px-4 py-2 text-xs text-muted">
               {{ locale === 'zh-CN' ? '令牌已配置，仅创建时显示完整值。' : 'Token configured; the full value is shown only at creation.' }} {{ tokenSettings.tokenPrefix }}…
             </p>
 
             <div
-              v-if="goTokenMode && tokenSettings?.hasToken"
+              v-if="tokenSettings?.hasToken"
               class="flex flex-wrap items-center gap-2 px-5 py-3"
             >
               <UButton
@@ -240,7 +234,7 @@ watch(isAuthenticated, async (authed, prev) => {
       :description="t('api.confirmRegenerateDesc')"
       @update:open="confirmRegenerateOpen = $event"
     >
-      <template v-if="goTokenMode" #body>
+      <template #body>
         <URadioGroup v-model="tokenScope" :items="scopeOptions" />
         <p class="mt-2 text-xs text-muted">
           {{ locale === 'zh-CN' ? '完整令牌只在创建时返回，请妥善保存。' : 'Save the full token when it is created; it cannot be retrieved later.' }}

@@ -12,7 +12,6 @@ type LoginVerificationMethod = 'slider' | 'turnstile' | 'cap'
 type MimeType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'image/svg+xml' | 'image/x-icon'
 
 interface SettingsResponse {
-  goFeatures?: boolean
   apiUploadToken: string
   tokenSource: SettingSource
   envTokenOverride: boolean
@@ -375,7 +374,7 @@ async function performSaveServerSettings() {
       uploadRateWindowMinutes: uploadRateWindowMinutesDraft.value,
       loginRateMax: loginRateMaxDraft.value,
       loginRateWindowMinutes: loginRateWindowMinutesDraft.value,
-      ...(!settings.value?.goFeatures || preserveOriginalUploadDraft.value !== settings.value.preserveOriginalUpload ? { preserveOriginalUpload: preserveOriginalUploadDraft.value } : {})
+      ...(preserveOriginalUploadDraft.value !== settings.value?.preserveOriginalUpload ? { preserveOriginalUpload: preserveOriginalUploadDraft.value } : {})
     })
     toast.add({ title: t('settings.saved'), color: 'success' })
   } catch (error: unknown) {
@@ -478,7 +477,7 @@ function ensureValidTab() {
 
 onMounted(async () => {
   const status = await fetchStatus()
-  if (!status.initialized && !status.legacyMode) {
+  if (!status.initialized) {
     await navigateTo('/setup')
     return
   }
