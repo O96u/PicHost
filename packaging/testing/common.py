@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import shutil
 import sqlite3
 import struct
 import subprocess
@@ -196,7 +197,11 @@ class Server:
     def memory(self):
         require(self.proc is not None and self.proc.poll() is None,"server exited during load")
         lines=Path(f"/proc/{self.proc.pid}/status").read_text().splitlines()
-        return {k:int(next(s.split()[1] for s in lines if s.startswith(k+":"))) for k in ("VmRSS","VmHWM","Threads")}
+        values={k:int(next(s.split()[1] for s in lines if s.startswith(k+":"))) for k in ("VmRSS","VmHWM","Threads")}
+        stat=Path(f"/proc/{self.proc.pid}/stat").read_text().rsplit(")",1)[1].split()
+        values["cpu_seconds"]=round((int(stat[11])+int(stat[12]))/os.sysconf("SC_CLK_TCK"),4)
+        values["disk_free_bytes"]=shutil.disk_usage(self.data).free
+        return values
 
 
 def verify_files(data, expected):

@@ -67,6 +67,8 @@ def run(binary,count,out):
                 a.stop()
             verify_files(source,images)
             original=snapshot(source)
+            require(len(original["users"])==2 and len(original["tags"])==count and len(original["trash"])==1,"source fixture metadata incomplete")
+            require(len(original["settings"])==3,"source fixture settings missing")
             checks["source_integrity"]=True
 
             b=Server(binary,plain,out/"image-restore.log")

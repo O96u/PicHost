@@ -30,6 +30,7 @@ def run(binary,profile,out):
                 for key in keys[:min(20,len(keys))]:
                     require(sha(server.raw("GET","/"+key)[0])==images[key],"warmup original mismatch")
                     server.raw("GET","/thumb/"+key)
+                report["disk_bytes_before_load"]=sum(p.stat().st_size for p in data.rglob("*") if p.is_file())
                 samples=[]; results=collections.defaultdict(list); counts=collections.Counter(); errors=[]
                 lock=threading.Lock(); end=threading.Event()
                 start=time.monotonic();deadline=start+seconds
@@ -82,6 +83,13 @@ def run(binary,profile,out):
                     finally:
                         end.set()
                         for f in futures: f.result()
+                final_sample={"elapsed_s":round(time.monotonic()-start,2),**server.memory()}
+                samples.append(final_sample)
+                for previous,current in zip(samples,samples[1:]):
+                    interval=current["elapsed_s"]-previous["elapsed_s"]
+                    if interval>0: current["cpu_percent_one_core"]=round(100*(current["cpu_seconds"]-previous["cpu_seconds"])/interval,2)
+                report["peak_rss_kib"]=max(sample["VmRSS"] for sample in samples)
+                report["disk_bytes_after_load"]=sum(p.stat().st_size for p in data.rglob("*") if p.is_file())
                 report.update(elapsed_s=round(time.monotonic()-start,2),counts=dict(counts),errors=errors,memory_samples=samples)
                 report["latency_ms"]={}
                 for op,values in results.items():

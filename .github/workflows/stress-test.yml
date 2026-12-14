@@ -4,6 +4,7 @@ on:
     branches: [v2]
     paths:
       - 'packaging/testing/**'
+      - 'package.json'
       - '.github/workflows/stress-test.yml'
   workflow_dispatch:
     inputs:

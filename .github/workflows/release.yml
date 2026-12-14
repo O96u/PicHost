@@ -38,12 +38,17 @@ jobs:
       - name: Require successful acceptance on exact commit
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_PREVIEW: ${{ inputs.publish_preview || false }}
         run: |
           set -euo pipefail
+          required='["ci","Go development CI","v2 acceptance"]'
+          if [[ "$GITHUB_REF_TYPE" == tag || "$PUBLISH_PREVIEW" == true ]]; then
+            required='["ci","Go development CI","v2 acceptance","Sustained load validation","Backup and restore validation"]'
+          fi
           for attempt in $(seq 1 120); do
-            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" > "$RUNNER_TEMP/acceptance.json"
-            if jq -es '([.[].workflow_runs[] | select(.conclusion == "success") | .name] | contains(["ci","Go development CI","v2 acceptance"]))' "$RUNNER_TEMP/acceptance.json"; then exit 0; fi
-            if jq -es 'any(.[].workflow_runs[]; (.name == "ci" or .name == "Go development CI" or .name == "v2 acceptance") and .status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out"))' "$RUNNER_TEMP/acceptance.json"; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/acceptance.json"
+            if jq -es --argjson required "$required" '([.[].workflow_runs[] | select(.conclusion == "success") | .name] | contains($required))' "$RUNNER_TEMP/acceptance.json"; then exit 0; fi
+            if jq -es --argjson required "$required" 'any(.[].workflow_runs[]; (.name as $name | $required | index($name)) != null and .status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out"))' "$RUNNER_TEMP/acceptance.json"; then
               echo "::error::Acceptance failed on the release commit"; exit 1
             fi
             sleep 10
