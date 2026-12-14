@@ -1,6 +1,6 @@
 # Docker deployment
 
-Use Docker Compose on a NAS or Linux host. Back up legacy data and follow the [upgrade guide](./legacy-upgrade.md); use a dedicated destination volume.
+Use Docker Compose on a NAS or Linux host. Back up legacy data and follow the [upgrade guide](./legacy-upgrade.md); keep the original mount.
 
 ## 1. Start
 
@@ -15,7 +15,7 @@ The repository Compose maps host loopback port 6893 to container port 6892, pers
 
 ## 2. Setup
 
-Open http://127.0.0.1:6893 and create the administrator. Adjust host binding for LAN access only when appropriate. Do not expose an uninitialized instance publicly.
+Open http://127.0.0.1:6893 and create the administrator only for a new installation. Existing databases are detected automatically; the browser shows migration stages and reloads when ready. No DATA_DIR setting is required. Adjust host binding for LAN access only when appropriate. Do not expose an uninitialized instance publicly.
 
 ## 3. Maintain
 

@@ -4,7 +4,7 @@
 
 | 变量 | 用途 |
 | --- | --- |
-| DATA_DIR | 默认 ./data；容器 /data |
+| DATA_DIR | 可选覆盖项；默认 ./data，容器 /data，无需设置 |
 | PORT | 默认 6892 |
 | TRUSTED_PROXY_CIDRS | 可信代理 IP/CIDR，逗号分隔；默认不信任转发头 |
 | SITE_BASE_URL | 可选站点 origin，作为未配置站点地址时的回退 |

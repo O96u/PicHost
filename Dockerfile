@@ -17,7 +17,8 @@ RUN go mod download && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates && addgroup -S -g 10001 pichost && adduser -S -u 10001 -G pichost pichost && mkdir -p /data && chown pichost:pichost /data
 COPY --from=server /pichost /usr/local/bin/pichost
-ENV DATA_DIR=/data PORT=6892
+WORKDIR /
+ENV PORT=6892
 USER 10001:10001
 EXPOSE 6892
 VOLUME ["/data"]

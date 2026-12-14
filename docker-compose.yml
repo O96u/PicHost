@@ -3,10 +3,6 @@ services:
     build: .
     ports:
       - "127.0.0.1:6893:6892"
-    environment:
-      DATA_DIR: /data
-      PORT: "6892"
-      TRUSTED_PROXY_CIDRS: ""
     volumes:
       - type: bind
         source: ./data

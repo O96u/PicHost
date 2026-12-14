@@ -270,16 +270,33 @@ func (a *app) handler()http.Handler{
 func main(){
  if len(os.Args)>1{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
  dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data"}
- resolved,e:=startupDataDir(dir);if e!=nil{slog.Error("legacy migration preflight","error",e);os.Exit(1)}
- a,e:=newApp(resolved);if e!=nil{slog.Error("startup","error",e);os.Exit(1)};defer a.db.Close()
  port:=os.Getenv("PORT");if port==""{port="6892"}
- s:=&http.Server{Addr:":"+port,Handler:a.handler(),ReadHeaderTimeout:10*time.Second,ReadTimeout:3*time.Minute,WriteTimeout:3*time.Minute,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
  ctx,stop:=signal.NotifyContext(context.Background(),syscall.SIGTERM,os.Interrupt);defer stop()
+ gate:=newStartupGate()
+ s:=&http.Server{Addr:":"+port,Handler:gate,ReadHeaderTimeout:10*time.Second,ReadTimeout:3*time.Minute,WriteTimeout:3*time.Minute,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
+ listener,e:=net.Listen("tcp",s.Addr);if e!=nil{slog.Error("listen","error",e);os.Exit(1)}
+ served:=make(chan error,1)
+ go func(){served<-s.Serve(listener)}()
  shutdownDone:=make(chan struct{})
  go func(){defer close(shutdownDone);<-ctx.Done();c,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel();if e:=s.Shutdown(c);e!=nil{_ = s.Close()}}()
+ progress:=func(stage string){gate.setStage(stage);slog.Info("startup","stage",stage)}
+ resolved,e:=startupDataDirContext(ctx,dir,progress)
+ var a *app
+ if e==nil&&ctx.Err()==nil{progress("opening");a,e=newApp(resolved)}
+ if e!=nil{
+  slog.Error("startup failed; original data retained; check configuration and permissions","error",e)
+  gate.setStage("failed")
+  // Keep the status page reachable; never expose a fresh setup or raw errors.
+  // The administrator can correct the cause and restart the container.
+  select{case <-ctx.Done():case e=<-served:if !errors.Is(e,http.ErrServerClosed){slog.Error("serve","error",e)}}
+  stop();<-shutdownDone;return
+ }
+ if a==nil{stop();<-shutdownDone;return}
+ defer a.db.Close()
+ gate.publish(a.handler())
  maintenanceDone:=make(chan struct{})
  go func(){defer close(maintenanceDone);a.maintenance(ctx)}()
  slog.Info("PicHost","version",version,"port",port)
- if e=s.ListenAndServe();e!=nil&&!errors.Is(e,http.ErrServerClosed){fmt.Fprintln(os.Stderr,e);os.Exit(1)}
+ if e=<-served;e!=nil&&!errors.Is(e,http.ErrServerClosed){slog.Error("serve","error",e)}
  stop();<-shutdownDone;<-maintenanceDone;a.stopJobs()
 }

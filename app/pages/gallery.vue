@@ -80,6 +80,7 @@ const viewMode = ref<'grid' | 'list'>('grid')
 const batchTagOpen = ref(false)
 const trashOpen = ref(false)
 const trashLoading = ref(false)
+const trashLoadFailed = ref(false)
 const trashItems = ref<ImageItem[]>([])
 const trashPage = ref(1)
 const trashPages = ref(1)
@@ -91,6 +92,7 @@ const { formatFileSize } = useFileSize()
 
 async function loadTrash(page = 1) {
   trashLoading.value = true
+  trashLoadFailed.value = false
   trashSelected.value = []
   try {
     const data = await $fetch<ImageListResponse>('/api/images/trash', {
@@ -102,6 +104,7 @@ async function loadTrash(page = 1) {
     trashPages.value = data.totalPages
     trashTotal.value = data.total
   } catch (error: unknown) {
+    trashLoadFailed.value = true
     handleAuthError(error)
     toast.add({ title: t('stats.loadFailed'), color: 'error' })
   } finally {
@@ -115,7 +118,7 @@ async function openTrash() {
 }
 
 function selectTrashPage() {
-  trashSelected.value = trashItems.value.map(item => item.key)
+  trashSelected.value = trashSelected.value.length === trashItems.value.length ? [] : trashItems.value.map(item => item.key)
 }
 
 function selectTrash(key: string, value: boolean) {
@@ -125,7 +128,7 @@ function selectTrash(key: string, value: boolean) {
 }
 
 async function changeTrash(keys: string[], purge: boolean) {
-  if (!keys.length || trashBusy.value) return
+  if (!keys.length || trashBusy.value || trashLoading.value || trashLoadFailed.value) return
   if (purge && !window.confirm(locale.value === 'zh-CN'
     ? '彻底删除选中图片？此操作不可撤销。'
     : 'Permanently delete selected images? This cannot be undone.')) return
@@ -535,6 +538,7 @@ watch(isAuthenticated, async (authed, prev) => {
             color="neutral"
             size="sm"
             :label="trashTitle"
+            data-testid="open-trash"
             @click="openTrash"
           />
           <UButton
@@ -675,107 +679,166 @@ watch(isAuthenticated, async (authed, prev) => {
         v-model:open="trashOpen"
         :title="trashTitle"
         :description="locale === 'zh-CN' ? '已删除图片的直链暂时失效，可在清理前恢复。' : 'Deleted image links are inactive until restored or purged.'"
-        :ui="{ content: 'max-w-2xl' }"
+        :ui="{ content: 'sm:max-w-3xl' }"
       >
         <template #body>
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <UButton
-                size="xs"
-                variant="outline"
-                :disabled="trashLoading || trashBusy || !trashItems.length"
-                :label="locale === 'zh-CN' ? '选择本页' : 'Select page'"
-                @click="selectTrashPage"
+          <div
+            class="space-y-4"
+            data-testid="trash-dialog"
+          >
+            <div
+              v-if="trashLoading"
+              class="flex items-center justify-center gap-2 py-10 text-sm text-muted"
+            >
+              <UIcon
+                name="i-lucide-loader-circle"
+                class="size-5 animate-spin"
               />
+              {{ locale === 'zh-CN' ? '正在加载…' : 'Loading…' }}
+            </div>
+            <div
+              v-else-if="trashLoadFailed"
+              class="space-y-3 py-10 text-center"
+            >
+              <p class="text-sm text-muted">
+                {{ locale === 'zh-CN' ? '回收站加载失败' : 'Failed to load trash' }}
+              </p>
               <UButton
-                size="xs"
-                icon="i-lucide-undo-2"
-                :disabled="trashBusy || !trashSelected.length"
-                :label="locale === 'zh-CN' ? '恢复选中' : 'Restore selected'"
-                @click="changeTrash(trashSelected, false)"
-              />
-              <UButton
-                size="xs"
-                color="error"
+                color="neutral"
                 variant="outline"
-                :disabled="trashBusy || !trashSelected.length"
-                :label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
-                @click="changeTrash(trashSelected, true)"
+                :label="locale === 'zh-CN' ? '重新加载' : 'Retry'"
+                @click="loadTrash(trashPage)"
               />
             </div>
-            <p
-              v-if="trashLoading"
-              class="py-6 text-center text-muted"
-            >
-              {{ t('common.loadingSession') }}
-            </p>
-            <p
-              v-else-if="!trashItems.length"
-              class="py-6 text-center text-muted"
-            >
-              {{ locale === 'zh-CN' ? '回收站为空' : 'Trash is empty' }}
-            </p>
             <div
-              v-else
-              class="divide-y divide-default"
+              v-else-if="!trashItems.length"
+              class="flex flex-col items-center gap-3 px-4 py-10 text-center"
+              data-testid="trash-empty"
             >
-              <div
-                v-for="item in trashItems"
-                :key="item.key"
-                class="flex items-center gap-3 py-3"
-              >
-                <UCheckbox
-                  :model-value="trashSelected.includes(item.key)"
-                  @update:model-value="selectTrash(item.key, $event === true)"
-                />
+              <span class="flex size-14 items-center justify-center rounded-full bg-elevated text-muted">
                 <UIcon
-                  name="i-lucide-file-image"
-                  class="size-5 shrink-0 text-muted"
+                  name="i-lucide-trash-2"
+                  class="size-7"
                 />
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-sm">
-                    {{ item.displayName || item.originalName }}
-                  </p>
-                  <p class="text-xs text-muted">
-                    {{ formatFileSize(item.size) }} · {{ item.purgeAt ? new Date(item.purgeAt).toLocaleString(locale) : '—' }}
-                  </p>
+              </span>
+              <p class="font-medium text-highlighted">
+                {{ locale === 'zh-CN' ? '回收站为空' : 'Trash is empty' }}
+              </p>
+              <p class="text-sm text-muted">
+                {{ locale === 'zh-CN' ? '已删除的图片会在这里显示。' : 'Deleted images will appear here.' }}
+              </p>
+            </div>
+            <template v-else>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 text-sm text-muted">
+                  <UCheckbox
+                    :model-value="trashSelected.length === trashItems.length ? true : trashSelected.length > 0 ? 'indeterminate' : false"
+                    :disabled="trashBusy"
+                    :label="locale === 'zh-CN' ? '全选本页' : 'Select page'"
+                    @update:model-value="selectTrashPage"
+                  />
+                  <span>{{ locale === 'zh-CN' ? `已选 ${trashSelected.length} 张` : `${trashSelected.length} selected` }}</span>
                 </div>
-                <UButton
-                  icon="i-lucide-undo-2"
-                  size="xs"
-                  variant="ghost"
-                  :disabled="trashBusy"
-                  :aria-label="locale === 'zh-CN' ? '恢复' : 'Restore'"
-                  @click="changeTrash([item.key], false)"
-                />
-                <UButton
-                  icon="i-lucide-trash-2"
-                  size="xs"
-                  color="error"
-                  variant="ghost"
-                  :disabled="trashBusy"
-                  :aria-label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
-                  @click="changeTrash([item.key], true)"
+                <div class="flex flex-wrap items-center gap-2">
+                  <UButton
+                    size="sm"
+                    icon="i-lucide-undo-2"
+                    color="neutral"
+                    variant="outline"
+                    :disabled="trashBusy || !trashSelected.length"
+                    :label="locale === 'zh-CN' ? '恢复选中' : 'Restore selected'"
+                    @click="changeTrash(trashSelected, false)"
+                  />
+                  <UButton
+                    size="sm"
+                    icon="i-lucide-trash-2"
+                    color="error"
+                    variant="soft"
+                    :disabled="trashBusy || !trashSelected.length"
+                    :label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
+                    @click="changeTrash(trashSelected, true)"
+                  />
+                </div>
+              </div>
+              <div class="divide-y divide-default rounded-lg border border-default px-3">
+                <div
+                  v-for="item in trashItems"
+                  :key="item.key"
+                  class="flex items-center gap-3 py-3"
+                >
+                  <UCheckbox
+                    :model-value="trashSelected.includes(item.key)"
+                    :disabled="trashBusy"
+                    :aria-label="item.displayName || item.originalName"
+                    @update:model-value="selectTrash(item.key, $event === true)"
+                  />
+                  <UIcon
+                    name="i-lucide-file-image"
+                    class="size-5 shrink-0 text-muted"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-sm font-medium">
+                      {{ item.displayName || item.originalName }}
+                    </p>
+                    <p class="text-xs text-muted">
+                      {{ formatFileSize(item.size) }}<span v-if="item.owner"> · {{ item.owner.username }}</span>
+                    </p>
+                    <p
+                      v-if="item.deletedAt"
+                      class="text-xs text-muted"
+                    >
+                      {{ locale === 'zh-CN' ? '删除于 ' : 'Deleted ' }}{{ new Date(item.deletedAt).toLocaleString(locale) }}
+                    </p>
+                    <p
+                      v-if="item.purgeAt"
+                      class="text-xs text-muted"
+                    >
+                      {{ locale === 'zh-CN' ? '计划清理：' : 'Scheduled purge: ' }}{{ new Date(item.purgeAt).toLocaleString(locale) }}
+                    </p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-1">
+                    <UButton
+                      data-testid="trash-restore-item"
+                      icon="i-lucide-undo-2"
+                      size="sm"
+                      color="neutral"
+                      variant="ghost"
+                      :disabled="trashBusy"
+                      :title="locale === 'zh-CN' ? '恢复' : 'Restore'"
+                      :aria-label="locale === 'zh-CN' ? '恢复' : 'Restore'"
+                      @click="changeTrash([item.key], false)"
+                    />
+                    <UButton
+                      icon="i-lucide-trash-2"
+                      size="sm"
+                      color="error"
+                      variant="ghost"
+                      :disabled="trashBusy"
+                      :title="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
+                      :aria-label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
+                      @click="changeTrash([item.key], true)"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+                <span>{{ locale === 'zh-CN' ? `共 ${trashTotal} 张图片` : `${trashTotal} images` }}</span>
+                <UPagination
+                  v-if="trashPages > 1"
+                  data-testid="trash-pagination"
+                  :page="trashPage"
+                  :total="trashTotal"
+                  :items-per-page="20"
+                  :sibling-count="1"
+                  color="neutral"
+                  active-color="neutral"
+                  active-variant="solid"
+                  size="sm"
+                  :disabled="trashBusy || trashLoading"
+                  @update:page="loadTrash"
                 />
               </div>
-            </div>
-            <div class="flex items-center justify-between gap-2 text-xs text-muted">
-              <UButton
-                icon="i-lucide-chevron-left"
-                size="xs"
-                variant="ghost"
-                :disabled="trashPage <= 1 || trashLoading || trashBusy"
-                @click="loadTrash(trashPage - 1)"
-              />
-              <span>{{ trashPage }} / {{ trashPages }} · {{ trashTotal }}</span>
-              <UButton
-                icon="i-lucide-chevron-right"
-                size="xs"
-                variant="ghost"
-                :disabled="trashPage >= trashPages || trashLoading || trashBusy"
-                @click="loadTrash(trashPage + 1)"
-              />
-            </div>
+            </template>
           </div>
         </template>
       </UModal>

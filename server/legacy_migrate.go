@@ -106,7 +106,9 @@ func migratedCurrent(dir string)bool{
 
 // The public data directory is /data. Keep legacy files intact and publish
 // converted data under current. Explicit old preview mounts remain supported.
-func startupDataDir(dir string)(string,error){
+func startupDataDir(dir string)(string,error){return startupDataDirContext(context.Background(),dir,func(string){})}
+func startupDataDirContext(ctx context.Context,dir string,progress func(string))(string,error){
+ progress("detecting")
  dir,e:=filepath.Abs(dir);if e!=nil{return "",e}
  target:=filepath.Join(dir,"current")
  current,e:=existingCurrent(dir);if e!=nil{return "",e}
@@ -118,11 +120,15 @@ func startupDataDir(dir string)(string,error){
  if !yes{
   if os.Getenv("LEGACY_DATA_DIR")!=""{return "",errors.New("LEGACY_DATA_DIR does not contain pichost.db")}
   if _,e=os.Lstat(target);e==nil&&!current{return "",errors.New("incomplete migration target; review before starting")}else if e!=nil&&!os.IsNotExist(e){return "",e}
+  if !current{
+   // A populated image directory without its database is not a fresh install.
+   for _,name:=range []string{"images","backups"}{entries,e:=os.ReadDir(filepath.Join(dir,name));if e!=nil&&!os.IsNotExist(e){return "",e};if len(entries)>0{return "",errors.New("data files found without database; restore the database before starting")}}
+  }
   return dir,nil
  }
  if current{return "",errors.New("both legacy and current databases detected; select the desired DATA_DIR explicitly")}
  if e=os.MkdirAll(dir,0700);e!=nil{return "",e}
- if e=migrateLegacy(context.Background(),source,target,false);e!=nil{return "",e}
+ if e=migrateLegacyWithProgress(ctx,source,target,false,progress);e!=nil{return "",e}
  return target,nil
 }
 
@@ -148,7 +154,9 @@ func snapshotLegacy(source,dest string)error{
  return os.Chmod(dest,0600)
 }
 
-func migrateLegacy(ctx context.Context,source,target string,archive bool)error{
+func migrateLegacy(ctx context.Context,source,target string,archive bool)error{return migrateLegacyWithProgress(ctx,source,target,archive,func(string){})}
+func migrateLegacyWithProgress(ctx context.Context,source,target string,archive bool,progress func(string))error{
+ progress("snapshot")
  source,e:=filepath.Abs(source);if e!=nil{return e};target,e=filepath.Abs(target);if e!=nil{return e}
  if source==target{return errors.New("migration target must be separate")}
  source,e=filepath.EvalSymlinks(source);if e!=nil{return e}
@@ -182,6 +190,7 @@ func migrateLegacy(ctx context.Context,source,target string,archive bool)error{
  if settings["allow_registration"]=="true"{config["allowRegistration"]=true}
  if v:=settings["webp_quality"];v!=""{var n float64;if _,e=fmt.Sscan(v,&n);e!=nil{return errors.New("invalid legacy quality")};config["webpQuality"]=n}
  if e=a.applyConfig(config);e!=nil{return fmt.Errorf("legacy settings require review: %w",e)}
+ progress("accounts")
  // All rows are written to a disposable database, never the source.
  tx,e:=a.db.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
  users:=map[int64]bool{};var admin int64
@@ -216,10 +225,12 @@ func migrateLegacy(ctx context.Context,source,target string,archive bool)error{
   backends[b.ID]=b.Type;if def==1&&b.Enabled{defaultID=b.ID}
  }
  e=rows.Err();rows.Close();if e!=nil{return e}
+ progress("images")
  // Preserve path keys and ownership; unowned historical uploads belong to the first admin.
  rows,e=old.QueryContext(ctx,"SELECT i.key,i.backend_id,i.user_id,i.original_name,i.content_type,i.size,i.uploaded_at,COALESCE((SELECT l.source FROM activity_logs l WHERE l.key=i.key AND l.action='upload' ORDER BY l.id DESC LIMIT 1),'web'),COALESCE((SELECT r.ref_json FROM storage_object_refs r WHERE r.backend_id=i.backend_id AND r.key=i.key),'') FROM images i ORDER BY i.key");if e!=nil{return e}
  aliases:=map[string]string{}
  for rows.Next(){
+  if e=ctx.Err();e!=nil{rows.Close();return e}
   var key,id,name,mime,at,src,ref string;var owner sql.NullInt64;var size int64
   if e=rows.Scan(&key,&id,&owner,&name,&mime,&size,&at,&src,&ref);e!=nil{rows.Close();return e}
   if !imageKey.MatchString(key)||size<=0||size>maxFile||len(name)>1024{rows.Close();return errors.New("unsupported legacy image metadata")}
@@ -263,6 +274,7 @@ func migrateLegacy(ctx context.Context,source,target string,archive bool)error{
  for rows.Next(){var key string;var id int64;if e=rows.Scan(&key,&id);e!=nil{rows.Close();return e};if _,e=tx.Exec("INSERT INTO image_tags(image_key,tag_id) VALUES(?,?)",key,id);e!=nil{rows.Close();return e}}
  e=rows.Err();rows.Close();if e!=nil{return e}
  for k,v:=range map[string]string{"default_backend":defaultID,"legacy_imported":"1","legacy_hidden_links":settings["hide_folder_in_url"]}{if _,e=tx.Exec(settingSQL,k,v);e!=nil{return e}}
+ progress("verifying")
  if e=tx.Commit();e!=nil{return e}
  var integrity string;if e=a.db.QueryRow("PRAGMA integrity_check").Scan(&integrity);e!=nil||integrity!="ok"{return errors.New("migrated database integrity check failed")}
  fk,e:=a.db.Query("PRAGMA foreign_key_check");if e!=nil{return e};invalid:=fk.Next();e=fk.Err();fk.Close();if e!=nil{return e};if invalid{return errors.New("migrated database foreign key check failed")}
@@ -273,6 +285,7 @@ func migrateLegacy(ctx context.Context,source,target string,archive bool)error{
  if e=a.db.Close();e!=nil{return e}
  if e=old.Close();e!=nil{return e}
  if e=ctx.Err();e!=nil{return e}
+ progress("publishing")
  // Linux no-replace rename protects even an empty target created concurrently.
  if e=unix.Renameat2(unix.AT_FDCWD,temp,unix.AT_FDCWD,target,unix.RENAME_NOREPLACE);e!=nil{return e}
  return parentFD.Sync()
