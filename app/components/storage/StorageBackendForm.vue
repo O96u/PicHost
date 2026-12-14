@@ -2,7 +2,7 @@
 import type { QuotaUnit } from '~/composables/useFileSize'
 import type { StorageBackendItem } from '~/types/storage'
 
-type StorageProvider = 'r2' | 'cos' | 'oss' | 'aws' | 'custom' | 'telegram'
+type StorageProvider = 'r2' | 'cos' | 'oss' | 'aws' | 'minio' | 'custom' | 'telegram'
 
 export interface StorageFormPayload {
   backendType: 's3' | 'telegram'
@@ -48,7 +48,7 @@ const endpoint = ref('')
 const region = ref('auto')
 const bucket = ref('')
 const prefix = ref('')
-const forcePathStyle = ref(false)
+const forcePathStyle = ref(true)
 const accessKeyId = ref('')
 const secretAccessKey = ref('')
 const chatId = ref('')
@@ -72,14 +72,42 @@ const providerOptions = computed(() => [
   { label: t('storage.providerCos'), value: 'cos' as const },
   { label: t('storage.providerOss'), value: 'oss' as const },
   { label: t('storage.providerAws'), value: 'aws' as const },
+  { label: 'MinIO', value: 'minio' as const },
   { label: t('storage.providerCustom'), value: 'custom' as const },
   { label: t('storage.providerTelegram'), value: 'telegram' as const }
 ])
 
 const servingModeOptions = computed(() => [
-  { label: t('storage.servingProxy'), value: 'proxy' },
-  { label: t('storage.servingPublic'), value: 'public' }
-])
+  { label: t('storage.servingProxy'), value: 'proxy', description: t('storage.servingProxyDescription'), icon: 'i-lucide-shield-check' },
+  { label: t('storage.servingPublic'), value: 'public', description: t('storage.servingPublicDescription'), icon: 'i-lucide-cloud' }
+] as const)
+
+function validBase(raw: string) {
+  try {
+    const u = new URL(raw.trim())
+    return ['http:', 'https:'].includes(u.protocol) && !!u.hostname && !u.username && !u.password && !u.search && !u.hash && !/[{}<>]/.test(raw)
+  } catch {
+    return false
+  }
+}
+
+const resolvedEndpoint = computed(() => endpoint.value.trim().replaceAll('{region}', region.value.trim()))
+const publicError = computed(() => {
+  if (isTelegram.value || servingMode.value !== 'public') return ''
+  if (!validBase(publicUrl.value)) return t('storage.publicUrlInvalid')
+  const u = new URL(publicUrl.value.trim())
+  const host = u.hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'r2.cloudflarestorage.com' || host.endsWith('.r2.cloudflarestorage.com')) return t('storage.publicUrlApiError')
+  if (import.meta.client && host === window.location.hostname.toLowerCase().replace(/\.$/, '')) return t('storage.publicUrlConflict')
+  return ''
+})
+const previewUrl = computed(() => {
+  if (publicError.value || servingMode.value !== 'public') return ''
+  const u = new URL(publicUrl.value.trim())
+  const objectPrefix = prefix.value.trim().replace(/^\/+|\/+$/g, '')
+  return u.href.replace(/\/+$/, '') + '/' + [objectPrefix, 'images/2026/01/example.png'].filter(Boolean).map(part => part.split('/').map(encodeURIComponent).join('/')).join('/')
+})
+const formValid = computed(() => isTelegram.value || (validBase(resolvedEndpoint.value) && !publicError.value))
 
 function providerLabel(value: StorageProvider): string {
   return providerOptions.value.find(option => option.value === value)?.label
@@ -99,12 +127,12 @@ function applyProviderTemplate(value: StorageProvider) {
     case 'r2':
       endpoint.value = 'https://{account_id}.r2.cloudflarestorage.com'
       region.value = 'auto'
-      forcePathStyle.value = false
+      forcePathStyle.value = true
       break
     case 'cos':
       endpoint.value = 'https://cos.{region}.myqcloud.com'
       region.value = 'ap-guangzhou'
-      forcePathStyle.value = true
+      forcePathStyle.value = false
       break
     case 'oss':
       endpoint.value = 'https://oss-{region}.aliyuncs.com'
@@ -115,6 +143,16 @@ function applyProviderTemplate(value: StorageProvider) {
       endpoint.value = 'https://s3.{region}.amazonaws.com'
       region.value = 'us-east-1'
       forcePathStyle.value = false
+      break
+    case 'minio':
+      endpoint.value = ''
+      region.value = 'us-east-1'
+      forcePathStyle.value = true
+      break
+    case 'custom':
+      endpoint.value = ''
+      region.value = 'us-east-1'
+      forcePathStyle.value = true
       break
     default:
       break
@@ -196,13 +234,14 @@ watch(provider, (value) => {
 })
 
 function handleSubmit() {
+  if (!formValid.value || props.saving) return
   const backendType = isTelegram.value ? 'telegram' : 's3'
   emit('submit', {
     backendType,
     name: name.value.trim() || providerLabel(provider.value),
     provider: provider.value,
     config: {
-      endpoint: endpoint.value.trim(),
+      endpoint: resolvedEndpoint.value,
       region: region.value.trim() || 'auto',
       bucket: bucket.value.trim(),
       prefix: prefix.value.trim() || undefined,
@@ -234,7 +273,7 @@ function handleSubmit() {
         v-model="provider"
         :items="providerOptions"
         class="w-full"
-        :disabled="!createMode && backend?.type === 'telegram'"
+        :disabled="!createMode"
       />
     </div>
 
@@ -302,7 +341,10 @@ function handleSubmit() {
         <label class="text-sm">{{ t('storage.endpoint') }}</label>
         <UInput
           v-model="endpoint"
+          data-testid="storage-endpoint"
+          placeholder="https://s3.example.com"
           class="w-full font-mono text-sm"
+          required
         />
       </div>
 
@@ -375,28 +417,82 @@ function handleSubmit() {
         </div>
       </div>
 
-      <div class="space-y-2">
-        <label class="text-sm">{{ t('storage.servingMode') }}</label>
-        <URadioGroup
-          v-model="servingMode"
-          :items="servingModeOptions"
-        />
-        <p class="text-xs text-muted">
-          {{ t('storage.servingHint') }}
-        </p>
-      </div>
-
-      <div
-        v-if="servingMode === 'public'"
-        class="space-y-2"
-      >
-        <label class="text-sm">{{ t('storage.publicUrl') }}</label>
-        <UInput
-          v-model="publicUrl"
-          :placeholder="t('storage.publicUrlPlaceholder')"
-          class="w-full font-mono text-sm"
-        />
-      </div>
+      <fieldset class="space-y-3">
+        <legend class="text-sm font-semibold">
+          {{ t('storage.servingMode') }}
+        </legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label
+            v-for="option in servingModeOptions"
+            :key="option.value"
+            class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors"
+            :class="servingMode === option.value ? 'border-primary bg-primary/5' : 'border-default hover:bg-elevated'"
+          >
+            <input
+              v-model="servingMode"
+              type="radio"
+              name="storage-serving-mode"
+              :value="option.value"
+              class="mt-1 size-4 shrink-0 accent-primary"
+              :disabled="saving"
+            >
+            <div class="min-w-0 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <UIcon
+                  :name="option.icon"
+                  class="size-5 text-primary"
+                />
+                <span class="text-sm font-medium">{{ option.label }}</span>
+                <span
+                  v-if="option.value === 'proxy'"
+                  class="text-xs text-muted"
+                >{{ t('storage.servingRecommended') }}</span>
+              </div>
+              <p class="text-xs leading-relaxed text-muted">
+                {{ option.description }}
+              </p>
+            </div>
+          </label>
+        </div>
+        <div
+          v-if="servingMode === 'public'"
+          class="space-y-3 rounded-lg border border-default p-3"
+        >
+          <UFormField
+            :label="t('storage.publicUrl')"
+            :error="publicError || undefined"
+            :help="t('storage.publicUrlHelp')"
+            required
+          >
+            <UInput
+              v-model="publicUrl"
+              data-testid="storage-public-url"
+              :placeholder="t('storage.publicUrlPlaceholder')"
+              type="url"
+              class="w-full font-mono text-sm"
+              required
+            />
+          </UFormField>
+          <div
+            v-if="previewUrl"
+            class="space-y-1"
+          >
+            <p class="text-xs text-muted">
+              {{ t('storage.publicUrlPreview') }}
+            </p>
+            <p class="break-all rounded bg-elevated p-2 font-mono text-xs">
+              {{ previewUrl }}
+            </p>
+          </div>
+          <div class="flex items-start gap-2 text-xs leading-relaxed text-muted">
+            <UIcon
+              name="i-lucide-info"
+              class="mt-0.5 size-4 shrink-0"
+            />
+            <span>{{ t('storage.servingHint') }}</span>
+          </div>
+        </div>
+      </fieldset>
     </template>
 
     <div class="space-y-2">
@@ -439,6 +535,7 @@ function handleSubmit() {
         :label="t('common.save')"
         icon="i-lucide-save"
         :loading="saving"
+        :disabled="!formValid"
       />
     </div>
   </form>

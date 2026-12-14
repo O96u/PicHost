@@ -185,8 +185,9 @@ async function onFormSubmit(payload: StorageFormPayload) {
     }
     formOpen.value = false
     await loadStorage()
-  } catch {
-    toast.add({ title: t('storage.saveFailed'), color: 'error' })
+  } catch (error: unknown) {
+    const detail = error as { data?: { message?: string, error?: { message?: string } } }
+    toast.add({ title: t('storage.saveFailed'), description: detail.data?.error?.message || detail.data?.message, color: 'error' })
   } finally {
     savingForm.value = false
   }

@@ -40,11 +40,11 @@ func (a *app) backends()([]backend,error){
  rows,e:=a.db.Query("SELECT "+backendCols+" FROM storage_backends ORDER BY id!='local',name");if e!=nil{return nil,e};defer rows.Close()
  out:=[]backend{};for rows.Next(){b,e:=a.scanBackend(rows);if e!=nil{return nil,e};out=append(out,b)};return out,rows.Err()
 }
-func validHTTP(raw string)bool{u,e:=url.Parse(raw);return e==nil&&(u.Scheme=="http"||u.Scheme=="https")&&u.Hostname()!=""&&u.User==nil&&u.RawQuery==""&&u.Fragment==""}
+func validHTTP(raw string)bool{u,e:=url.Parse(raw);return e==nil&&(u.Scheme=="http"||u.Scheme=="https")&&u.Hostname()!=""&&u.User==nil&&u.RawQuery==""&&!u.ForceQuery&&u.Fragment==""}
 func (b backend) validate()error{
  if strings.TrimSpace(b.Name)==""||len(b.Name)>200{return errors.New("Invalid name")}
  if b.Mode!="proxy"&&b.Mode!="public"{return errors.New("Invalid serving mode")}
- if b.Mode=="public"&&!validHTTP(b.PublicURL){return errors.New("Invalid public URL")}
+ if b.Mode=="public"{if e:=b.validatePublicURL();e!=nil{return e}}
  if b.Quota.Valid&&b.Quota.Int64<=0{return errors.New("Invalid quota")}
  switch b.Type{
  case "local":if !b.Enabled||b.Mode!="proxy"{return errors.New("Local storage must remain enabled in proxy mode")}
@@ -85,7 +85,7 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  var bound int;if e=a.db.QueryRow("SELECT COUNT(*) FROM user_policies WHERE backend_id=?",b.ID).Scan(&bound);e!=nil{internal(w,e);return}
  if r.Method=="DELETE"{if id=="local"||id==active||count!=0||bound!=0{bad(w,"Storage is in use");return};if _,e=a.db.Exec("DELETE FROM storage_backends WHERE id=?",id);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true});return}
  var p backendPatch;if !readJSON(w,r,&p){return}
- if creating{b.Type=p.Type;if b.Type!="s3"&&b.Type!="telegram"{bad(w,"Invalid backend type");return};b.Name=b.Type}
+ if creating{b.Type=p.Type;if b.Type!="s3"&&b.Type!="telegram"{bad(w,"Invalid backend type");return};b.Name=b.Type}else if p.Type!=""&&p.Type!=b.Type{bad(w,"Cannot change storage type");return}
  if p.Name!=nil{b.Name=strings.TrimSpace(*p.Name)}
  if p.Config!=nil{if count>0&&*p.Config!=b.Config{bad(w,"Cannot change storage location while objects exist");return};b.Config=*p.Config}
  if p.Secrets!=nil{
@@ -93,11 +93,12 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  }
  if p.QuotaBytes!=nil{if *p.QuotaBytes<0{bad(w,"Invalid quota");return};b.Quota=sql.NullInt64{Int64:*p.QuotaBytes,Valid:*p.QuotaBytes!=0}}
  if p.Enabled!=nil{b.Enabled=*p.Enabled}
- if p.ServingMode!=nil{b.Mode=*p.ServingMode};if p.PublicURL!=nil{b.PublicURL=strings.TrimRight(*p.PublicURL,"/")}
+ if p.ServingMode!=nil{b.Mode=*p.ServingMode};if p.PublicURL!=nil{b.PublicURL=strings.TrimRight(strings.TrimSpace(*p.PublicURL),"/")}
  if b.Config.Region==""&&b.Type=="s3"{b.Config.Region="auto"}
  makeDefault:=p.IsDefault!=nil&&*p.IsDefault
  if !b.Enabled&&(b.ID==active||makeDefault||bound!=0){bad(w,"Default storage must remain enabled");return}
  if e=b.validate();e!=nil{bad(w,e.Error());return}
+ if b.Mode=="public"&&publicHostConflict(b.PublicURL,a.configuredSite(),a.imageOrigin(r),a.requestOrigin(r)){bad(w,"Public URL must use a different hostname from PicHost");return}
  c,_:=json.Marshal(b.Config);s,_:=json.Marshal(b.Secret);sealed,e:=a.seal("storage:"+b.ID,string(s));if e!=nil{internal(w,e);return}
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("INSERT INTO storage_backends("+backendCols+") VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,config=excluded.config,secret=excluded.secret,quota=excluded.quota,enabled=excluded.enabled,serving_mode=excluded.serving_mode,public_url=excluded.public_url",b.ID,b.Name,b.Type,string(c),sealed,b.Quota,b.Enabled,b.Mode,b.PublicURL);e!=nil{internal(w,e);return}
@@ -111,7 +112,7 @@ var s3Cache=struct{sync.Mutex;clients map[string]*s3.Client}{clients:map[string]
 func (b backend) s3client()*s3.Client{
  raw,_:=json.Marshal([]any{b.Config,b.Secret});key:=digest(string(raw));s3Cache.Lock();defer s3Cache.Unlock();if c:=s3Cache.clients[key];c!=nil{return c};if len(s3Cache.clients)>=64{for k:=range s3Cache.clients{delete(s3Cache.clients,k);break}}
  creds:=aws.CredentialsProviderFunc(func(context.Context)(aws.Credentials,error){return aws.Credentials{AccessKeyID:b.Secret.AccessKeyID,SecretAccessKey:b.Secret.SecretAccessKey,Source:"PicHost"},nil})
- c:=s3.New(s3.Options{Region:b.Config.Region,Credentials:creds,BaseEndpoint:aws.String(b.Config.Endpoint),UsePathStyle:b.Config.ForcePathStyle,HTTPClient:remoteHTTP});s3Cache.clients[key]=c;return c
+ c:=s3.New(s3.Options{Region:b.Config.Region,Credentials:creds,BaseEndpoint:aws.String(b.Config.Endpoint),UsePathStyle:b.Config.ForcePathStyle,HTTPClient:remoteHTTP,RequestChecksumCalculation:aws.RequestChecksumCalculationWhenRequired,ResponseChecksumValidation:aws.ResponseChecksumValidationWhenRequired});s3Cache.clients[key]=c;return c
 }
 func (b backend) objectKey(key string)string{if p:=strings.Trim(b.Config.Prefix,"/");p!=""{return p+"/"+key};return key}
 func (b backend) put(ctx context.Context,key string,f staged)(string,error){
@@ -130,10 +131,13 @@ func (b backend) open(ctx context.Context,key,ref string)(io.ReadCloser,error){
  out,e:=b.s3client().GetObject(ctx,&s3.GetObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{return nil,e};return out.Body,nil
 }
 func (b backend) serve(w http.ResponseWriter,r *http.Request,key,mime,ref string){
- if b.Mode=="public"&&b.Type=="s3"&&mime!="image/svg+xml"&&w.Header().Get("Cloudflare-CDN-Cache-Control")!="no-store"{u,e:=url.Parse(b.PublicURL);if e!=nil{fail(w,502,"UNAVAILABLE","Invalid public URL");return};u.Path=strings.TrimRight(u.Path,"/")+"/"+b.objectKey(key);u.RawPath="";http.Redirect(w,r,u.String(),302);return}
+ if b.Mode=="public"&&b.Type=="s3"&&mime!="image/svg+xml"&&w.Header().Get("Cloudflare-CDN-Cache-Control")!="no-store"&&!publicHostConflict(b.PublicURL,"http://"+r.Host){
+  if target,e:=b.publicObjectURL(key);e==nil{w.Header().Set("Cache-Control","no-store");w.Header().Set("Cloudflare-CDN-Cache-Control","no-store");http.Redirect(w,r,target,302);return}
+ }
+ // Invalid or conflicting existing redirects fall back to signed proxy access.
  if b.Type=="s3"{
   c:=b.s3client()
-  if r.Method=="HEAD"{out,e:=c.HeadObject(r.Context(),&s3.HeadObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};w.Header().Set("Content-Type",mime);if out.ContentLength!=nil{w.Header().Set("Content-Length",strconv.FormatInt(*out.ContentLength,10))};return}
+  if r.Method=="HEAD"{out,e:=c.HeadObject(r.Context(),&s3.HeadObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};w.Header().Set("Content-Type",mime);imageCache(w);w.Header().Set("Accept-Ranges","bytes");if out.ContentLength!=nil{w.Header().Set("Content-Length",strconv.FormatInt(*out.ContentLength,10))};return}
   req:=&s3.GetObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))}
   if v:=r.Header.Get("Range");v!=""{if !strings.HasPrefix(v,"bytes=")||strings.Contains(v,","){w.WriteHeader(416);return};req.Range=aws.String(v)}
   out,e:=c.GetObject(r.Context(),req);if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};defer out.Body.Close()
@@ -146,7 +150,7 @@ func (b backend) serve(w http.ResponseWriter,r *http.Request,key,mime,ref string
 }
 func (a *app) storageTest(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};b,e:=a.backend(r.PathValue("id"));if e!=nil{fail(w,404,"INVALID_REQUEST","Storage not found");return}
- h:=a.probeStorage(r.Context(),b);jsonOut(w,200,h)
+ h:=a.verifyStorage(r.Context(),b);jsonOut(w,200,h)
 }
 func (a *app) cleanupRemote(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};a.storageMu.Lock();defer a.storageMu.Unlock()
