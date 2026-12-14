@@ -44,7 +44,6 @@ function onSearchKeydown(event: KeyboardEvent) {
     event.preventDefault()
   }
 }
-
 </script>
 
 <template>

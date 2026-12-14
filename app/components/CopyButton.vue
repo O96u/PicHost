@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { copyText } from '~/utils/copyText'
+
 const props = defineProps<{
   label?: string
   value: string

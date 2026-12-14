@@ -358,7 +358,9 @@ try {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
   })
   await page.getByTestId('token-copy-confirm').click()
-  await page.evaluate(() => { Reflect.deleteProperty(navigator, 'clipboard') })
+  await page.evaluate(() => {
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
   assert.ok(await page.evaluate(async expected => (await navigator.clipboard.readText()) === expected, token.apiUploadToken), 'dialog fallback clipboard content mismatch')
   await page.evaluate(async () => {
     await navigator.clipboard.writeText('failure-sentinel')
