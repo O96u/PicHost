@@ -89,7 +89,6 @@ async function loadStorage() {
   }
 }
 
-
 function buildPatchBody(payload: StorageFormPayload) {
   const quotaBytes = payload.quotaBytes
   if (payload.backendType === 'telegram') {

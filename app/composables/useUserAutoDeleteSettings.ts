@@ -83,7 +83,9 @@ export function useUserAutoDeleteSettings() {
     }, 500)
   })
 
-  onUnmounted(() => { if (daysSaveTimer) clearTimeout(daysSaveTimer) })
+  onUnmounted(() => {
+    if (daysSaveTimer) clearTimeout(daysSaveTimer)
+  })
 
   return {
     userSettings,
