@@ -125,3 +125,24 @@ func TestExistingPreviewRemappedToData(t *testing.T){
  a,e:=newApp(dir);if e!=nil{t.Fatal(e)};a.db.Close()
  if got,e:=startupDataDir(dir);e!=nil||got!=dir{t.Fatalf("existing preview not reused: %s %v",got,e)}
 }
+
+func TestStartupDetectionAndMigrationStages(t *testing.T){
+ t.Setenv("LEGACY_DATA_DIR","")
+ fresh:=t.TempDir()
+ if got,e:=startupDataDir(fresh);e!=nil||got!=fresh{t.Fatalf("fresh directory: %s %v",got,e)}
+ if e:=os.Mkdir(filepath.Join(fresh,"images"),0700);e!=nil{t.Fatal(e)}
+ if e:=os.WriteFile(filepath.Join(fresh,"images","orphan.png"),[]byte("old"),0600);e!=nil{t.Fatal(e)}
+ if _,e:=startupDataDir(fresh);e==nil{t.Fatal("orphaned data accepted as fresh")}
+ empty:=t.TempDir()
+ if e:=os.WriteFile(filepath.Join(empty,"pichost-v2.db"),nil,0600);e!=nil{t.Fatal(e)}
+ if _,e:=startupDataDir(empty);e==nil{t.Fatal("empty existing database accepted")}
+ dir:=t.TempDir();legacyFixture(t,dir,false)
+ var stages []string
+ target,e:=startupDataDirContext(context.Background(),dir,func(stage string){stages=append(stages,stage)})
+ if e!=nil||target!=filepath.Join(dir,"current"){t.Fatalf("upgrade: %s %v",target,e)}
+ expected:=[]string{"detecting","snapshot","accounts","images","verifying","publishing"}
+ if len(stages)!=len(expected){t.Fatalf("stages: %v",stages)}
+ for i,stage:=range stages{if stage!=expected[i]{t.Fatalf("stages: %v",stages)}}
+ stages=nil
+ if got,e:=startupDataDirContext(context.Background(),dir,func(stage string){stages=append(stages,stage)});e!=nil||got!=target||len(stages)!=1{t.Fatalf("repeat startup: %s %v %v",got,e,stages)}
+}

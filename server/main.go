@@ -9,7 +9,6 @@ import (
  "encoding/hex"
  "encoding/json"
  "errors"
- "fmt"
  "io"
  "io/fs"
  "log/slog"

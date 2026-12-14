@@ -92,6 +92,10 @@ func existingCurrent(dir string)(bool,error){
  if os.IsNotExist(e){return false,nil}
  if e!=nil{return false,e}
  if !st.Mode().IsRegular(){return false,errors.New("current database is not a regular file")}
+ u:=url.URL{Scheme:"file",Path:filepath.ToSlash(filepath.Join(dir,"pichost-v2.db")),RawQuery:"mode=ro"}
+ db,e:=sql.Open("sqlite",u.String());if e!=nil{return false,e};defer db.Close()
+ var count int
+ if e=db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('users','settings','images','user_policies')").Scan(&count);e!=nil||count!=4{return false,errors.New("unrecognized or incomplete application database; inspect before starting")}
  return true,nil
 }
 
@@ -113,13 +117,13 @@ func startupDataDirContext(ctx context.Context,dir string,progress func(string))
  target:=filepath.Join(dir,"current")
  current,e:=existingCurrent(dir);if e!=nil{return "",e}
  if migratedCurrent(target){if current{return "",errors.New("both current data layouts detected; select DATA_DIR explicitly")};return target,nil}
+ if _,e=os.Lstat(target);e==nil{return "",errors.New("incomplete or conflicting migration target; review before starting")}else if !os.IsNotExist(e){return "",e}
  source:=dir
  if explicit:=os.Getenv("LEGACY_DATA_DIR");explicit!=""{source,e=filepath.Abs(explicit);if e!=nil{return "",e}}
  yes,e:=legacyDatabase(source);if e!=nil{return "",e}
  if !yes&&source==dir&&dir=="/data-v2"{source="/data";yes,e=legacyDatabase(source);if e!=nil{return "",e}}
  if !yes{
   if os.Getenv("LEGACY_DATA_DIR")!=""{return "",errors.New("LEGACY_DATA_DIR does not contain pichost.db")}
-  if _,e=os.Lstat(target);e==nil&&!current{return "",errors.New("incomplete migration target; review before starting")}else if e!=nil&&!os.IsNotExist(e){return "",e}
   if !current{
    // A populated image directory without its database is not a fresh install.
    for _,name:=range []string{"images","backups"}{entries,e:=os.ReadDir(filepath.Join(dir,name));if e!=nil&&!os.IsNotExist(e){return "",e};if len(entries)>0{return "",errors.New("data files found without database; restore the database before starting")}}

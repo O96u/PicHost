@@ -87,6 +87,18 @@ const trashPages = ref(1)
 const trashTotal = ref(0)
 const trashBusy = ref(false)
 const trashSelected = ref<string[]>([])
+const trashPageNumbers = computed(() => {
+  const pages = new Set([1, trashPages.value])
+  for (let page = Math.max(1, trashPage.value - 1); page <= Math.min(trashPages.value, trashPage.value + 1); page++) pages.add(page)
+  const sorted = [...pages].sort((a, b) => a - b)
+  const result: Array<{ key: string, page: number | null }> = []
+  for (const [index, page] of sorted.entries()) {
+    const previous = sorted[index - 1]
+    if (previous != null && page - previous > 1) result.push({ key: 'gap-' + previous, page: null })
+    result.push({ key: 'page-' + page, page })
+  }
+  return result
+})
 const trashTitle = computed(() => locale.value === 'zh-CN' ? '回收站' : 'Trash')
 const { formatFileSize } = useFileSize()
 
@@ -732,7 +744,7 @@ watch(isAuthenticated, async (authed, prev) => {
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 text-sm text-muted">
                   <UCheckbox
-                    :model-value="trashSelected.length === trashItems.length ? true : trashSelected.length > 0 ? 'indeterminate' : false"
+                    :model-value="trashSelected.length === trashItems.length"
                     :disabled="trashBusy"
                     :label="locale === 'zh-CN' ? '全选本页' : 'Select page'"
                     @update:model-value="selectTrashPage"
@@ -823,20 +835,51 @@ watch(isAuthenticated, async (authed, prev) => {
               </div>
               <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
                 <span>{{ locale === 'zh-CN' ? `共 ${trashTotal} 张图片` : `${trashTotal} images` }}</span>
-                <UPagination
+                <nav
                   v-if="trashPages > 1"
+                  class="flex flex-wrap items-center justify-end gap-1"
                   data-testid="trash-pagination"
-                  :page="trashPage"
-                  :total="trashTotal"
-                  :items-per-page="20"
-                  :sibling-count="1"
-                  color="neutral"
-                  active-color="neutral"
-                  active-variant="solid"
-                  size="sm"
-                  :disabled="trashBusy || trashLoading"
-                  @update:page="loadTrash"
-                />
+                  :aria-label="locale === 'zh-CN' ? '回收站分页' : 'Trash pagination'"
+                >
+                  <UButton
+                    icon="i-lucide-chevron-left"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="trashPage <= 1 || trashBusy"
+                    :aria-label="locale === 'zh-CN' ? '上一页' : 'Previous page'"
+                    @click="loadTrash(trashPage - 1)"
+                  />
+                  <template
+                    v-for="entry in trashPageNumbers"
+                    :key="entry.key"
+                  >
+                    <span
+                      v-if="entry.page === null"
+                      class="px-1 text-muted"
+                    >…</span>
+                    <UButton
+                      v-else
+                      color="neutral"
+                      :variant="entry.page === trashPage ? 'solid' : 'ghost'"
+                      :aria-current="entry.page === trashPage ? 'page' : undefined"
+                      :disabled="trashBusy"
+                      size="sm"
+                      square
+                      :label="String(entry.page)"
+                      @click="entry.page !== null && entry.page !== trashPage ? loadTrash(entry.page) : undefined"
+                    />
+                  </template>
+                  <UButton
+                    icon="i-lucide-chevron-right"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="trashPage >= trashPages || trashBusy"
+                    :aria-label="locale === 'zh-CN' ? '下一页' : 'Next page'"
+                    @click="loadTrash(trashPage + 1)"
+                  />
+                </nav>
               </div>
             </template>
           </div>

@@ -119,7 +119,26 @@ def run():
             docker("restart",NAME);d=client();d.cookie=d.login()
             require(d.api("GET","/api/images/count")["total"]==len(images),"same-mount restart lost data")
             require(sha((old/"pichost.db").read_bytes())==before,"same-mount migration modified source")
+            require(d.api("GET","/api/startup")["stage"]=="ready","startup status did not reach ready")
             report["checks"]["same_data_mount_migration_and_restart"]=True
+            docker("stop",NAME);remove_container(out)
+            broken=root/"broken";broken.mkdir(mode=0o755)
+            (broken/"pichost.db").write_bytes(b"not sqlite")
+            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{broken}:/data",NEW)
+            probe=Server("/unused",Path("."),Path("."));probe.port=PORT
+            for _ in range(120):
+                try:
+                    if probe.api("GET","/api/startup")["stage"]=="failed":break
+                except (OSError,RuntimeError):pass
+                time.sleep(.5)
+            else:raise RuntimeError("failed migration status unavailable")
+            html,_=probe.raw("GET","/",expected=(503,))
+            require(b"PicHost" in html,"startup page missing")
+            probe.api("POST","/api/setup",{"username":"replacement","password":PASSWORD},expected=(503,))
+            probe.api("GET","/api/health",expected=(503,))
+            require((broken/"pichost.db").read_bytes()==b"not sqlite","failed source overwritten")
+            require(not (broken/"pichost-v2.db").exists(),"new empty database created")
+            report["checks"]["failed_upgrade_blocks_setup"]=True
             report["images_verified"]=len(images)
         report["status"]="passed"
     finally:
