@@ -2,7 +2,7 @@
 
 Lightweight self-hosted image hosting: Go + SQLite, Nuxt UI embedded into a single binary. Local disk, S3-compatible storage and Telegram.
 
-Main is v2.0.0-beta.2, not a production release. **Fresh installation required.** No direct upgrade from v1 databases or backups. See [v1](https://github.com/O96u/PicHost/tree/v1) for legacy documentation and [cloudflare](https://github.com/O96u/PicHost/tree/cloudflare) for the separate Workers implementation.
+Main is v2.0.0-beta.5, not a production release. **Fresh installation required.** No direct upgrade from v1 databases or backups. See [v1](https://github.com/O96u/PicHost/tree/v1) for legacy documentation and [cloudflare](https://github.com/O96u/PicHost/tree/cloudflare) for the separate Workers implementation.
 
 Features include drag/paste/batch uploads, original/WebP/smart processing, tags, gallery, trash, thumbnails, per-user quotas and one scoped API token per account, storage migration, image archives, encrypted site backups, domain separation and Referer filtering.
 

@@ -3,6 +3,8 @@ on:
   push:
     tags:
       - 'v2.*'
+    branches: [main]
+    paths: ['docs/releases/v2.0.0-beta.5.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,6 +12,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     env:
       GOTOOLCHAIN: local
     steps:
@@ -23,21 +28,30 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
-      - name: Require successful acceptance on tagged commit
+      - name: Require successful acceptance on exact commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" > "$RUNNER_TEMP/acceptance.json"
-          for workflow in 'ci' 'Go development CI' 'v2 acceptance'; do
-            jq -es --arg workflow "$workflow" 'any(.[].workflow_runs[]; .name == $workflow and .conclusion == "success")' "$RUNNER_TEMP/acceptance.json"
+          set -euo pipefail
+          for attempt in $(seq 1 120); do
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" > "$RUNNER_TEMP/acceptance.json"
+            if jq -es '([.[].workflow_runs[] | select(.conclusion == "success") | .name] | contains(["ci","Go development CI","v2 acceptance"]))' "$RUNNER_TEMP/acceptance.json"; then exit 0; fi
+            if jq -es 'any(.[].workflow_runs[]; (.name == "ci" or .name == "Go development CI" or .name == "v2 acceptance") and .status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out"))' "$RUNNER_TEMP/acceptance.json"; then
+              echo "::error::Acceptance failed on the release commit"; exit 1
+            fi
+            sleep 10
           done
+          echo "::error::Required acceptance did not complete"; exit 1
       - name: Validate version and tag
+        id: version
         env:
           EVENT: ${{ github.event_name }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
           [[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+(-(beta|rc)\.[1-9][0-9]{0,2})?$ ]] || exit 1
-          if [[ "$EVENT" == push ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
+          if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
+          if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == branch ]]; then test "$GITHUB_REF_NAME" = main; test "$VERSION" = 2.0.0-beta.5; fi
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           grep -Fq "const version = \"$VERSION\"" server/main.go
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint && pnpm typecheck && pnpm test
@@ -108,6 +122,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: linux-binaries
@@ -116,11 +133,43 @@ jobs:
         with:
           name: signed-fpk
           path: dist-v2
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          make_latest: false
-          generate_release_notes: true
-          files: dist-v2/*
-          fail_on_unmatched_files: true
+      - name: Verify release assets
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cd dist-v2
+          sha256sum -c SHA256SUMS
+          sha256sum -c FPK-SHA256SUMS
+          version="${TAG#v}"
+          for arch in x86_64 arm64; do test -s "pichost_${version}_${arch}.fpk"; done
+          for arch in amd64 arm64; do test -s "pichost-${version}-linux-${arch}.tar.gz"; done
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
+      - name: Create release after all gates pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::Release already exists; refusing overwrite"; exit 1; fi
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            test "$TAG" = v2.0.0-beta.5
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+            test -s "docs/releases/$TAG.md"
+            gh release create "$TAG" dist-v2/* --target "$GITHUB_SHA" --title "$TAG" --notes-file "docs/releases/$TAG.md" --prerelease --draft --latest=false
+            gh release edit "$TAG" --draft=false --latest=false
+            python3 .github/scripts/prune_prereleases.py
+          else
+            flags=(--draft --latest=false --verify-tag)
+            if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+            if [[ -s "docs/releases/$TAG.md" ]]; then flags+=(--notes-file "docs/releases/$TAG.md"); else flags+=(--generate-notes); fi
+            gh release create "$TAG" dist-v2/* --title "$TAG" "${flags[@]}"
+          fi
+  docker-preview:
+    needs: [build, release]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
+      prerelease: true
+    secrets: inherit

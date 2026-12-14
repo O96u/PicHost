@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0.0-beta.5
+
+- Adopt pnpm 10.34.10 and the verified VitePress dependency lock; retain strict security gates.
+- Native fnOS packages for x86_64 and ARM64, signed with developer credentials; package ID pichost, display name PicHost图床, port 6892.
+- Validate ELF, payload digest, package metadata and package-user permissions; retain only the latest Beta and RC per release line.
+- Fresh v2 installation required. Actual fnOS installation and external provider/client tests remain pending.
+
+[Release notes](docs/releases/v2.0.0-beta.5.md)
+
 ## v2.0.0-beta.2 (development)
 
 - Go + SQLite backend and embedded Nuxt SPA; fresh installation only.

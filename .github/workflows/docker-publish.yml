@@ -2,21 +2,34 @@ name: Publish v2 Docker image
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      prerelease:
+        required: true
+        type: boolean
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: true
+      DOCKERHUB_TOKEN:
+        required: true
 permissions:
   contents: read
 jobs:
   publish:
-    if: startsWith(github.event.release.tag_name, 'v2.')
+    if: startsWith(inputs.tag || github.event.release.tag_name, 'v2.')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
       - name: Validate release
         id: version
         env:
-          TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          PRERELEASE: ${{ inputs.prerelease || github.event.release.prerelease || false }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
           test "$TAG" = "v$VERSION"
