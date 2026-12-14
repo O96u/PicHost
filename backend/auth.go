@@ -1,0 +1,128 @@
+package main
+
+import (
+ "crypto/rand"
+ "crypto/subtle"
+ "database/sql"
+ "encoding/hex"
+ "fmt"
+ "math"
+ "math/big"
+ "net/http"
+ "os"
+ "regexp"
+ "strings"
+ "time"
+ "golang.org/x/crypto/scrypt"
+)
+
+var usernamePattern=regexp.MustCompile("^[a-zA-Z0-9_]{3,32}$")
+type authBody struct{
+ Username string; Password string; CurrentPassword string; NewPassword string
+ AllowRegistration bool; DomainSeparation bool; SiteBaseURL string; ImageBaseURL string
+ CaptchaID string; ID string; CaptchaPosition float64
+}
+func validPassword(p string)bool{return len(p)>=8&&len(p)<=256}
+func passwordHash(p string)(string,error){
+ salt:=randomToken(16);b,e:=scrypt.Key([]byte(p),[]byte(salt),32768,8,1,32);if e!=nil{return "",e};return salt+":"+hex.EncodeToString(b),nil
+}
+func verifyPassword(p,hash string)bool{
+ if !validPassword(p){return false};s,h,ok:=strings.Cut(hash,":");if !ok{return false}
+ expected,e:=hex.DecodeString(h);if e!=nil||len(expected)!=32{return false}
+ b,e:=scrypt.Key([]byte(p),[]byte(s),32768,8,1,32);return e==nil&&subtle.ConstantTimeCompare(b,expected)==1
+}
+func (a *app) createSession(w http.ResponseWriter,r *http.Request,u *user)error{
+ raw:=randomToken(32);_,e:=a.db.Exec("INSERT INTO sessions(token_hash,user_id,expires) VALUES(?,?,?)",digest(raw),u.ID,time.Now().Add(7*24*time.Hour).Unix());if e!=nil{return e}
+ _,_=a.db.Exec("DELETE FROM sessions WHERE expires<=?",time.Now().Unix())
+ http.SetCookie(w,&http.Cookie{Name:sessionCookie,Value:raw,Path:"/",HttpOnly:true,Secure:strings.HasPrefix(a.origin(r),"https://"),SameSite:http.SameSiteLaxMode,MaxAge:604800})
+ return nil
+}
+func (a *app) status(w http.ResponseWriter,r *http.Request){
+ jsonOut(w,200,M{"initialized":a.initialized(),"allowRegistration":a.setting("allow_registration","false")=="true","legacyMode":false,"needsMigration":false,"adminSecretConfigured":false,"apiUploadTokenConfigured":true,"loginVerification":M{"method":"slider"},"user":a.current(r)})
+}
+func (a *app) account(w http.ResponseWriter,r *http.Request,b authBody,setup bool){
+ b.Username=strings.TrimSpace(b.Username)
+ if !usernamePattern.MatchString(b.Username)||!validPassword(b.Password){bad(w,"Username or password is invalid");return}
+ if setup&&b.DomainSeparation{bad(w,"Domain separation is not yet supported in this development build");return}
+ hash,e:=passwordHash(b.Password);if e!=nil{internal(w,e);return}
+ tx,e:=a.db.BeginTx(r.Context(),nil);if e!=nil{internal(w,e);return};defer tx.Rollback()
+ var count int
+ if e=tx.QueryRow("SELECT COUNT(*) FROM users").Scan(&count);e!=nil{internal(w,e);return}
+ role:="user"
+ if setup{if count!=0{fail(w,403,"FORBIDDEN","Already initialized");return};role="admin"}else{
+  var allowed string
+  if count==0||tx.QueryRow("SELECT value FROM settings WHERE key='allow_registration'").Scan(&allowed)!=nil||allowed!="true"{fail(w,403,"FORBIDDEN","Registration disabled");return}
+ }
+ res,e:=tx.Exec("INSERT INTO users(username,password_hash,role) VALUES(?,?,?)",b.Username,hash,role);if e!=nil{fail(w,409,"CONFLICT","Username unavailable");return}
+ id,e:=res.LastInsertId();if e!=nil{internal(w,e);return}
+ if setup{if _,e=tx.Exec("INSERT INTO settings(key,value) VALUES('allow_registration',?)",fmt.Sprint(b.AllowRegistration));e!=nil{internal(w,e);return}}
+ if e=tx.Commit();e!=nil{internal(w,e);return}
+ u:=&user{ID:id,Username:b.Username,Role:role};if e=a.createSession(w,r,u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
+}
+func (a *app) authRate(w http.ResponseWriter,r *http.Request,key string)bool{
+ if !a.rate(key+":"+a.ip(r),10,15*time.Minute){fail(w,429,"RATE_LIMIT","Too many attempts");return false};return true
+}
+func (a *app) setup(w http.ResponseWriter,r *http.Request){
+ if !a.authRate(w,r,"setup"){return}
+ if a.initialized(){fail(w,403,"FORBIDDEN","Already initialized");return}
+ if secret:=os.Getenv("SETUP_TOKEN");secret!=""&&subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Setup-Token")),[]byte(secret))!=1{fail(w,403,"FORBIDDEN","Setup token required");return}
+ var b authBody;if readJSON(w,r,&b){a.account(w,r,b,true)}
+}
+func (a *app) register(w http.ResponseWriter,r *http.Request){
+ if !a.authRate(w,r,"register"){return};var b authBody;if !readJSON(w,r,&b){return}
+ if !a.checkCaptcha(b.CaptchaID,b.CaptchaPosition,true){bad(w,"Captcha invalid");return};a.account(w,r,b,false)
+}
+func (a *app) login(w http.ResponseWriter,r *http.Request){
+ if !a.authRate(w,r,"login"){return};var b authBody;if !readJSON(w,r,&b){return}
+ if !a.checkCaptcha(b.CaptchaID,b.CaptchaPosition,true){bad(w,"Captcha invalid");return}
+ var u user;var hash string
+ e:=a.db.QueryRow("SELECT id,username,role,password_hash FROM users WHERE username=?",strings.TrimSpace(b.Username)).Scan(&u.ID,&u.Username,&u.Role,&hash)
+ if e==sql.ErrNoRows||!verifyPassword(b.Password,hash){fail(w,401,"UNAUTHORIZED","Invalid credentials");return};if e!=nil{internal(w,e);return}
+ if e=a.createSession(w,r,&u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
+}
+func (a *app) logout(w http.ResponseWriter,r *http.Request){
+ if c,e:=r.Cookie(sessionCookie);e==nil{if _,e=a.db.Exec("DELETE FROM sessions WHERE token_hash=?",digest(c.Value));e!=nil{internal(w,e);return}}
+ http.SetCookie(w,&http.Cookie{Name:sessionCookie,Path:"/",MaxAge:-1,HttpOnly:true,SameSite:http.SameSiteLaxMode});jsonOut(w,200,M{"success":true})
+}
+func (a *app) password(w http.ResponseWriter,r *http.Request){
+ u:=a.require(w,r,false,false,false);if u==nil||!a.authRate(w,r,"password"){return};var b authBody;if !readJSON(w,r,&b){return}
+ if !validPassword(b.NewPassword)||b.CurrentPassword==b.NewPassword{bad(w,"Invalid new password");return}
+ var old string;if e:=a.db.QueryRow("SELECT password_hash FROM users WHERE id=?",u.ID).Scan(&old);e!=nil{internal(w,e);return}
+ if !verifyPassword(b.CurrentPassword,old){fail(w,401,"UNAUTHORIZED","Invalid current password");return}
+ hash,e:=passwordHash(b.NewPassword);if e!=nil{internal(w,e);return};tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
+ res,e:=tx.Exec("UPDATE users SET password_hash=? WHERE id=? AND password_hash=?",hash,u.ID,old);if e!=nil{internal(w,e);return};if n,_:=res.RowsAffected();n!=1{fail(w,409,"CONFLICT","Password changed concurrently");return}
+ if _,e=tx.Exec("DELETE FROM sessions WHERE user_id=?",u.ID);e!=nil{internal(w,e);return};if e=tx.Commit();e!=nil{internal(w,e);return}
+ if e=a.createSession(w,r,u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true})
+}
+func (a *app) captcha(w http.ResponseWriter,r *http.Request){
+ if !a.rate("captcha:"+a.ip(r),60,time.Minute){fail(w,429,"RATE_LIMIT","Too many attempts");return}
+ a.mu.Lock();defer a.mu.Unlock();t:=time.Now()
+ for k,v:=range a.captchas{if !v.until.After(t){delete(a.captchas,k)}}
+ if len(a.captchas)>=2048{fail(w,429,"RATE_LIMIT","Captcha capacity exceeded");return}
+ n,e:=rand.Int(rand.Reader,big.NewInt(61));if e!=nil{internal(w,e);return};target:=20+int(n.Int64());id:=randomToken(16)
+ a.captchas[id]=challenge{target:target,until:t.Add(5*time.Minute)}
+ svg:=fmt.Sprintf("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 48\" width=\"100%%\" height=\"100%%\" preserveAspectRatio=\"none\"><rect x=\"%.1f\" y=\"4\" width=\"40\" height=\"40\" rx=\"6\" fill=\"#64748b\" opacity=\"0.14\"/></svg>",4+float64(target)*2.72)
+ jsonOut(w,200,M{"id":id,"svg":svg})
+}
+func (a *app) checkCaptcha(id string,pos float64,consume bool)bool{
+ a.mu.Lock();defer a.mu.Unlock()
+ c,ok:=a.captchas[id];if !ok{return false}
+ if !c.until.After(time.Now())||math.IsNaN(pos)||math.Abs(pos-float64(c.target))>4||consume&&!c.confirmed{delete(a.captchas,id);return false}
+ if consume{delete(a.captchas,id)}else{c.confirmed=true;a.captchas[id]=c};return true
+}
+func (a *app) confirm(w http.ResponseWriter,r *http.Request){
+ if !a.rate("confirm:"+a.ip(r),60,time.Minute){fail(w,429,"RATE_LIMIT","Too many attempts");return};var b authBody;if !readJSON(w,r,&b){return}
+ if !a.checkCaptcha(b.ID,b.CaptchaPosition,false){bad(w,"Captcha invalid");return};jsonOut(w,200,M{"success":true})
+}
+func (a *app) tokenInfo(w http.ResponseWriter,r *http.Request){
+ u:=a.require(w,r,false,false,false);if u==nil{return}
+ var prefix string;_ = a.db.QueryRow("SELECT prefix FROM tokens WHERE user_id=? ORDER BY id DESC LIMIT 1",u.ID).Scan(&prefix)
+ jsonOut(w,200,M{"apiUploadToken":"","tokenPrefix":prefix,"tokenSource":"db","envTokenOverride":false,"env":M{"webpQuality":80,"refererConfigured":false,"siteBaseUrl":a.origin(r),"imageBaseUrl":a.origin(r),"hideFolderInUrl":false,"appVersion":version}})
+}
+func (a *app) regenerate(w http.ResponseWriter,r *http.Request){
+ u:=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
+ raw:=randomToken(32);tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
+ if _,e=tx.Exec("DELETE FROM tokens WHERE user_id=?",u.ID);e!=nil{internal(w,e);return}
+ if _,e=tx.Exec("INSERT INTO tokens(user_id,token_hash,prefix,scope,created_at) VALUES(?,?,?,?,?)",u.ID,digest(raw),raw[:8],"manage",now());e!=nil{internal(w,e);return}
+ if e=tx.Commit();e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"apiUploadToken":raw,"token":raw,"tokenSource":"db"})
+}

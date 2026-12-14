@@ -1,0 +1,172 @@
+package main
+
+import (
+ "database/sql"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "html"
+ "image"
+ _ "image/gif"
+ _ "image/jpeg"
+ _ "image/png"
+ _ "golang.org/x/image/webp"
+ "io"
+ "net/http"
+ "os"
+ "path/filepath"
+ "regexp"
+ "strconv"
+ "strings"
+ "time"
+)
+
+var imageKey=regexp.MustCompile("^images/[0-9]{4}/(0[1-9]|1[0-2])/[a-f0-9]{32}\\.(jpg|png|gif|webp)$")
+type imageRow struct {
+ Key string; UserID int64; Name string; Mime string; Size int64; At string; Source string; Username string
+}
+func localStorage()M{return M{"id":"local","name":"Local","type":"local"}}
+func (a *app) item(r *http.Request,i imageRow,tags []M,admin bool)M{
+ u:=a.origin(r)+"/"+i.Key
+ m:=M{"key":i.Key,"url":u,"originalName":i.Name,"contentType":i.Mime,"size":i.Size,"uploadedAt":i.At,"markdown":"![]("+u+")","html":"<img src=\""+html.EscapeString(u)+"\" alt=\""+html.EscapeString(i.Name)+"\">","storage":localStorage(),"uploadSource":i.Source,"tags":tags}
+ if admin{m["owner"]=M{"userId":i.UserID,"username":i.Username}}
+ return m
+}
+func (a *app) imagePath(key string)string{return filepath.Join(a.dir,filepath.FromSlash(key))}
+type staged struct{path,name,mime string;size int64}
+func (a *app) stage(part io.Reader,name string)(staged,error){
+ f,e:=os.CreateTemp(filepath.Join(a.dir,"staging"),"upload-");if e!=nil{return staged{},e}
+ path:=f.Name();success:=false;defer func(){f.Close();if !success{os.Remove(path)}}()
+ n,e:=io.Copy(f,io.LimitReader(part,maxFile+1));if e!=nil{return staged{},e}
+ if n==0||n>maxFile{return staged{},errors.New("File size exceeds limit or is empty")}
+ if _,e=f.Seek(0,io.SeekStart);e!=nil{return staged{},e}
+ cfg,format,e:=image.DecodeConfig(f);if e!=nil{return staged{},errors.New("Unsupported or invalid image")}
+ if cfg.Width<=0||cfg.Height<=0||int64(cfg.Width)>40_000_000/int64(cfg.Height){return staged{},errors.New("Image dimensions exceed limit")}
+ mime:=map[string]string{"jpeg":"image/jpeg","png":"image/png","gif":"image/gif","webp":"image/webp"}[format];if mime==""{return staged{},errors.New("Unsupported image")}
+ if e=f.Sync();e!=nil{return staged{},e};if e=f.Close();e!=nil{return staged{},e}
+ name=filepath.Base(strings.ReplaceAll(name,"\\","/"));if name=="."||name==""{name="image"};if len([]rune(name))>255{name=string([]rune(name)[:255])}
+ success=true;return staged{path:path,name:name,mime:mime,size:n},nil
+}
+func (a *app) upload(w http.ResponseWriter,r *http.Request){
+ easy:=r.URL.Path=="/api/index.php"
+ replyErr:=func(status int,code,msg string){if easy{jsonOut(w,status,M{"result":"failed","code":status,"message":msg})}else{fail(w,status,code,msg)}}
+ if !a.rate("upload:"+a.ip(r),60,15*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}
+ var u *user;source:="web"
+ if !easy{u=a.require(w,r,true,true,false);if u==nil{return};if r.Header.Get("Auth-Token")!=""{source="api"}}
+ select{case a.uploadSlots<-struct{}{}:defer func(){<-a.uploadSlots}();default:replyErr(429,"RATE_LIMIT","Upload capacity reached");return}
+ if r.ContentLength>maxRequest{replyErr(413,"FILE_TOO_LARGE","Request too large");return}
+ r.Body=http.MaxBytesReader(w,r.Body,maxRequest)
+ reader,e:=r.MultipartReader();if e!=nil{replyErr(400,"INVALID_REQUEST","Multipart request required");return}
+ files:=[]staged{};uploadErrors:=[]M{};tagNames:=[]string{};token:="";parts:=0;fileCount:=0
+ defer func(){for _,f:=range files{os.Remove(f.path)}}()
+ for{
+  part,e:=reader.NextPart();if e==io.EOF{break};if e!=nil{replyErr(400,"INVALID_REQUEST","Invalid or oversized multipart body");return}
+  parts++;if parts>30{replyErr(400,"INVALID_REQUEST","Too many parts");return}
+  field:=part.FormName()
+  if field=="image"||field=="file"||field=="files"{
+   fileCount++;if fileCount>10||easy&&fileCount>1{replyErr(400,"TOO_MANY_FILES","Too many images");return}
+   f,e:=a.stage(part,part.FileName());if e!=nil{uploadErrors=append(uploadErrors,M{"name":part.FileName(),"error":M{"code":"INVALID_FILE_SIGNATURE","message":e.Error()}})}else{files=append(files,f)}
+  }else{
+   b,e:=io.ReadAll(io.LimitReader(part,8193));if e!=nil||len(b)>8192{replyErr(400,"INVALID_REQUEST","Field too large");return}
+   if field=="token"{token=strings.TrimSpace(string(b))}
+   if field=="tagNames"{var arr []string;if json.Unmarshal(b,&arr)==nil{tagNames=append(tagNames,arr...)}else if len(b)>0{tagNames=append(tagNames,string(b))}}
+  }
+  if e=part.Close();e!=nil{replyErr(400,"INVALID_REQUEST","Invalid multipart body");return}
+ }
+ if easy{u=a.token(token,true);source="api";if u==nil{replyErr(401,"UNAUTHORIZED","Invalid token");return}}
+ if u==nil{replyErr(401,"UNAUTHORIZED","Authentication required");return}
+ if fileCount==0{replyErr(400,"INVALID_REQUEST","No image received");return}
+ if !a.rate("upload-user:"+strconv.FormatInt(u.ID,10),120,15*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}
+ if len(tagNames)>50{replyErr(400,"INVALID_REQUEST","Too many tags");return}
+ items:=[]M{}
+ for _,f:=range files{
+  if e=r.Context().Err();e!=nil{return}
+  i,tags,e:=a.storeImage(f,u,source,tagNames);if e!=nil{slogImageError(e);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Storage failed"}});continue}
+  items=append(items,a.item(r,i,tags,u.Role=="admin"))
+ }
+ if easy{if len(items)==0{replyErr(400,"UPLOAD_FAILED","Image rejected");return};i:=items[0];jsonOut(w,200,M{"result":"success","code":200,"url":i["url"],"srcName":i["originalName"],"thumb":i["url"],"del":""});return}
+ status:=200;if len(items)==0{status=400};jsonOut(w,status,M{"success":len(items)>0,"items":items,"errors":uploadErrors})
+}
+func slogImageError(e error){fmt.Fprintln(os.Stderr,"image operation:",e)}
+func (a *app) storeImage(f staged,u *user,source string,names []string)(imageRow,[]M,error){
+ ext:=map[string]string{"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp"}[f.mime]
+ key:="images/"+time.Now().UTC().Format("2006/01")+"/"+randomToken(16)+"."+ext
+ i:=imageRow{Key:key,UserID:u.ID,Name:f.name,Mime:f.mime,Size:f.size,At:now(),Source:source,Username:u.Username}
+ dest:=a.imagePath(key)
+ if e:=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return i,nil,e}
+ tx,e:=a.db.Begin();if e!=nil{return i,nil,e};defer tx.Rollback()
+ if _,e=tx.Exec("INSERT INTO images(key,user_id,original_name,content_type,size,uploaded_at,source) VALUES(?,?,?,?,?,?,?)",i.Key,i.UserID,i.Name,i.Mime,i.Size,i.At,i.Source);e!=nil{return i,nil,e}
+ for _,name:=range names{
+  name=strings.TrimSpace(name);if name==""{continue}
+  if _,e=tx.Exec("INSERT OR IGNORE INTO image_tags(image_key,tag_id) SELECT ?,id FROM tags WHERE user_id=? AND name=?",key,u.ID,name);e!=nil{return i,nil,e}
+ }
+ if e=record(tx,i,"upload");e!=nil{return i,nil,e}
+ if e=os.Rename(f.path,dest);e!=nil{return i,nil,e}
+ if e=tx.Commit();e!=nil{_ = os.Remove(dest);return i,nil,e}
+ tags,e:=a.tagsForImage(key);return i,tags,e
+}
+func record(tx *sql.Tx,i imageRow,action string)error{
+ _,e:=tx.Exec("INSERT INTO activity_logs(user_id,action,key,original_name,size,content_type,source,created_at) VALUES(?,?,?,?,?,?,?,?)",i.UserID,action,i.Key,i.Name,i.Size,i.Mime,i.Source,now());return e
+}
+func imageFilter(r *http.Request,u *user)(string,[]any,error){
+ q:=r.URL.Query();conds:=[]string{"1=1"};args:=[]any{}
+ if u.Role!="admin"{conds=append(conds,"i.user_id=?");args=append(args,u.ID)}
+ if v:=q.Get("backendId");v!=""&&v!="all"&&v!="local"{return "",nil,errors.New("Unknown backend")}
+ if v:=q.Get("contentType");v!=""&&v!="all"{conds=append(conds,"i.content_type=?");args=append(args,v)}
+ if v:=q.Get("uploadSource");v!=""&&v!="all"{if v!="api"&&v!="web"{return "",nil,errors.New("Invalid source")};conds=append(conds,"i.source=?");args=append(args,v)}
+ if v:=strings.TrimSpace(q.Get("q"));v!=""{if len(v)>200{return "",nil,errors.New("Search too long")};conds=append(conds,"(instr(lower(i.original_name),lower(?))>0 OR instr(i.key,?)>0)");args=append(args,v,v)}
+ raw:=q.Get("tagIds");if raw==""{raw=q.Get("tagId")}
+ if raw!=""{
+  raw=strings.Trim(raw,"[]");ids:=strings.Split(raw,",");if len(ids)>50{return "",nil,errors.New("Too many tags")}
+  clauses:=[]string{}
+  for _,v:=range ids{id,e:=strconv.ParseInt(strings.TrimSpace(v),10,64);if e!=nil||id<=0{return "",nil,errors.New("Invalid tag")};clauses=append(clauses,"EXISTS(SELECT 1 FROM image_tags it JOIN tags t ON t.id=it.tag_id WHERE it.image_key=i.key AND t.id=? AND t.user_id=?)");args=append(args,id,u.ID)}
+  op:=" OR ";if q.Get("tagMode")=="and"{op=" AND "};conds=append(conds,"("+strings.Join(clauses,op)+")")
+ }
+ if q.Get("untagged")=="1"||q.Get("untagged")=="true"{if raw!=""{return "",nil,errors.New("Conflicting tag filters")};conds=append(conds,"NOT EXISTS(SELECT 1 FROM image_tags it WHERE it.image_key=i.key)")}
+ return strings.Join(conds," AND "),args,nil
+}
+func (a *app) list(w http.ResponseWriter,r *http.Request){
+ u:=a.require(w,r,true,false,false);if u==nil{return}
+ where,args,e:=imageFilter(r,u);if e!=nil{bad(w,e.Error());return}
+ var total int;if e=a.db.QueryRow("SELECT COUNT(*) FROM images i WHERE "+where,args...).Scan(&total);e!=nil{internal(w,e);return}
+ if r.URL.Path=="/api/images/count"{jsonOut(w,200,M{"total":total});return}
+ limit:=boundedInt(r.URL.Query().Get("limit"),30,1,100);page:=boundedInt(r.URL.Query().Get("page"),1,1,1000000)
+ pages:=(total+limit-1)/limit;if pages==0{pages=1};if page>pages{page=pages}
+ rows,e:=a.db.Query("SELECT i.key,i.user_id,i.original_name,i.content_type,i.size,i.uploaded_at,i.source,u.username FROM images i JOIN users u ON u.id=i.user_id WHERE "+where+" ORDER BY i.uploaded_at DESC,i.key DESC LIMIT ? OFFSET ?",append(args,limit,(page-1)*limit)...);if e!=nil{internal(w,e);return}
+ data:=[]imageRow{}
+ for rows.Next(){var i imageRow;if e=rows.Scan(&i.Key,&i.UserID,&i.Name,&i.Mime,&i.Size,&i.At,&i.Source,&i.Username);e!=nil{rows.Close();internal(w,e);return};data=append(data,i)}
+ e=rows.Err();rows.Close();if e!=nil{internal(w,e);return}
+ items:=[]M{};for _,i:=range data{tags,e:=a.tagsForImage(i.Key);if e!=nil{internal(w,e);return};items=append(items,a.item(r,i,tags,u.Role=="admin"))}
+ jsonOut(w,200,M{"items":items,"total":total,"page":page,"pageSize":limit,"totalPages":pages})
+}
+func (a *app) serveImage(w http.ResponseWriter,r *http.Request){
+ key:=strings.TrimPrefix(r.URL.Path,"/");if !imageKey.MatchString(key){http.NotFound(w,r);return}
+ var mime string;if e:=a.db.QueryRow("SELECT content_type FROM images WHERE key=?",key).Scan(&mime);e!=nil{http.NotFound(w,r);return}
+ f,e:=os.Open(a.imagePath(key));if e!=nil{http.NotFound(w,r);return};defer f.Close()
+ st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular(){http.NotFound(w,r);return}
+ w.Header().Set("Content-Type",mime);w.Header().Set("Cache-Control","public, max-age=3600")
+ http.ServeContent(w,r,filepath.Base(key),st.ModTime(),f)
+}
+func (a *app) deleteOne(u *user,key string)(int,string){
+ if !imageKey.MatchString(key){return 400,"INVALID_IMAGE_KEY"}
+ tx,e:=a.db.Begin();if e!=nil{return 500,"DELETE_FAILED"};defer tx.Rollback()
+ var i imageRow;i.Key=key
+ e=tx.QueryRow("SELECT user_id,original_name,content_type,size,uploaded_at,source FROM images WHERE key=?",key).Scan(&i.UserID,&i.Name,&i.Mime,&i.Size,&i.At,&i.Source)
+ if e==sql.ErrNoRows{return 404,"IMAGE_NOT_FOUND"};if e!=nil{return 500,"DELETE_FAILED"}
+ if u.Role!="admin"&&u.ID!=i.UserID{return 403,"FORBIDDEN"}
+ path:=a.imagePath(key);trash:=filepath.Join(a.dir,"staging","delete-"+randomToken(16))
+ moved:=false;if e=os.Rename(path,trash);e==nil{moved=true}else if !os.IsNotExist(e){return 500,"DELETE_FAILED"}
+ committed:=false;defer func(){if moved{if committed{_ = os.Remove(trash)}else{_ = os.Rename(trash,path)}}}()
+ if _,e=tx.Exec("DELETE FROM images WHERE key=?",key);e!=nil{return 500,"DELETE_FAILED"}
+ if e=record(tx,i,"delete");e!=nil{return 500,"DELETE_FAILED"}
+ if e=tx.Commit();e!=nil{return 500,"DELETE_FAILED"};committed=true;return 200,""
+}
+func (a *app) delete(w http.ResponseWriter,r *http.Request){
+ u:=a.require(w,r,true,false,false);if u==nil{return}
+ var b struct{Key string;Keys []string}
+ if r.URL.Query().Get("key")!=""{b.Key=r.URL.Query().Get("key")}else if !readJSON(w,r,&b){return}
+ if r.Method=="DELETE"{status,code:=a.deleteOne(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true});return}
+ if len(b.Keys)==0||len(b.Keys)>100{bad(w,"Invalid batch");return}
+ deleted:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.deleteOne(u,key);if status==200{deleted=append(deleted,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
+ status:=200;if len(deleted)==0&&len(failed)>0{status=400};jsonOut(w,status,M{"success":len(failed)==0,"deleted":deleted,"failed":failed})
+}

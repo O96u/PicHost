@@ -1,0 +1,197 @@
+package main
+
+import (
+ "context"
+ "crypto/rand"
+ "crypto/sha256"
+ "database/sql"
+ "embed"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "io"
+ "io/fs"
+ "log/slog"
+ "net"
+ "net/http"
+ "net/url"
+ "os"
+ "os/signal"
+ "path/filepath"
+ "strconv"
+ "strings"
+ "sync"
+ "syscall"
+ "time"
+ _ "modernc.org/sqlite"
+)
+
+const version = "2.0.0-alpha.1"
+const maxFile = int64(10 << 20)
+const maxRequest = int64(101 << 20)
+const sessionCookie = "pic_session"
+
+//go:embed web
+var webFS embed.FS
+
+type M = map[string]any
+type app struct {
+ db *sql.DB
+ dir string
+ mu sync.Mutex
+ limits map[string]window
+ captchas map[string]challenge
+ uploadSlots chan struct{}
+ trustedProxy bool
+}
+type window struct { n int; until time.Time }
+type challenge struct { target int; until time.Time; confirmed bool }
+type user struct { ID int64 `json:"id"`; Username string `json:"username"`; Role string `json:"role"` }
+
+const schema = `
+PRAGMA foreign_keys=ON;
+PRAGMA journal_mode=WAL;
+PRAGMA busy_timeout=5000;
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','user')), auto_delete_days INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
+CREATE TABLE IF NOT EXISTS tokens(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT UNIQUE NOT NULL, prefix TEXT NOT NULL,scope TEXT NOT NULL CHECK(scope IN ('upload','manage')),created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),original_name TEXT NOT NULL,content_type TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,source TEXT NOT NULL CHECK(source IN ('web','api')),backend_id TEXT NOT NULL DEFAULT 'local');
+CREATE INDEX IF NOT EXISTS images_owner_date ON images(user_id,uploaded_at DESC,key);
+CREATE INDEX IF NOT EXISTS images_date ON images(uploaded_at DESC,key);
+CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),name TEXT NOT NULL COLLATE NOCASE,color TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(user_id,name));
+CREATE TABLE IF NOT EXISTS image_tags(image_key TEXT NOT NULL REFERENCES images(key) ON DELETE CASCADE,tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,PRIMARY KEY(image_key,tag_id));
+CREATE INDEX IF NOT EXISTS image_tags_tag ON image_tags(tag_id,image_key);
+CREATE TABLE IF NOT EXISTS activity_logs(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,key TEXT NOT NULL,original_name TEXT NOT NULL,size INTEGER NOT NULL,content_type TEXT NOT NULL,source TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS activity_user_date ON activity_logs(user_id,created_at DESC);
+`
+
+func newApp(dir string) (*app,error) {
+ if _,err:=os.Stat(filepath.Join(dir,"pichost.db")); err==nil { return nil,errors.New("v1 database detected; use a separate v2 data directory") } else if !os.IsNotExist(err) { return nil,err }
+ if err:=os.MkdirAll(filepath.Join(dir,"images"),0700);err!=nil{return nil,err}
+ if err:=os.MkdirAll(filepath.Join(dir,"staging"),0700);err!=nil{return nil,err}
+ db,err:=sql.Open("sqlite",filepath.Join(dir,"pichost-v2.db"));if err!=nil{return nil,err}
+ db.SetMaxOpenConns(1)
+ if _,err=db.Exec(schema);err!=nil{db.Close();return nil,err}
+ if err=os.Chmod(filepath.Join(dir,"pichost-v2.db"),0600);err!=nil{db.Close();return nil,err}
+ return &app{db:db,dir:dir,limits:map[string]window{},captchas:map[string]challenge{},uploadSlots:make(chan struct{},4),trustedProxy:os.Getenv("TRUST_PROXY")=="true"},nil
+}
+func randomToken(n int) string { b:=make([]byte,n);if _,err:=rand.Read(b);err!=nil{panic(err)};return hex.EncodeToString(b) }
+func digest(s string) string { h:=sha256.Sum256([]byte(s));return hex.EncodeToString(h[:]) }
+func now() string {return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")}
+func jsonOut(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json; charset=utf-8");w.Header().Set("Cache-Control","no-store");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(v)}
+func fail(w http.ResponseWriter,status int,code,msg string){jsonOut(w,status,M{"success":false,"error":M{"code":code,"message":msg},"statusMessage":msg,"data":M{"code":code,"message":msg}})}
+func bad(w http.ResponseWriter,msg string){fail(w,400,"INVALID_REQUEST",msg)}
+func internal(w http.ResponseWriter,err error){slog.Error("request failed","error",err);fail(w,500,"INTERNAL_ERROR","Internal server error")}
+func readJSON(w http.ResponseWriter,r *http.Request,v any)bool{
+ r.Body=http.MaxBytesReader(w,r.Body,1<<20)
+ d:=json.NewDecoder(r.Body)
+ if err:=d.Decode(v);err!=nil{bad(w,"Invalid JSON");return false}
+ if err:=d.Decode(new(any));err!=io.EOF{bad(w,"Invalid JSON");return false}
+ return true
+}
+func boundedInt(raw string, fallback,min,max int)int{n,e:=strconv.Atoi(raw);if e!=nil{return fallback};if n<min{return min};if n>max{return max};return n}
+func (a *app) ip(r *http.Request)string{h,_,e:=net.SplitHostPort(r.RemoteAddr);if e!=nil{h=r.RemoteAddr};if a.trustedProxy{if v:=strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"),",")[0]);net.ParseIP(v)!=nil{h=v}};return h}
+func (a *app) rate(key string,max int,ttl time.Duration)bool{
+ a.mu.Lock();defer a.mu.Unlock()
+ t:=time.Now()
+ if len(a.limits)>=10000 {for k,v:=range a.limits{if !v.until.After(t){delete(a.limits,k)}}}
+ v,ok:=a.limits[key]
+ if !ok||!v.until.After(t){if !ok&&len(a.limits)>=10000{return false};v=window{until:t.Add(ttl)}}
+ v.n++;a.limits[key]=v;return v.n<=max
+}
+func (a *app) setting(k,def string)string{var v string;if e:=a.db.QueryRow("SELECT value FROM settings WHERE key=?",k).Scan(&v);e!=nil{return def};return v}
+func (a *app) initialized()bool{var n int;return a.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&n)==nil&&n>0}
+func (a *app) current(r *http.Request)*user{
+ c,e:=r.Cookie(sessionCookie);if e!=nil{return nil}
+ var u user
+ e=a.db.QueryRow("SELECT u.id,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?",digest(c.Value),time.Now().Unix()).Scan(&u.ID,&u.Username,&u.Role)
+ if e!=nil{return nil};return &u
+}
+func (a *app) token(raw string,upload bool)*user{
+ if raw==""||len(raw)>256{return nil}
+ var u user;var scope string
+ e:=a.db.QueryRow("SELECT u.id,u.username,u.role,t.scope FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=?",digest(raw)).Scan(&u.ID,&u.Username,&u.Role,&scope)
+ if e!=nil||(!upload&&scope!="manage"){return nil};return &u
+}
+func (a *app) require(w http.ResponseWriter,r *http.Request,api,upload,admin bool)*user{
+ var u *user
+ if api&&r.Header.Get("Auth-Token")!=""{u=a.token(strings.TrimSpace(r.Header.Get("Auth-Token")),upload)}else{u=a.current(r)}
+ if u==nil{fail(w,401,"UNAUTHORIZED","Authentication required");return nil}
+ if admin&&u.Role!="admin"{fail(w,403,"FORBIDDEN","Administrator required");return nil}
+ return u
+}
+func (a *app) origin(r *http.Request)string{
+ if s:=os.Getenv("SITE_BASE_URL");s!=""{return strings.TrimRight(s,"/")}
+ scheme:="http";if r.TLS!=nil||(a.trustedProxy&&r.Header.Get("X-Forwarded-Proto")=="https"){scheme="https"}
+ return scheme+"://"+r.Host
+}
+func (a *app) sameOrigin(r *http.Request)bool{
+ if r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS"{return true}
+ if r.Header.Get("Sec-Fetch-Site")=="cross-site"{return false}
+ if raw:=r.Header.Get("Origin");raw!=""{u,e:=url.Parse(raw);expected,e2:=url.Parse(a.origin(r));return e==nil&&e2==nil&&strings.EqualFold(u.Host,expected.Host)&&u.Scheme==expected.Scheme}
+ return true
+}
+func (a *app) handler()http.Handler{
+ m:=http.NewServeMux()
+ m.HandleFunc("GET /api/health",func(w http.ResponseWriter,r *http.Request){if e:=a.db.PingContext(r.Context());e!=nil{fail(w,503,"UNAVAILABLE","Database unavailable");return};jsonOut(w,200,M{"ok":true,"status":"ok","version":version})})
+ m.HandleFunc("GET /api/auth/status",a.status)
+ m.HandleFunc("GET /api/auth/config",a.status)
+ m.HandleFunc("GET /api/auth/me",func(w http.ResponseWriter,r *http.Request){if u:=a.require(w,r,false,false,false);u!=nil{jsonOut(w,200,M{"authenticated":true,"user":u})}})
+ m.HandleFunc("POST /api/setup",a.setup)
+ m.HandleFunc("POST /api/auth/login",a.login)
+ m.HandleFunc("POST /api/auth/register",a.register)
+ m.HandleFunc("POST /api/auth/logout",a.logout)
+ m.HandleFunc("PATCH /api/auth/password",a.password)
+ m.HandleFunc("GET /api/auth/captcha",a.captcha)
+ m.HandleFunc("POST /api/auth/captcha/confirm",a.confirm)
+ m.HandleFunc("GET /api/user/api-token",a.tokenInfo)
+ m.HandleFunc("POST /api/user/api-token/regenerate",a.regenerate)
+ m.HandleFunc("POST /api/settings/api-token/regenerate",a.regenerate)
+ m.HandleFunc("GET /api/images",a.list)
+ m.HandleFunc("GET /api/images/search",a.list)
+ m.HandleFunc("GET /api/images/count",a.list)
+ m.HandleFunc("POST /api/images/upload",a.upload)
+ m.HandleFunc("POST /api/index.php",a.upload)
+ m.HandleFunc("DELETE /api/images",a.delete)
+ m.HandleFunc("POST /api/images/batch-delete",a.delete)
+ m.HandleFunc("GET /api/folders",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"folders":[]string{"images"}})}})
+ m.HandleFunc("GET /api/storage-backends",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"backends":[]M{localStorage()}})}})
+ m.HandleFunc("GET /api/tags",a.tags)
+ m.HandleFunc("POST /api/tags",a.tags)
+ m.HandleFunc("PATCH /api/tags/{id}",a.tags)
+ m.HandleFunc("DELETE /api/tags/{id}",a.tags)
+ m.HandleFunc("POST /api/tags/merge",a.merge)
+ m.HandleFunc("POST /api/images/tags",a.imageTags)
+ m.HandleFunc("PATCH /api/images/tags",a.imageTags)
+ m.HandleFunc("DELETE /api/images/tags",a.imageTags)
+ m.HandleFunc("POST /api/images/batch-tags",a.imageTags)
+ m.HandleFunc("GET /images/{path...}",a.serveImage)
+ m.HandleFunc("/api/",func(w http.ResponseWriter,r *http.Request){fail(w,501,"NOT_IMPLEMENTED","This endpoint is not available in the Go development build")})
+ root,_:=fs.Sub(webFS,"web")
+ static:=http.FileServer(http.FS(root))
+ m.HandleFunc("GET /",func(w http.ResponseWriter,r *http.Request){
+  name:=strings.TrimPrefix(r.URL.Path,"/");if name==""{name="index.html"}
+  if f,e:=fs.Stat(root,name);e==nil&&!f.IsDir(){static.ServeHTTP(w,r);return}
+  if strings.Contains(filepath.Base(name),".")||strings.HasPrefix(name,"_nuxt/"){http.NotFound(w,r);return}
+  b,e:=fs.ReadFile(root,"index.html");if e!=nil{http.NotFound(w,r);return};w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-cache");_,_=w.Write(b)
+ })
+ return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  w.Header().Set("X-Content-Type-Options","nosniff")
+  w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
+  if !a.sameOrigin(r){fail(w,403,"FORBIDDEN","Cross-origin request denied");return}
+  m.ServeHTTP(w,r)
+ })
+}
+func main(){
+ dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data-v2"}
+ a,e:=newApp(dir);if e!=nil{slog.Error("startup","error",e);os.Exit(1)};defer a.db.Close()
+ port:=os.Getenv("PORT");if port==""{port="6892"}
+ s:=&http.Server{Addr:":"+port,Handler:a.handler(),ReadHeaderTimeout:10*time.Second,ReadTimeout:3*time.Minute,WriteTimeout:3*time.Minute,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
+ ctx,stop:=signal.NotifyContext(context.Background(),syscall.SIGTERM,os.Interrupt);defer stop()
+ go func(){<-ctx.Done();c,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel();_ = s.Shutdown(c)}()
+ slog.Info("PicHost Go development server","version",version,"port",port)
+ if e=s.ListenAndServe();e!=nil&&!errors.Is(e,http.ErrServerClosed){fmt.Fprintln(os.Stderr,e);os.Exit(1)}
+}
