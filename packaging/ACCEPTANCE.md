@@ -73,3 +73,7 @@ Pinned VitePress 2.0.0-alpha.21 after candidate run 49221176648 passed frozen in
 ## fnOS identity and release policy
 
 Registered package `pichost`, display name `PicHost图床`, desktop ID `pichost.Application`, ordinary package user/group `pichost`, default port 6892, independent `TRIM_PKGVAR/data-v2`. The new identity cannot coexist with the v1 FPK on the same NAS. Public releases require the owner's developer-signed FPKs for both architectures; unsigned FPKs remain CI-only. Preview retention follows Fonu: newest Beta and newest RC per maintenance line, stable publication clears its matching previews. No actual signature trust or device installation is claimed until independently validated.
+
+## fnOS metadata follow-up (P0-2 / P0-3)
+
+P0-2: commit f657f5a passed full acceptance 49225313701, frontend CI 49225313699 and Go CI 49225313708, including both unsigned FPK descriptions. P0-3: version-specific release summary now feeds manifest changelog before signing, with exact archived metadata verification. Missing notes are allowed only for local/test packaging with an explicit development fallback; public releases require valid matching notes. Verify new CI and signed test artifacts before the next release. Real app-center rendering is still pending.

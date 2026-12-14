@@ -2,7 +2,10 @@ name: Signed fnOS test packages
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/signed-fpk-test.yml']
+    paths:
+      - '.github/workflows/signed-fpk-test.yml'
+      - 'packaging/build-fpk.sh'
+      - 'packaging/fnos/**'
   workflow_dispatch:
 permissions:
   contents: read

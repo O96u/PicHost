@@ -39,6 +39,9 @@ jobs:
       - name: Test fnOS application description
         run: python3 packaging/fnos/test-manifest-description.py
 
+      - name: Test fnOS release changelog
+        run: python3 packaging/fnos/test-manifest-changelog.py
+
       - name: Generate SPA
         run: pnpm build
 

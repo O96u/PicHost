@@ -53,6 +53,7 @@ jobs:
           if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == branch ]]; then test "$GITHUB_REF_NAME" = main; test "$VERSION" = 2.0.0-beta.5; fi
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           grep -Fq "const version = \"$VERSION\"" server/main.go
+          python3 packaging/fnos/manifest-changelog.py "docs/releases/v$VERSION.md" --required >/dev/null
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint && pnpm typecheck && pnpm test
       - run: cd server && go vet -mod=readonly -tags nodynamic ./... && go test -mod=readonly -race -tags nodynamic ./...
@@ -90,6 +91,7 @@ jobs:
         env:
           DEV_KEY: ${{ secrets.FNPACK_DEVELOPER_KEY }}
           DEV_CERT: ${{ secrets.FNPACK_DEVELOPER_CERT }}
+          FPK_REQUIRE_RELEASE_NOTES: "1"
         run: |
           set -euo pipefail
           umask 077

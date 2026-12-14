@@ -8,8 +8,9 @@ import struct
 import sys
 import tarfile
 
-fpk, arch, platform, version, binary, description = sys.argv[1:]
+fpk, arch, platform, version, binary, description, changelog = sys.argv[1:]
 assert description.strip() and len(description.splitlines()) == 1
+assert changelog.strip() and len(changelog.splitlines()) == 1
 with tarfile.open(fpk, "r:gz") as outer:
     members = {m.name.lstrip("./"): m for m in outer.getmembers()}
     def read(name):
@@ -21,7 +22,7 @@ with tarfile.open(fpk, "r:gz") as outer:
               (line.split("=", 1) for line in read("manifest").decode().splitlines() if "=" in line)}
     expected = {"appname": "pichost", "display_name": "PicHost图床",
                 "desktop_applaunchname": "pichost.Application", "service_port": "6892",
-                "platform": platform, "version": version, "desc": description}
+                "platform": platform, "version": version, "desc": description, "changelog": changelog}
     for k, v in expected.items():
         assert fields.get(k) == v, f"{k}: {fields.get(k)!r} != {v!r}"
     privilege = json.loads(read("config/privilege"))
@@ -42,4 +43,4 @@ with tarfile.open(fpk, "r:gz") as outer:
         desktop = json.load(inner.extractfile(payload["ui/config"]))[".url"]["pichost.Application"]
         assert desktop["title"] == "PicHost图床" and str(desktop["port"]) == "6892"
         assert not any(pathlib.PurePosixPath(name).name in {"docker-compose.yml", "compose.yaml", "Dockerfile"} for name in payload)
-print("FPK native payload, app metadata, description, permissions and checksums verified.")
+print("FPK native payload, app metadata, description, changelog, permissions and checksums verified.")

@@ -32,11 +32,18 @@ tar -xzf "$archive" -C app/bin pichost
 chmod 755 app/bin/pichost
 install -m 755 "$root/packaging/fnos/main" cmd/main
 description=$(python3 "$root/packaging/fnos/manifest-description.py" "$root/packaging/fnos/description.md")
+notes="$root/docs/releases/v$version.md"
+case "${FPK_REQUIRE_RELEASE_NOTES:-0}" in
+  0) changelog=$(python3 "$root/packaging/fnos/manifest-changelog.py" "$notes");;
+  1) changelog=$(python3 "$root/packaging/fnos/manifest-changelog.py" "$notes" --required);;
+  *) echo "Invalid FPK_REQUIRE_RELEASE_NOTES" >&2; exit 2;;
+esac
 cat > manifest <<EOF
 appname=pichost
 version=$manifest_version
 display_name=PicHost图床
 desc=$description
+changelog=$changelog
 platform=$platform
 maintainer=muxui
 maintainer_url=https://github.com/O96u/PicHost
@@ -66,5 +73,5 @@ case "${2:-}" in
 esac
 test -s pichost.fpk
 suffix=""; if [[ "${2:-}" == --nosign ]]; then suffix=-unsigned; fi
-python3 "$root/packaging/fnos/verify-fpk.py" pichost.fpk "$arch" "$platform" "$manifest_version" app/bin/pichost "$description"
+python3 "$root/packaging/fnos/verify-fpk.py" pichost.fpk "$arch" "$platform" "$manifest_version" app/bin/pichost "$description" "$changelog"
 cp pichost.fpk "$root/dist-v2/pichost_${version}_${filename_arch}${suffix}.fpk"
