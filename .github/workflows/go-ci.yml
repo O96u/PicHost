@@ -32,7 +32,7 @@ jobs:
       - run: docker build -t pichost-go:ci .
       - name: Container smoke test
         run: |
-          docker run -d --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges --name pichost-go -p 127.0.0.1:6893:6892 pichost-go:ci
+          docker run -d --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --name pichost-go -p 127.0.0.1:6893:6892 pichost-go:ci
           trap 'docker logs pichost-go; docker rm -f pichost-go' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:6893/api/health; then break; fi

@@ -194,7 +194,7 @@ onMounted(() => {
             :value="clientWebpQuality"
             :disabled="!compressEnabled"
             :aria-label="t('preferences.webpQuality')"
-            class="disabled:cursor-not-allowed disabled:opacity-50 h-2 w-full cursor-pointer appearance-none rounded-full bg-default accent-primary"
+            class="h-2 w-full cursor-pointer appearance-none rounded-full bg-default accent-primary disabled:cursor-not-allowed disabled:opacity-50"
             @input="onClientQualityInput"
           >
         </div>

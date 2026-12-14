@@ -16,3 +16,4 @@ services:
       - ALL
     cap_add:
       - DAC_OVERRIDE
+      - FOWNER

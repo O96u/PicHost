@@ -46,7 +46,7 @@ jobs:
       - name: Native Docker build and smoke
         run: |
           docker build -t pichost-acceptance .
-          docker run -d --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges --name pichost-acceptance -p 127.0.0.1:6893:6892 pichost-acceptance
+          docker run -d --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --name pichost-acceptance -p 127.0.0.1:6893:6892 pichost-acceptance
           trap 'docker logs pichost-acceptance; docker rm -f pichost-acceptance' EXIT
           for i in $(seq 1 40); do curl -fsS http://127.0.0.1:6893/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:6893/api/health

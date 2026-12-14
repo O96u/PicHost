@@ -87,7 +87,7 @@ def run():
             before=subprocess.check_output(["sudo","sha256sum",str(old/"pichost.db")],text=True).split()[0]
             original_stat=subprocess.check_output(["sudo","stat","-c","%u:%g:%a",str(old),str(old/"pichost.db")],text=True)
             report["checks"]["real_old_fixture"]=True
-            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/legacy:ro","-v",f"{VOLUME}:/data","-e","LEGACY_DATA_DIR=/legacy",NEW)
+            docker("run","-d","--cap-drop","ALL","--cap-add","DAC_OVERRIDE","--cap-add","FOWNER","--security-opt","no-new-privileges","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/legacy:ro","-v",f"{VOLUME}:/data","-e","LEGACY_DATA_DIR=/legacy",NEW)
             b=client()
             require(b.api("GET","/api/auth/status")["initialized"],"upgraded service uninitialized")
             b.cookie=b.login()
@@ -111,7 +111,7 @@ def run():
             report["checks"]["repeat_start_and_source_preserved"]=True
             docker("run","--rm","-v",f"{archive_path}:/legacy.phost.tar.gz:ro","-v",f"{IMPORT}:/data",NEW,
                    "import-legacy","/legacy.phost.tar.gz","/data/imported")
-            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{IMPORT}:/data","-e","DATA_DIR=/data/imported",NEW)
+            docker("run","-d","--cap-drop","ALL","--cap-add","DAC_OVERRIDE","--cap-add","FOWNER","--security-opt","no-new-privileges","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{IMPORT}:/data","-e","DATA_DIR=/data/imported",NEW)
             c=client();c.cookie=c.login()
             require(c.api("GET","/api/images/count")["total"]==len(images),"historical archive count mismatch")
             for path,digest in images.items():
@@ -119,7 +119,7 @@ def run():
             report["checks"]["real_old_archive_import"]=True
             docker("stop",NAME);remove_container(out)
             # Upgrade the same original mount without chown or permission relaxation.
-            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data",NEW)
+            docker("run","-d","--cap-drop","ALL","--cap-add","DAC_OVERRIDE","--cap-add","FOWNER","--security-opt","no-new-privileges","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data",NEW)
             require(docker("exec",NAME,"id","-u")=="0","legacy UID not preserved")
             d=client();d.cookie=d.login()
             require(d.api("GET","/api/images/count")["total"]==len(images),"same-mount migration count mismatch")
@@ -133,9 +133,17 @@ def run():
             report["checks"]["same_data_mount_migration_and_restart"]=True
             report["checks"]["legacy_permissions_preserved"]=True
             docker("stop",NAME);remove_container(out)
+            # Only mutate the disposable converted child to model files from beta.8.
+            # The original old DB and images must remain untouched.
+            subprocess.run(["sudo","chown","-R","10001:10001",str(old/"current")],check=True)
+            docker("run","-d","--cap-drop","ALL","--cap-add","DAC_OVERRIDE","--cap-add","FOWNER","--security-opt","no-new-privileges","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data",NEW)
+            d=client();d.cookie=d.login()
+            require(d.api("GET","/api/images/count")["total"]==len(images),"prior preview UID compatibility failed")
+            report["checks"]["prior_preview_uid_compatibility"]=True
+            docker("stop",NAME);remove_container(out)
             broken=root/"broken";broken.mkdir(mode=0o755)
             (broken/"pichost.db").write_bytes(b"not sqlite")
-            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{broken}:/data",NEW)
+            docker("run","-d","--cap-drop","ALL","--cap-add","DAC_OVERRIDE","--cap-add","FOWNER","--security-opt","no-new-privileges","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{broken}:/data",NEW)
             probe=Server("/unused",Path("."),Path("."));probe.port=PORT
             for _ in range(120):
                 try:

@@ -34,7 +34,10 @@ async function load() {
       return
     }
     const data = await $fetch<typeof draft & { goFeatures?: boolean }>('/api/settings')
-    if (!data.goFeatures) return
+    if (!data.goFeatures) {
+      loadFailed.value = true
+      return
+    }
     for (const key of Object.keys(draft) as Array<keyof typeof draft>) Object.assign(draft, { [key]: data[key] })
     saved.value = { ...draft }
     ready.value = true

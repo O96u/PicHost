@@ -84,7 +84,7 @@ try {
   await page.keyboard.press('Escape')
   await page.getByTestId('trash-dialog').waitFor({ state: 'hidden' })
   assert.ok((await context.request.get(result.items[0].url)).ok())
-  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=basic', '/api/admin/runtime'], ['/settings?tab=upload', '/api/settings'], ['/settings?tab=maintenance', '/api/settings']]) {
+  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=basic', '/api/admin/runtime'], ['/settings?tab=upload', '/api/settings'], ['/settings?tab=maintenance', '/api/settings'], ['/settings?tab=logs', '/api/logs']]) {
     console.log('Checking page:', route, endpoint)
     const loaded = page.waitForResponse(r => r.url().includes(endpoint) && r.request().method() === 'GET')
     const navigation = await page.goto(base + route)
@@ -95,6 +95,19 @@ try {
     if (route === '/settings?tab=maintenance') {
       await page.getByText('回收站保留天数', { exact: true }).waitFor()
       assert.ok(await page.getByRole('button', { name: '保存设置' }).isDisabled())
+    }
+    if (route === '/settings?tab=logs') {
+      const start = page.getByRole('button', { name: "开始日期", exact: true })
+      await start.click()
+      await page.getByRole('button', { name: '今天', exact: true }).waitFor()
+      await page.screenshot({ path: 'browser-results/log-calendar.png', fullPage: true })
+      const selectedDate = page.waitForResponse(r => r.url().includes('/api/logs?') && new URL(r.url()).searchParams.has('from'))
+      await page.getByRole('button', { name: '今天', exact: true }).click()
+      assert.equal((await selectedDate).status(), 200)
+      await start.click()
+      const clearedDate = page.waitForResponse(r => r.url().includes('/api/logs?') && !new URL(r.url()).searchParams.has('from'))
+      await page.getByRole('button', { name: '清除', exact: true }).click()
+      assert.equal((await clearedDate).status(), 200)
     }
     if (route === '/settings?tab=users') {
       await page.getByRole('button', { name: '创建用户', exact: true }).click()

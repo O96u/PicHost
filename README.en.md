@@ -13,7 +13,7 @@ mkdir -p data
 docker compose up -d --build
 ```
 
-Open http://127.0.0.1:6893 and create an administrator for a fresh install, or sign in with the existing account after migration. Default bind mount `./data:/data`; reuse the original mount, no DATA_DIR variable required. The browser reports startup and migration stages. Docker restores legacy UID/GID 0:0 without recursively changing ownership. Compose retains no-new-privileges and only DAC_OVERRIDE for legacy permissions. Do not use privileged mode or mount the Docker socket. Loopback-only port mapping. Do not expose setup publicly.
+Open http://127.0.0.1:6893 and create an administrator for a fresh install, or sign in with the existing account after migration. Default bind mount `./data:/data`; reuse the original mount, no DATA_DIR variable required. The browser reports startup and migration stages. Docker restores legacy UID/GID 0:0 without recursively changing ownership. Compose retains no-new-privileges and only DAC_OVERRIDE and FOWNER for legacy and earlier preview permissions. Rootless Docker, user namespaces and NFS root-squash still require appropriate storage authorization. Do not use privileged mode or mount the Docker socket. Loopback-only port mapping. Do not expose setup publicly.
 
 Build with Node 22, pnpm 10.34.10 and Go 1.27.5 (install pnpm once with `npm install -g pnpm@10.34.10`): pnpm install --frozen-lockfile, pnpm build, bash packaging/build-linux.sh. Development: go run -mod=readonly -tags nodynamic . in server/, then pnpm dev from the root. Native runtime requires no Node.js.
 
