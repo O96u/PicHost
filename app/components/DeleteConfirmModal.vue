@@ -3,6 +3,8 @@ const props = defineProps<{
   open: boolean
   count: number
   loading?: boolean
+  softDelete?: boolean
+  retentionDays?: number
 }>()
 
 const emit = defineEmits<{
@@ -10,9 +12,13 @@ const emit = defineEmits<{
   'confirm': []
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
-const description = computed(() => t('delete.confirmDesc', { count: props.count }))
+const description = computed(() => props.softDelete
+  ? (locale.value === 'zh-CN'
+      ? `将 ${props.count} 张图片移入回收站，直链暂时失效，${props.retentionDays ?? 7} 天后清理。`
+      : `Move ${props.count} image(s) to trash. Links become inactive; purge after ${props.retentionDays ?? 7} days.`)
+  : t('delete.confirmDesc', { count: props.count }))
 
 function close() {
   emit('update:open', false)

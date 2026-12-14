@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import type { ImageItem } from '~/types/image'
+import type { ImageItem, ImageListResponse } from '~/types/image'
 
 interface StatsResponse {
+  trashSupported?: boolean
+  trashEnabled?: boolean
+  trashRetentionDays?: number
   uploadToday: number
   uploadYesterday: number
   uploadMonth: number
@@ -59,7 +62,7 @@ const { items: tagItems, fetchTags, batchUpdateTags } = useTags()
 
 const { isChecking, isAuthenticated, checkSession, handleAuthError, fetchStatus, getFetchErrorMessage } = useAuth()
 const toast = useToast()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const stats = ref<StatsResponse | null>(null)
 const statsLoading = ref(false)
@@ -75,6 +78,72 @@ const previewOpen = ref(false)
 const previewImage = ref<ImageItem | null>(null)
 const viewMode = ref<'grid' | 'list'>('grid')
 const batchTagOpen = ref(false)
+const trashOpen = ref(false)
+const trashLoading = ref(false)
+const trashItems = ref<ImageItem[]>([])
+const trashPage = ref(1)
+const trashPages = ref(1)
+const trashTotal = ref(0)
+const trashBusy = ref(false)
+const trashSelected = ref<string[]>([])
+const trashTitle = computed(() => locale.value === 'zh-CN' ? '回收站' : 'Trash')
+const { formatFileSize } = useFileSize()
+
+async function loadTrash(page = 1) {
+  trashLoading.value = true
+  trashSelected.value = []
+  try {
+    const data = await $fetch<ImageListResponse>('/api/images/trash', {
+      credentials: 'include',
+      query: { page, limit: 20 }
+    })
+    trashItems.value = data.items
+    trashPage.value = data.page
+    trashPages.value = data.totalPages
+    trashTotal.value = data.total
+  } catch (error: unknown) {
+    handleAuthError(error)
+    toast.add({ title: t('stats.loadFailed'), color: 'error' })
+  } finally {
+    trashLoading.value = false
+  }
+}
+
+async function openTrash() {
+  trashOpen.value = true
+  await loadTrash()
+}
+
+function selectTrash(key: string, value: boolean) {
+  trashSelected.value = value
+    ? [...new Set([...trashSelected.value, key])]
+    : trashSelected.value.filter(item => item !== key)
+}
+
+async function changeTrash(keys: string[], purge: boolean) {
+  if (!keys.length || trashBusy.value) return
+  if (purge && !window.confirm(locale.value === 'zh-CN'
+    ? '彻底删除选中图片？此操作不可撤销。'
+    : 'Permanently delete selected images? This cannot be undone.')) return
+  trashBusy.value = true
+  try {
+    const result = await $fetch<{ success: boolean }>(purge ? '/api/images/trash' : '/api/images/trash/restore', {
+      method: purge ? 'DELETE' : 'POST',
+      credentials: 'include',
+      body: { keys }
+    })
+    toast.add({
+      title: result.success ? (locale.value === 'zh-CN' ? '操作成功' : 'Completed') : (locale.value === 'zh-CN' ? '部分操作失败' : 'Some operations failed'),
+      color: result.success ? 'success' : 'warning'
+    })
+    await Promise.all([loadTrash(trashPage.value), refreshStats(), reloadGallery()])
+  } catch (error: unknown) {
+    handleAuthError(error)
+    toast.add({ title: t('stats.deleteFailed'), color: 'error' })
+  } finally {
+    trashBusy.value = false
+  }
+}
 
 const currentUploadSource = ref('all')
 const currentStorageBackend = ref('all')
@@ -454,7 +523,17 @@ watch(isAuthenticated, async (authed, prev) => {
           </p>
         </div>
 
-        <UButton
+        <div class="flex shrink-0 items-center gap-2">
+          <UButton
+            v-if="stats?.trashSupported"
+            icon="i-lucide-trash-2"
+            variant="outline"
+            color="neutral"
+            size="sm"
+            :label="trashTitle"
+            @click="openTrash"
+          />
+          <UButton
           icon="i-lucide-refresh-cw"
           variant="ghost"
           color="neutral"
@@ -463,7 +542,8 @@ watch(isAuthenticated, async (authed, prev) => {
           :aria-label="t('common.refresh')"
           :loading="pageRefreshing"
           @click="refreshAll"
-        />
+          />
+        </div>
       </div>
 
       <GalleryStatsOverview
@@ -581,8 +661,89 @@ watch(isAuthenticated, async (authed, prev) => {
         v-model:open="deleteModalOpen"
         :count="deleteTargetKeys.length"
         :loading="batchDeleting"
+        :soft-delete="stats?.trashEnabled"
+        :retention-days="stats?.trashRetentionDays"
         @confirm="confirmDelete"
       />
+
+      <UModal
+        v-model:open="trashOpen"
+        :title="trashTitle"
+        :description="locale === 'zh-CN' ? '已删除图片的直链暂时失效，可在清理前恢复。' : 'Deleted image links are inactive until restored or purged.'"
+        :ui="{ content: 'max-w-2xl' }"
+      >
+        <template #body>
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <UButton
+                size="xs"
+                variant="outline"
+                :disabled="trashLoading || trashBusy || !trashItems.length"
+                :label="locale === 'zh-CN' ? '选择本页' : 'Select page'"
+                @click="trashSelected = trashItems.map(item => item.key)"
+              />
+              <UButton
+                size="xs"
+                icon="i-lucide-undo-2"
+                :disabled="trashBusy || !trashSelected.length"
+                :label="locale === 'zh-CN' ? '恢复选中' : 'Restore selected'"
+                @click="changeTrash(trashSelected, false)"
+              />
+              <UButton
+                size="xs"
+                color="error"
+                variant="outline"
+                :disabled="trashBusy || !trashSelected.length"
+                :label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
+                @click="changeTrash(trashSelected, true)"
+              />
+            </div>
+            <p v-if="trashLoading" class="py-6 text-center text-muted">
+              {{ t('common.loadingSession') }}
+            </p>
+            <p v-else-if="!trashItems.length" class="py-6 text-center text-muted">
+              {{ locale === 'zh-CN' ? '回收站为空' : 'Trash is empty' }}
+            </p>
+            <div v-else class="divide-y divide-default">
+              <div v-for="item in trashItems" :key="item.key" class="flex items-center gap-3 py-3">
+                <UCheckbox
+                  :model-value="trashSelected.includes(item.key)"
+                  @update:model-value="selectTrash(item.key, $event === true)"
+                />
+                <UIcon name="i-lucide-file-image" class="size-5 shrink-0 text-muted" />
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm">{{ item.displayName || item.originalName }}</p>
+                  <p class="text-xs text-muted">
+                    {{ formatFileSize(item.size) }} · {{ item.purgeAt ? new Date(item.purgeAt).toLocaleString(locale) : '—' }}
+                  </p>
+                </div>
+                <UButton
+                  icon="i-lucide-undo-2"
+                  size="xs"
+                  variant="ghost"
+                  :disabled="trashBusy"
+                  :aria-label="locale === 'zh-CN' ? '恢复' : 'Restore'"
+                  @click="changeTrash([item.key], false)"
+                />
+                <UButton
+                  icon="i-lucide-trash-2"
+                  size="xs"
+                  color="error"
+                  variant="ghost"
+                  :disabled="trashBusy"
+                  :aria-label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
+                  @click="changeTrash([item.key], true)"
+                />
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs text-muted">
+              <UButton icon="i-lucide-chevron-left" size="xs" variant="ghost" :disabled="trashPage <= 1 || trashLoading || trashBusy" @click="loadTrash(trashPage - 1)" />
+              <span>{{ trashPage }} / {{ trashPages }} · {{ trashTotal }}</span>
+              <UButton icon="i-lucide-chevron-right" size="xs" variant="ghost" :disabled="trashPage >= trashPages || trashLoading || trashBusy" @click="loadTrash(trashPage + 1)" />
+            </div>
+          </div>
+        </template>
+      </UModal>
 
       <BatchTagModal
         v-model:open="batchTagOpen"

@@ -26,7 +26,7 @@ func (a *app) stats(w http.ResponseWriter,r *http.Request){
  var deletedToday,deletedMonth,deletedTotal int64
  filter:="action='delete'";logArgs:=[]any{};if u.Role!="admin"{filter+=" AND user_id=?";logArgs=append(logArgs,u.ID)}
  if e=a.db.QueryRow("SELECT COALESCE(SUM(created_at LIKE ?),0),COALESCE(SUM(created_at LIKE ?),0),COUNT(*) FROM activity_logs WHERE "+filter,append([]any{today+"%",month+"%"},logArgs...)...).Scan(&deletedToday,&deletedMonth,&deletedTotal);e!=nil{internal(w,e);return}
- m:=M{"storedCount":n,"uploadTotal":n,"uploadBytesTotal":bytes,"deleteToday":deletedToday,"deleteMonth":deletedMonth,"deleteTotal":deletedTotal,"bySource":M{"web":web,"api":api},"byFolder":[]M{{"folder":"images","count":n,"bytes":bytes}},"byFolderUploads":[]M{{"folder":"images","count":n}},"storageUsage":M{"usedBytes":bytes,"totalBytes":nil,"percent":nil}}
+ m:=M{"trashSupported":true,"trashEnabled":a.setting("trashEnabled","true")=="true","trashRetentionDays":a.intSetting("trashRetentionDays",7),"storedCount":n,"uploadTotal":n,"uploadBytesTotal":bytes,"deleteToday":deletedToday,"deleteMonth":deletedMonth,"deleteTotal":deletedTotal,"bySource":M{"web":web,"api":api},"byFolder":[]M{{"folder":"images","count":n,"bytes":bytes}},"byFolderUploads":[]M{{"folder":"images","count":n}},"storageUsage":M{"usedBytes":bytes,"totalBytes":nil,"percent":nil}}
  for k,v:=range counts{m[k]=v};if u.Role=="admin"{var users int;if e=a.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&users);e!=nil{internal(w,e);return};m["userCount"]=users}
  jsonOut(w,200,m)
 }

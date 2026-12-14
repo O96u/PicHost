@@ -90,7 +90,7 @@ func (a *app) jobDownload(w http.ResponseWriter,r *http.Request){
  http.ServeContent(w,r,j.Archive,st.ModTime(),f)
 }
 func (a *app) estimate() (M,error){
- var count,bytes int64;e:=a.db.QueryRow("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images").Scan(&count,&bytes)
+ var count,bytes int64;e:=a.db.QueryRow("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=images.key)").Scan(&count,&bytes)
  return M{"imageCount":count,"imageBytes":bytes,"databaseBytes":0,"totalBytes":bytes,"scope":"images-and-index"},e
 }
 func (a *app) backupEstimate(w http.ResponseWriter,r *http.Request){

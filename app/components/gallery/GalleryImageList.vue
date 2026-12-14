@@ -184,17 +184,17 @@ const metaBadgeClass = 'inline-flex max-w-full items-center gap-1 rounded-md bor
                   @click="emit('preview', image)"
                 >
                   <img
-                    :src="image.url"
-                    :alt="image.originalName"
+                    :src="image.thumbnailUrl || image.url"
+                    :alt="image.displayName || image.originalName"
                     loading="lazy"
                     class="size-full object-cover"
                   >
                 </button>
                 <p
                   class="min-w-0 flex-1 truncate text-highlighted"
-                  :title="image.originalName"
+                  :title="image.displayName || image.originalName"
                 >
-                  {{ image.originalName }}
+                  {{ image.displayName || image.originalName }}
                 </p>
               </div>
             </td>
