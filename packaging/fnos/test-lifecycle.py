@@ -46,6 +46,24 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lifecycle.data_directory(self.var)
 
+    def test_registration_wizard_payload(self):
+        for value, expected in ((None, False), ("no", False), ("yes", True)):
+            env = {"wizard_admin_username": "admin", "wizard_admin_password": "test-password",
+                   "wizard_admin_password_confirm": "test-password"}
+            if value is not None:
+                env["wizard_allow_registration"] = value
+            with self.subTest(value=value), patch.dict(os.environ, env, clear=True), patch.object(lifecycle.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                lifecycle.initialize_admin(self.var, self.target)
+                payload = json.loads(run.call_args.kwargs["input"])
+                self.assertIs(payload["allowRegistration"], expected)
+                self.assertNotIn("domainSeparation", payload)
+                self.assertNotIn("wizard_admin_password", run.call_args.kwargs["env"])
+        with patch.dict(os.environ, {"wizard_allow_registration": "invalid"}, clear=True), patch.object(lifecycle.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                lifecycle.initialize_admin(self.var, self.target)
+            run.assert_not_called()
+
     def test_ports(self):
         for bad in ("1", "1023", "65536", "abc", "6;rm", "", "123456"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):

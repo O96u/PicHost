@@ -56,6 +56,7 @@ maintainer_url=https://github.com/O96u/PicHost
 distributor=muxui
 distributor_url=https://github.com/O96u/PicHost
 source=thirdparty
+install_type=
 ctl_stop=true
 service_port=6892
 checkport=false

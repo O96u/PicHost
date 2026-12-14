@@ -25,3 +25,16 @@ func TestInitializeAdminRejectsBadCredentials(t *testing.T) {
   a,err:=newApp(dir);if err!=nil{t.Fatal(err)};if a.initialized(){t.Fatal("invalid account created")};a.db.Close()
  }
 }
+
+func TestInitializeAdminRegistrationPreserved(t *testing.T) {
+ for _,enabled:=range []bool{false,true}{
+  dir:=t.TempDir()
+  raw,_:=json.Marshal(authBody{Username:"admin",Password:"test-pass-123",AllowRegistration:enabled})
+  if e:=initializeAdmin(dir,strings.NewReader(string(raw)));e!=nil{t.Fatal(e)}
+  raw,_=json.Marshal(authBody{Username:"other",Password:"other-pass-123",AllowRegistration:!enabled})
+  if e:=initializeAdmin(dir,strings.NewReader(string(raw)));e!=nil{t.Fatal(e)}
+  a,e:=newApp(dir);if e!=nil{t.Fatal(e)}
+  got:=a.setting("allow_registration","")=="true";a.db.Close()
+  if got!=enabled{t.Fatal("registration changed during reinstall")}
+ }
+}

@@ -32,6 +32,11 @@ with tarfile.open(fpk, "r:gz") as outer:
         if wizard == "install":
             fields = {i.get("field"): i for i in items}
             assert fields["wizard_admin_username"]["initValue"] == "admin"
+            registration = fields["wizard_allow_registration"]
+            assert registration["type"] == "radio" and registration["initValue"] == "no"
+            assert {option["value"] for option in registration["options"]} == {"yes", "no"}
+            assert not any("domain" in key.lower() for key in fields if key)
+            assert any("域名与反代" in i.get("helpText", "") for i in items)
             for key in ("wizard_admin_password", "wizard_admin_password_confirm"):
                 assert fields[key]["type"] == "password" and "initValue" not in fields[key]
     for name, size in (("ICON.PNG",64), ("ICON_256.PNG",256)):
@@ -43,7 +48,8 @@ with tarfile.open(fpk, "r:gz") as outer:
               (line.split("=", 1) for line in read("manifest").decode().splitlines() if "=" in line)}
     expected = {"appname": "pichost", "display_name": "PicHost图床",
                 "desktop_applaunchname": "pichost.Application", "service_port": "6892", "checkport": "false",
-                "platform": platform, "version": version, "desc": description, "changelog": changelog}
+                "platform": platform, "version": version, "desc": description, "changelog": changelog,
+                "install_type": ""}
     for k, v in expected.items():
         assert fields.get(k) == v, f"{k}: {fields.get(k)!r} != {v!r}"
     privilege = json.loads(read("config/privilege"))

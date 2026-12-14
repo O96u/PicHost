@@ -185,7 +185,11 @@ def initialize_admin(var, target):
     # an administrator during reinstall or an interrupted installation.
     if password != confirm:
         raise ValueError("两次输入的密码不一致")
-    payload = json.dumps({"username": username, "password": password}, ensure_ascii=False)
+    registration = os.environ.get("wizard_allow_registration", "no")
+    if registration not in ("no", "yes"):
+        raise ValueError("无效的用户注册设置")
+    payload = json.dumps({"username": username, "password": password,
+                          "allowRegistration": registration == "yes"}, ensure_ascii=False)
     env = {k: v for k, v in os.environ.items() if not k.startswith("wizard_")}
     result = subprocess.run([str(target / "bin" / APP), "init-admin", str(data)],
                             input=payload, text=True, env=env, stdout=subprocess.DEVNULL,

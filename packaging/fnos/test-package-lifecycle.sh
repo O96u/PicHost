@@ -11,29 +11,31 @@ tar -xf "$root/package/app.tgz" -C "$TRIM_APPDEST"
 cmd="$root/package/cmd"
 trap 'cat "$TRIM_PKGVAR/pichost.log" 2>/dev/null || true; bash "$cmd/main" stop || true; rm -rf "$root"' EXIT
 "$cmd/install_init"
-wizard_admin_username=admin wizard_admin_password=ci-test-password wizard_admin_password_confirm=ci-test-password wizard_admin_port=16892 "$cmd/install_callback"
+wizard_admin_username=admin wizard_admin_password=ci-test-password wizard_admin_password_confirm=ci-test-password wizard_admin_port=16892 wizard_allow_registration=yes "$cmd/install_callback"
 test "$(cat "$TRIM_PKGETC/pichost.port")" = 16892
 "$cmd/main" start
 "$cmd/main" status
 curl -fsS http://127.0.0.1:16892/api/health
-curl -fsS http://127.0.0.1:16892/api/auth/status | jq -e .initialized
+curl -fsS http://127.0.0.1:16892/api/auth/status | jq -e '.initialized and .allowRegistration'
 python3 - "$TRIM_PKGVAR/data/current/pichost-v2.db" <<'PY'
 import sqlite3,sys
 with sqlite3.connect(sys.argv[1]) as db:
     user,role,hashed=db.execute("SELECT username,role,password_hash FROM users").fetchone()
     assert user=="admin" and role=="admin" and "ci-test-password" not in hashed
+    assert db.execute("SELECT value FROM settings WHERE key='allow_registration'").fetchone()==("true",)
 PY
 if wizard_admin_port=16893 "$cmd/config_callback"; then echo "Running config change must fail"; exit 1; fi
 "$cmd/main" stop
 if "$cmd/main" status; then exit 1; fi
 test -s "$TRIM_PKGVAR/data/current/pichost-v2.db"
 echo sentinel > "$TRIM_PKGVAR/data/current/test-retained"
-wizard_admin_username=replacement wizard_admin_password=other-ci-password wizard_admin_password_confirm=other-ci-password wizard_admin_port=6892 "$cmd/install_callback"
+wizard_admin_username=replacement wizard_admin_password=other-ci-password wizard_admin_password_confirm=other-ci-password wizard_admin_port=6892 wizard_allow_registration=no "$cmd/install_callback"
 test "$(cat "$TRIM_PKGETC/pichost.port")" = 16892
 python3 - "$TRIM_PKGVAR/data/current/pichost-v2.db" <<'PY'
 import sqlite3,sys
 with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("SELECT username FROM users").fetchall()==[("admin",)]
+    assert db.execute("SELECT value FROM settings WHERE key='allow_registration'").fetchone()==("true",)
 PY
 wizard_admin_port=16893 "$cmd/config_callback"
 test "$(cat "$TRIM_PKGETC/pichost.port")" = 16893
