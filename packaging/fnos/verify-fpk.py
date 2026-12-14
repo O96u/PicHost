@@ -49,7 +49,9 @@ with tarfile.open(fpk, "r:gz") as outer:
     expected = {"appname": "pichost", "display_name": "PicHost图床",
                 "desktop_applaunchname": "pichost.Application", "service_port": "6892", "checkport": "false",
                 "platform": platform, "version": version, "desc": description, "changelog": changelog,
-                "install_type": ""}
+                "install_type": "", "maintainer": "muxui", "distributor": "muxui",
+                "maintainer_url": "https://muxui.com/projects/pichost",
+                "distributor_url": "https://muxui.com/projects/pichost"}
     for k, v in expected.items():
         assert fields.get(k) == v, f"{k}: {fields.get(k)!r} != {v!r}"
     privilege = json.loads(read("config/privilege"))
