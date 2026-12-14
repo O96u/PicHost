@@ -17,8 +17,11 @@ export default defineNuxtConfig({
 
   ssr: false,
 
+  // server/ contains Go sources only; Nitro is used solely for static generation.
+  serverDir: join(rootDir, '.nuxt', 'empty-server'),
+
   devtools: {
-    enabled: true
+    enabled: false
   },
 
   css: ['~/assets/css/main.css'],
@@ -64,7 +67,7 @@ export default defineNuxtConfig({
 
   vite: {
     server: {
-      allowedHosts: true
+      allowedHosts: ['localhost', '127.0.0.1']
     }
   },
 

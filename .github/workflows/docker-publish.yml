@@ -20,7 +20,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           test "$TAG" = "v$VERSION"
-          grep -Fq "const version = \"$VERSION\"" backend/main.go
+          grep -Fq "const version = \"$VERSION\"" server/main.go
           case "$VERSION" in
             *-*) test "$PRERELEASE" = true ;;
             *) test "$PRERELEASE" = false ;;
