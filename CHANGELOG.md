@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.0.0-beta.8
+
+- Preserve existing Docker mounts and detect new installations versus legacy upgrades automatically; show live startup and migration stages in the browser and block setup on migration failure.
+- Reorganize settings by function, scope settings updates to the active section, unify pagination, improve user and trash management, backup controls and storage usage formatting.
+- Reuse transparent product logo assets for the browser favicon and native fnOS icons.
+- Restore dual-domain isolation during legacy migration, improve reverse proxy origin/cookie handling and protected image cache controls, and add offline domain recovery.
+- Retain PicGo and Twikoo/EasyImage upload contracts; expand client and domain regression coverage.
+- Retire the separate GitHub Pages documentation site and VitePress dependencies; use https://muxui.com/projects/pichost.
+
+[Release notes](docs/releases/v2.0.0-beta.8.md)
+
 ## v2.0.0-beta.7
 
 - Restore the original `/data` Docker mount and default native data directory; migrate legacy data in place into `current` without deleting the source.

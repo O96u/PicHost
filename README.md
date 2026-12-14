@@ -2,7 +2,7 @@
 
 轻量、自托管图床。Go + SQLite 后端、Nuxt UI 前端，编译为一个独立二进制。支持本地磁盘、S3 兼容存储和 Telegram。
 
-> 当前版本为测试版 `v2.0.0-beta.7`，接入旧版数据迁移。请先备份并在测试副本验证，飞牛实机升级仍待验证。项目文档统一在 [MuxUI · PicHost](https://muxui.com/projects/pichost) 更新。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
+> 当前版本为测试版 `v2.0.0-beta.8`，接入旧版数据迁移。请先备份并在测试副本验证，飞牛实机升级仍待验证。项目文档统一在 [MuxUI · PicHost](https://muxui.com/projects/pichost) 更新。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
 
 ## 功能
 

@@ -519,7 +519,6 @@ watch(isAdmin, () => {
                 v-if="activeTab === 'basic' && isAdmin"
               >
                 <SettingsPanel v-if="settings">
-
                   <SettingsSection :title="t('settings.systemInfo')">
                     <SettingsGroup>
                       <SettingsSystemInfo
@@ -752,7 +751,6 @@ watch(isAdmin, () => {
                         </div>
                       </SettingsGroup>
                     </div>
-
                   </SettingsSection>
                 </SettingsPanel>
                 <div
