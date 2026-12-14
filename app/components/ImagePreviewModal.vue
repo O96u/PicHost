@@ -42,7 +42,7 @@ async function saveDetails() {
   if (!props.image) return
   detailBusy.value = true
   try {
-    await $fetch('/api/images/details', { method: 'PATCH', body: { key: props.image.key, displayName: detailName.value, expiresAt: detailExpiry.value ? new Date(detailExpiry.value).toISOString() : '' } })
+    await $fetch('/api/images/details' as string, { method: 'PATCH', body: { key: props.image.key, displayName: detailName.value, expiresAt: detailExpiry.value ? new Date(detailExpiry.value).toISOString() : '' } })
     editOpen.value = false
     emit('changed')
     emit('update:open', false)
@@ -61,7 +61,7 @@ async function replaceImage(event: Event) {
   try {
     const body = new FormData()
     body.append('file', file)
-    await $fetch('/api/images/replace', { method: 'POST', query: { key: props.image.key }, body })
+    await $fetch('/api/images/replace' as string, { method: 'POST', query: { key: props.image.key }, body })
     emit('changed')
     emit('update:open', false)
   } catch {

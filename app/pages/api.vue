@@ -63,7 +63,7 @@ const activeEndpoint = computed(() =>
 async function revokeToken() {
   if (!window.confirm(locale.value === 'zh-CN' ? '撤销 Token？现有客户端将无法继续调用。' : 'Revoke the token? Existing clients will stop working.')) return
   try {
-    await $fetch('/api/user/api-token', { method: 'DELETE' })
+    await $fetch('/api/user/api-token' as string, { method: 'DELETE' })
     newToken.value = ''
     await loadTokenSettings()
   } catch {
@@ -73,7 +73,7 @@ async function revokeToken() {
 
 async function changeScope(scope: 'upload' | 'manage') {
   try {
-    await $fetch('/api/user/api-token', { method: 'PATCH', body: { scope } })
+    await $fetch('/api/user/api-token' as string, { method: 'PATCH', body: { scope } })
     await loadTokenSettings()
   } catch {
     toast.add({ title: t('api.regenerateFailed'), color: 'error' })
