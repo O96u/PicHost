@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.0.0-beta.7
+
+- Restore the original `/data` Docker mount and default native data directory; migrate legacy data in place into `current` without deleting the source.
+- Preserve earlier preview volumes when remapped to `/data`; retain existing fnOS data paths and use the neutral directory layout for new installations.
+- Add same-mount migration/restart regression checks and protect nested mount points during uninstall.
+
+[Release notes](docs/releases/v2.0.0-beta.7.md)
+
 ## v2.0.0-beta.6
 
 - Add guarded migration from v1.4.5 and offline historical archive import, preserving the source and legacy image links.

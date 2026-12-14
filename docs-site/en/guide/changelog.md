@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.0-beta.7
+
+Restore `/data` as the default Docker mount, migrate legacy data into `current` without deleting originals, preserve prior preview volumes, unify new fnOS data paths, and add same-mount migration/restart checks.
+
 ## v2.0.0-beta.6
 
 Guarded legacy migration and offline historical archive import, improved fnOS installation and lifecycle, unified product icons, backup recovery and legacy-upgrade acceptance. Back up before migration; real-device and external-service validation remains pending.
