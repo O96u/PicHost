@@ -3,6 +3,10 @@ package main
 import (
  "bytes"
  "database/sql"
+ "encoding/json"
+ "image/color"
+ "mime/multipart"
+ "net/url"
  "net/http"
  "net/http/httptest"
  "os"
@@ -63,11 +67,32 @@ func TestLegacyDomainMigrationAndRecovery(t *testing.T){
    w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest(http.MethodGet,"https://admin.example"+path,nil));requireCode(t,w,404)
   }
  }
+ // The old personal token must upload through both compatibility paths and
+ // return only the configured image origin, including behind an HTTPS proxy.
+ for i,path:=range []string{"/api/images/upload","/api/index.php"}{
+  raw:=fixturePNG(t,color.RGBA{R:uint8(40+i),G:50,B:100,A:255})
+  var buf bytes.Buffer;mw:=multipart.NewWriter(&buf);part,e:=mw.CreateFormFile("image","client.png");if e!=nil{t.Fatal(e)};if _,e=part.Write(raw);e!=nil{t.Fatal(e)}
+  if path=="/api/index.php"{if e=mw.WriteField("token",oldToken);e!=nil{t.Fatal(e)}}
+  if e=mw.Close();e!=nil{t.Fatal(e)}
+  req:=httptest.NewRequest("POST","https://admin.example"+path,&buf);req.Header.Set("Content-Type",mw.FormDataContentType())
+  if path=="/api/images/upload"{req.Header.Set("Auth-Token",oldToken)}
+  w:=httptest.NewRecorder();h.ServeHTTP(w,req);requireCode(t,w,200)
+  var response struct{URL string;Items []struct{URL,ThumbnailURL string}}
+  if e=json.Unmarshal(w.Body.Bytes(),&response);e!=nil{t.Fatal(e)}
+  link:=response.URL;if path=="/api/images/upload"{if len(response.Items)!=1{t.Fatal("missing upload result")};link=response.Items[0].URL
+   thumb,e:=url.Parse(response.Items[0].ThumbnailURL);if e!=nil||thumb.Host!="img.example"{t.Fatal("thumbnail points to wrong host")}
+   req=httptest.NewRequest("GET",thumb.String(),nil);req.Header.Set("Referer","https://admin.example/")
+   w=httptest.NewRecorder();h.ServeHTTP(w,req);requireCode(t,w,200)
+  }
+  u,e:=url.Parse(link);if e!=nil||u.Scheme!="https"||u.Host!="img.example"{t.Fatalf("wrong upload image origin: %s",link)}
+  w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET",link,nil));requireCode(t,w,200)
+  if !bytes.Equal(w.Body.Bytes(),raw){t.Fatal("uploaded original changed")}
+ }
  a.db.Close()
  if e=clearDomains(dir);e!=nil{t.Fatal(e)}
  a,e=newApp(target);if e!=nil{t.Fatal(e)};defer a.db.Close()
  if a.setting("domainSeparation","")!="false"||a.setting("siteBaseUrl","")!=""||a.setting("imageBaseUrl","")!=""{t.Fatal("recovery did not clear domains")}
- var count int;if e=a.db.QueryRow("SELECT COUNT(*) FROM images").Scan(&count);e!=nil||count!=len(items){t.Fatal("recovery changed image index")}
+ var count int;if e=a.db.QueryRow("SELECT COUNT(*) FROM images").Scan(&count);e!=nil||count!=len(items)+2{t.Fatal("recovery changed image index")}
  after,e:=os.ReadFile(filepath.Join(dir,"pichost.db"));if e!=nil||!bytes.Equal(original,after){t.Fatal("legacy source changed")}
  empty:=t.TempDir();if e=clearDomains(empty);e==nil{t.Fatal("recovery initialized empty directory")}
  if _,e=os.Stat(filepath.Join(empty,"pichost-v2.db"));!os.IsNotExist(e){t.Fatal("recovery created database")}

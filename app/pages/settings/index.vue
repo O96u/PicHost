@@ -139,8 +139,6 @@ const showSaveBar = computed(() =>
 )
 
 const checkingRelease = ref(false)
-const { resetToDefaults: resetUploadPreferences } = useUploadPreferences()
-const { load: reloadUserSettings } = useUserAutoDeleteSettings()
 
 const domainSeparationDocUrl = computed(() =>
   locale.value === 'en'
@@ -431,10 +429,6 @@ const loginVerificationOptions = computed(() => [
 ])
 
 function restoreDefaults() {
-  if (activeTab.value === 'upload') {
-    resetUploadPreferences()
-    void reloadUserSettings()
-  }
   if (settings.value) {
     applySettings(settings.value)
   }

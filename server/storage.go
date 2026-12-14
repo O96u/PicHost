@@ -130,7 +130,7 @@ func (b backend) open(ctx context.Context,key,ref string)(io.ReadCloser,error){
  out,e:=b.s3client().GetObject(ctx,&s3.GetObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{return nil,e};return out.Body,nil
 }
 func (b backend) serve(w http.ResponseWriter,r *http.Request,key,mime,ref string){
- if b.Mode=="public"&&b.Type=="s3"&&mime!="image/svg+xml"&&w.Header().Get("Vary")!="Referer"{u,e:=url.Parse(b.PublicURL);if e!=nil{fail(w,502,"UNAVAILABLE","Invalid public URL");return};u.Path=strings.TrimRight(u.Path,"/")+"/"+b.objectKey(key);u.RawPath="";http.Redirect(w,r,u.String(),302);return}
+ if b.Mode=="public"&&b.Type=="s3"&&mime!="image/svg+xml"&&w.Header().Get("Cloudflare-CDN-Cache-Control")!="no-store"{u,e:=url.Parse(b.PublicURL);if e!=nil{fail(w,502,"UNAVAILABLE","Invalid public URL");return};u.Path=strings.TrimRight(u.Path,"/")+"/"+b.objectKey(key);u.RawPath="";http.Redirect(w,r,u.String(),302);return}
  if b.Type=="s3"{
   c:=b.s3client()
   if r.Method=="HEAD"{out,e:=c.HeadObject(r.Context(),&s3.HeadObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};w.Header().Set("Content-Type",mime);if out.ContentLength!=nil{w.Header().Set("Content-Length",strconv.FormatInt(*out.ContentLength,10))};return}
