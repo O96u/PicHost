@@ -1,4 +1,4 @@
-name: Dependency remediation candidate
+name: Documentation Vite security candidate
 on:
   push:
     branches: [main]
@@ -15,28 +15,20 @@ jobs:
         with:
           node-version: 22
       - run: npm install -g npm@11.12.1
-      - name: Resolve compatible patches without force
+      - name: Resolve documentation Vite patch without force
         run: |
           cp package-lock.json /tmp/original-lock.json
           cp package.json /tmp/original-package.json
-          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          # VitePress 1.6 embeds an older Vite. Test the patched, already locked
+          # app Vite and Vue plugin in the docs-only subtree before adoption.
           node --input-type=module <<'JS'
           import fs from 'node:fs'
-          import { execFileSync } from 'node:child_process'
           const pkg=JSON.parse(fs.readFileSync('package.json'))
           const lock=JSON.parse(fs.readFileSync('package-lock.json'))
-          pkg.overrides={...pkg.overrides}
-          const names=new Set(Object.keys(lock.packages).map(k=>k.split('node_modules/').at(-1)))
-          const exact=(name,version)=>{
-            try {
-              const actual=JSON.parse(execFileSync('npm',['view',name+'@'+version,'version','--json'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}))
-              if(actual===version){pkg.overrides[name]=version;console.log('PIN',name,version)}
-            }catch{console.log('UNAVAILABLE',name,version)}
-          }
-          for(const name of ['vue-i18n','@intlify/core','@intlify/core-base','@intlify/shared','@intlify/message-compiler','@intlify/devtools-types'])exact(name,'11.5.0')
-          for(const name of names)if(name.startsWith('@tiptap/'))exact(name,'3.30.5')
-          exact('devalue','5.9.3')
-          exact('tar','8.0.2')
+          pkg.overrides={...pkg.overrides, vitepress:{
+            vite:lock.packages['node_modules/vite'].version,
+            '@vitejs/plugin-vue':lock.packages['node_modules/@vitejs/plugin-vue'].version
+          }}
           fs.writeFileSync('package.json',JSON.stringify(pkg,null,2)+'\n')
           JS
           npm install --package-lock-only --ignore-scripts --no-fund --no-audit
