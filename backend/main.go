@@ -73,6 +73,7 @@ INSERT OR IGNORE INTO settings(key,value) VALUES('default_backend','local');
 CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),original_name TEXT NOT NULL,content_type TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,source TEXT NOT NULL CHECK(source IN ('web','api')),backend_id TEXT NOT NULL DEFAULT 'local');
 CREATE TABLE IF NOT EXISTS image_details(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,sha256 TEXT NOT NULL DEFAULT '',width INTEGER NOT NULL DEFAULT 0,height INTEGER NOT NULL DEFAULT 0,display_name TEXT NOT NULL DEFAULT '',expires_at TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS image_details_hash ON image_details(sha256);
+CREATE TABLE IF NOT EXISTS image_retention_exempt(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,restored_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS image_trash(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,deleted_at TEXT NOT NULL,purge_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS image_trash_purge ON image_trash(purge_at);
 CREATE TABLE IF NOT EXISTS remote_objects(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,ref TEXT NOT NULL);

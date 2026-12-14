@@ -534,14 +534,14 @@ watch(isAuthenticated, async (authed, prev) => {
             @click="openTrash"
           />
           <UButton
-          icon="i-lucide-refresh-cw"
-          variant="ghost"
-          color="neutral"
-          size="sm"
-          class="mt-0.5 shrink-0"
-          :aria-label="t('common.refresh')"
-          :loading="pageRefreshing"
-          @click="refreshAll"
+            icon="i-lucide-refresh-cw"
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            class="mt-0.5 shrink-0"
+            :aria-label="t('common.refresh')"
+            :loading="pageRefreshing"
+            @click="refreshAll"
           />
         </div>
       </div>
@@ -705,12 +705,19 @@ watch(isAuthenticated, async (authed, prev) => {
               {{ locale === 'zh-CN' ? '回收站为空' : 'Trash is empty' }}
             </p>
             <div v-else class="divide-y divide-default">
-              <div v-for="item in trashItems" :key="item.key" class="flex items-center gap-3 py-3">
+              <div
+                v-for="item in trashItems"
+                :key="item.key"
+                class="flex items-center gap-3 py-3"
+              >
                 <UCheckbox
                   :model-value="trashSelected.includes(item.key)"
                   @update:model-value="selectTrash(item.key, $event === true)"
                 />
-                <UIcon name="i-lucide-file-image" class="size-5 shrink-0 text-muted" />
+                <UIcon
+                  name="i-lucide-file-image"
+                  class="size-5 shrink-0 text-muted"
+                />
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm">{{ item.displayName || item.originalName }}</p>
                   <p class="text-xs text-muted">
@@ -737,9 +744,21 @@ watch(isAuthenticated, async (authed, prev) => {
               </div>
             </div>
             <div class="flex items-center justify-between gap-2 text-xs text-muted">
-              <UButton icon="i-lucide-chevron-left" size="xs" variant="ghost" :disabled="trashPage <= 1 || trashLoading || trashBusy" @click="loadTrash(trashPage - 1)" />
+              <UButton
+                icon="i-lucide-chevron-left"
+                size="xs"
+                variant="ghost"
+                :disabled="trashPage <= 1 || trashLoading || trashBusy"
+                @click="loadTrash(trashPage - 1)"
+              />
               <span>{{ trashPage }} / {{ trashPages }} · {{ trashTotal }}</span>
-              <UButton icon="i-lucide-chevron-right" size="xs" variant="ghost" :disabled="trashPage >= trashPages || trashLoading || trashBusy" @click="loadTrash(trashPage + 1)" />
+              <UButton
+                icon="i-lucide-chevron-right"
+                size="xs"
+                variant="ghost"
+                :disabled="trashPage >= trashPages || trashLoading || trashBusy"
+                @click="loadTrash(trashPage + 1)"
+              />
             </div>
           </div>
         </template>

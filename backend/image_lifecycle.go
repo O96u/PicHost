@@ -60,6 +60,7 @@ func(a *app) trashOne(u *user,key string,purge bool)(int,string){
  tx,e:=a.db.Begin();if e!=nil{return 500,"DELETE_FAILED"};defer tx.Rollback()
  if _,e=tx.Exec("DELETE FROM image_trash WHERE image_key=?",key);e!=nil{return 500,"DELETE_FAILED"}
  if _,e=tx.Exec("UPDATE image_details SET expires_at='' WHERE image_key=? AND expires_at!='' AND julianday(expires_at)<=julianday('now')",key);e!=nil{return 500,"DELETE_FAILED"}
+ if _,e=tx.Exec("INSERT INTO image_retention_exempt(image_key,restored_at) VALUES(?,?) ON CONFLICT(image_key) DO UPDATE SET restored_at=excluded.restored_at",key,now());e!=nil{return 500,"DELETE_FAILED"}
  if e=tx.Commit();e!=nil{return 500,"DELETE_FAILED"};return 200,""
 }
 func(a *app) purgeExpiredTrash(ctx context.Context){
@@ -113,4 +114,17 @@ func(a *app) replaceLocal(ctx context.Context,u *user,key string,f staged)error{
  if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?) ON CONFLICT(image_key) DO UPDATE SET sha256=excluded.sha256,width=excluded.width,height=excluded.height",key,f.hash,f.width,f.height);e!=nil{return e}
  if e=os.Rename(f.path,dest);e!=nil{return e};swapped=true
  if e=tx.Commit();e!=nil{return e};committed=true;return nil
+}
+
+func(a *app) backfillImageHashes(ctx context.Context){
+ if !a.storageMu.TryLock(){return};defer a.storageMu.Unlock()
+ rows,e:=a.db.QueryContext(ctx,"SELECT i.key,i.size,i.content_type FROM images i LEFT JOIN image_details d ON d.image_key=i.key WHERE i.backend_id='local' AND COALESCE(d.sha256,'')='' ORDER BY i.key LIMIT 10");if e!=nil{return}
+ type entry struct{key,mime string;size int64};items:=[]entry{}
+ for rows.Next(){var v entry;if e=rows.Scan(&v.key,&v.size,&v.mime);e!=nil{rows.Close();return};items=append(items,v)}
+ e=rows.Err();rows.Close();if e!=nil{return}
+ for _,v:=range items{if ctx.Err()!=nil{return};if !imageKey.MatchString(v.key)||v.size<=0||v.size>maxFile{continue}
+  file,e:=os.Open(a.imagePath(v.key));if e!=nil{continue};raw,e:=io.ReadAll(io.LimitReader(file,maxFile+1));file.Close();if e!=nil||int64(len(raw))!=v.size{continue}
+  mime,w,h,e:=validatePicture(raw);if e!=nil||mime!=v.mime{continue}
+  _,_=a.db.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?) ON CONFLICT(image_key) DO UPDATE SET sha256=excluded.sha256,width=excluded.width,height=excluded.height WHERE image_details.sha256=''",v.key,hashBytes(raw),w,h)
+ }
 }

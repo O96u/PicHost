@@ -164,13 +164,14 @@ func (a *app) list(w http.ResponseWriter,r *http.Request){
 func (a *app) serveImage(w http.ResponseWriter,r *http.Request){
  if !a.allowImage(w,r){return}
  key:=strings.TrimPrefix(r.URL.Path,"/");if !imageKey.MatchString(key){http.NotFound(w,r);return}
- var mime,id,ref string;if e:=a.db.QueryRow("SELECT i.content_type,i.backend_id,COALESCE(o.ref,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key)",key).Scan(&mime,&id,&ref);e!=nil{http.NotFound(w,r);return}
+ var mime,id,ref,hash string;if e:=a.db.QueryRow("SELECT i.content_type,i.backend_id,COALESCE(o.ref,''),COALESCE(d.sha256,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key LEFT JOIN image_details d ON d.image_key=i.key WHERE i.key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key)",key).Scan(&mime,&id,&ref,&hash);e!=nil{http.NotFound(w,r);return}
  if mime=="image/svg+xml"{w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'none'; sandbox");w.Header().Set("X-Content-Type-Options","nosniff")}
  if id!="local"{b,e:=a.backend(id);if e!=nil{fail(w,503,"UNAVAILABLE","Storage unavailable");return};b.serve(w,r,key,mime,ref);return}
  f,e:=os.Open(a.imagePath(key));if e!=nil{http.NotFound(w,r);return};defer f.Close()
  st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular(){http.NotFound(w,r);return}
  w.Header().Set("Content-Type",mime);imageCache(w)
- http.ServeContent(w,r,filepath.Base(key),st.ModTime(),f)
+ modified:=st.ModTime();if len(hash)==64{w.Header().Set("ETag","\""+hash+"\"");modified=time.Time{}}
+ http.ServeContent(w,r,filepath.Base(key),modified,f)
 }
 func (a *app) deleteOne(u *user,key string)(int,string){
  a.storageMu.Lock();defer a.storageMu.Unlock()

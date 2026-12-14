@@ -16,7 +16,7 @@ func (a *app) setRetention(id int64,days int)error{_,e:=a.db.Exec(retentionSQL,i
 func (a *app) cleanupExpired(ctx context.Context)int{
  if !a.storageMu.TryLock(){return 0};defer a.storageMu.Unlock()
  // Only images uploaded after a policy was enabled can expire.
- rows,e:=a.db.QueryContext(ctx,"SELECT i.key,i.user_id FROM images i JOIN users u ON u.id=i.user_id WHERE NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key) AND (EXISTS(SELECT 1 FROM image_details d WHERE d.image_key=i.key AND d.expires_at!='' AND julianday(d.expires_at)<=julianday('now')) OR EXISTS(SELECT 1 FROM retention_policies p WHERE (p.user_id=i.user_id OR (p.user_id=0 AND u.role='admin')) AND p.days>0 AND julianday(i.uploaded_at)>=julianday(p.enabled_at) AND julianday('now')-julianday(i.uploaded_at)>=p.days)) ORDER BY i.uploaded_at LIMIT 100")
+ rows,e:=a.db.QueryContext(ctx,"SELECT i.key,i.user_id FROM images i JOIN users u ON u.id=i.user_id WHERE NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key) AND (EXISTS(SELECT 1 FROM image_details d WHERE d.image_key=i.key AND d.expires_at!='' AND julianday(d.expires_at)<=julianday('now')) OR EXISTS(SELECT 1 FROM retention_policies p WHERE (p.user_id=i.user_id OR (p.user_id=0 AND u.role='admin')) AND p.days>0 AND NOT EXISTS(SELECT 1 FROM image_retention_exempt ex WHERE ex.image_key=i.key AND julianday(ex.restored_at)>=julianday(p.enabled_at)) AND julianday(i.uploaded_at)>=julianday(p.enabled_at) AND julianday('now')-julianday(i.uploaded_at)>=p.days)) ORDER BY i.uploaded_at LIMIT 100")
  if e!=nil{slog.Error("retention query failed","error",e);return 0}
  type candidate struct{key string;owner int64};items:=[]candidate{}
  for rows.Next(){var v candidate;if e=rows.Scan(&v.key,&v.owner);e!=nil{rows.Close();return 0};items=append(items,v)}
@@ -51,6 +51,7 @@ func (a *app) maintenance(ctx context.Context){
  tick:=time.NewTicker(time.Hour);defer tick.Stop()
  for{
   if ctx.Err()!=nil{return}
+  a.backfillImageHashes(ctx)
   a.purgeExpiredTrash(ctx)
   n:=a.cleanupExpired(ctx);if n>0{slog.Info("expired images removed","count",n)}
   a.thumbMu.Lock();a.pruneThumbsLocked();a.thumbMu.Unlock()
