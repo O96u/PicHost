@@ -10,7 +10,13 @@ const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'zh-CN' })
 const page = await context.newPage()
 const errors = []
-page.on('pageerror', error => errors.push(error.message))
+page.on('pageerror', (error) => {
+  errors.push(error.message)
+  console.error('Browser page error:', error.stack)
+})
+page.on('console', (message) => {
+  if (message.type() === 'error') console.error('Browser console:', message.text())
+})
 mkdirSync('browser-results', { recursive: true })
 
 async function request(path, options = {}) {
@@ -85,6 +91,8 @@ try {
   assert.deepEqual(errors, [], 'uncaught browser errors')
   console.log('Browser regression passed: setup, upload, gallery, trash API, settings, token and mobile render')
 } catch (error) {
+  console.error('Failure URL:', page.url())
+  console.error('Failure page:', (await page.locator('body').innerText().catch(() => '')).slice(0, 2000))
   await page.screenshot({ path: 'browser-results/failure.png', fullPage: true }).catch(() => {})
   throw error
 } finally {
