@@ -20,6 +20,9 @@ var configInts=map[string][3]int{
  "trashRetentionDays":{1,365,7},
  "defaultUserQuotaMiB":{0,1048576,0},
  "storageHealthIntervalMinutes":{5,1440,60},
+ "backupIntervalHours":{0,720,0},
+ "backupKeepCount":{1,100,7},
+ "backupKeepDays":{0,3650,30},
  "webpQuality":{1,100,80},
 }
 const defaultMimes="image/jpeg,image/png,image/gif,image/webp,image/svg+xml,image/x-icon"

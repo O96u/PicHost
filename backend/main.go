@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.6"
+const version = "2.0.0-alpha.7"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -90,6 +90,8 @@ CREATE TABLE IF NOT EXISTS image_tags(image_key TEXT NOT NULL REFERENCES images(
 CREATE INDEX IF NOT EXISTS image_tags_tag ON image_tags(tag_id,image_key);
 CREATE TABLE IF NOT EXISTS activity_logs(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,key TEXT NOT NULL,original_name TEXT NOT NULL,size INTEGER NOT NULL,content_type TEXT NOT NULL,source TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS retention_policies(user_id INTEGER PRIMARY KEY,days INTEGER NOT NULL CHECK(days>=0 AND days<=3650),enabled_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS backup_reports(job_id TEXT PRIMARY KEY,report TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS retained_copies(image_key TEXT NOT NULL,backend_id TEXT NOT NULL,ref TEXT NOT NULL,sha256 TEXT NOT NULL,size INTEGER NOT NULL,PRIMARY KEY(image_key,backend_id));
 CREATE TABLE IF NOT EXISTS backup_jobs(id TEXT PRIMARY KEY,type TEXT NOT NULL,status TEXT NOT NULL,progress INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',payload TEXT NOT NULL DEFAULT '{}',archive TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,finished_at TEXT NOT NULL DEFAULT '');
 UPDATE backup_jobs SET status='failed',error='Interrupted by restart',finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status IN ('pending','running');
 CREATE INDEX IF NOT EXISTS activity_user_date ON activity_logs(user_id,created_at DESC);
@@ -251,6 +253,7 @@ func (a *app) handler()http.Handler{
  })
 }
 func main(){
+ if len(os.Args)>1{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
  dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data-v2"}
  a,e:=newApp(dir);if e!=nil{slog.Error("startup","error",e);os.Exit(1)};defer a.db.Close()
  port:=os.Getenv("PORT");if port==""{port="6892"}

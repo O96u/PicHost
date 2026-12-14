@@ -14,7 +14,7 @@ import (
 )
 
 var errJobBusy=errors.New("Another backup or migration job is running")
-var archivePattern=regexp.MustCompile("^[a-f0-9]{32}\\.phost\\.tar\\.gz$")
+var archivePattern=regexp.MustCompile("^[a-f0-9]{32}\\.phost\\.tar\\.gz(?:\\.age)?$")
 type jobRow struct{ ID,Type,Status,Message,Payload,Archive,Error,Created,Finished string; Progress,Total int }
 const jobCols="id,type,status,progress,total,message,payload,archive,error,created_at,finished_at"
 func scanJob(s scanner)(jobRow,error){
@@ -54,6 +54,11 @@ func (a *app) progress(id string,n,total int,msg string)error{_,e:=a.db.Exec("UP
 func (a *app) jobRoutes(m *http.ServeMux){
  m.HandleFunc("GET /api/admin/backup/estimate",a.backupEstimate)
  m.HandleFunc("POST /api/admin/backup/export",a.backupExport)
+ m.HandleFunc("POST /api/admin/backup/site-export",a.siteExportAPI)
+ m.HandleFunc("POST /api/admin/backup/site-preview",a.sitePreviewAPI)
+ m.HandleFunc("POST /api/admin/storage/audit",a.auditAPI)
+ m.HandleFunc("GET /api/admin/backup/jobs/{id}/report",a.reportAPI)
+ m.HandleFunc("POST /api/admin/backup/database-check",a.databaseCheckAPI)
  m.HandleFunc("POST /api/admin/backup/restore",a.backupRestore)
  m.HandleFunc("POST /api/admin/storage/sync",a.syncAPI)
  m.HandleFunc("GET /api/admin/backup/jobs",a.jobsList)
@@ -86,7 +91,7 @@ func (a *app) jobDownload(w http.ResponseWriter,r *http.Request){
  j,e:=a.job(r.PathValue("id"));if e!=nil||j.Status!="done"||!archivePattern.MatchString(j.Archive){fail(w,404,"INVALID_REQUEST","Archive unavailable");return}
  f,e:=os.Open(filepath.Join(a.dir,"backups",j.Archive));if e!=nil{fail(w,404,"INVALID_REQUEST","Archive unavailable");return};defer f.Close()
  st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular(){fail(w,404,"INVALID_REQUEST","Archive unavailable");return}
- w.Header().Set("Content-Type","application/gzip");w.Header().Set("Cache-Control","no-store");w.Header().Set("Content-Disposition",fmt.Sprintf("attachment; filename=%q",j.Archive))
+ if filepath.Ext(j.Archive)==".age"{w.Header().Set("Content-Type","application/octet-stream")}else{w.Header().Set("Content-Type","application/gzip")};w.Header().Set("Cache-Control","no-store");w.Header().Set("Content-Disposition",fmt.Sprintf("attachment; filename=%q",j.Archive))
  http.ServeContent(w,r,j.Archive,st.ModTime(),f)
 }
 func (a *app) estimate() (M,error){
