@@ -148,12 +148,12 @@ func imageFilter(r *http.Request,u *user)(string,[]any,error){
  if v:=q.Get("backendId");v!=""&&v!="all"{conds=append(conds,"i.backend_id=?");args=append(args,v)}
  if v:=q.Get("contentType");v!=""&&v!="all"{conds=append(conds,"i.content_type=?");args=append(args,v)}
  if v:=q.Get("uploadSource");v!=""&&v!="all"{if v!="api"&&v!="web"{return "",nil,errors.New("Invalid source")};conds=append(conds,"i.source=?");args=append(args,v)}
- if v:=strings.TrimSpace(q.Get("q"));v!=""{if len(v)>200{return "",nil,errors.New("Search too long")};conds=append(conds,"(instr(lower(i.original_name),lower(?))>0 OR instr(i.key,?)>0 OR EXISTS(SELECT 1 FROM image_details d WHERE d.image_key=i.key  AND instr(lower(d.display_name),lower(?))>0))");args=append(args,v,v,v)}
+ if v:=strings.TrimSpace(q.Get("q"));v!=""{if len(v)>200{return "",nil,errors.New("Search too long")};conds=append(conds,"(instr(lower(i.original_name),lower(?))>0 OR instr(i.key,?)>0 OR i.key IN (SELECT d.image_key FROM image_details d WHERE instr(lower(d.display_name),lower(?))>0))");args=append(args,v,v,v)}
  raw:=q.Get("tagIds");if raw==""{raw=q.Get("tagId")}
  if raw!=""{
   raw=strings.Trim(raw,"[]");ids:=strings.Split(raw,",");if len(ids)>50{return "",nil,errors.New("Too many tags")}
   clauses:=[]string{}
-  for _,v:=range ids{id,e:=strconv.ParseInt(strings.TrimSpace(v),10,64);if e!=nil||id<=0{return "",nil,errors.New("Invalid tag")};clauses=append(clauses,"EXISTS(SELECT 1 FROM image_tags it JOIN tags t ON t.id=it.tag_id WHERE it.image_key=i.key AND t.id=? AND t.user_id=?)");args=append(args,id,u.ID)}
+  for _,v:=range ids{id,e:=strconv.ParseInt(strings.TrimSpace(v),10,64);if e!=nil||id<=0{return "",nil,errors.New("Invalid tag")};clauses=append(clauses,"i.key IN (SELECT it.image_key FROM image_tags it JOIN tags t ON t.id=it.tag_id WHERE t.id=? AND t.user_id=?)");args=append(args,id,u.ID)}
   op:=" OR ";if q.Get("tagMode")=="and"{op=" AND "};conds=append(conds,"("+strings.Join(clauses,op)+")")
  }
  if q.Get("untagged")=="1"||q.Get("untagged")=="true"{if raw!=""{return "",nil,errors.New("Conflicting tag filters")};conds=append(conds,"NOT EXISTS(SELECT 1 FROM image_tags it WHERE it.image_key=i.key)")}

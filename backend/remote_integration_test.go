@@ -7,6 +7,8 @@ import (
  "image/color"
  "io"
  "net/http"
+ "net/http/httptest"
+ "mime/multipart"
  "os"
  "strings"
  "testing"
@@ -36,6 +38,21 @@ func TestRealS3(t *testing.T){
  if _,e=client.HeadBucket(ctx,&s3.HeadBucketInput{Bucket:aws.String(bucket)});e!=nil{t.Fatal(e)}
  if e=b.remove(ctx,key,"");e!=nil{t.Fatal(e)}
  if in,e=b.open(ctx,key,"");e==nil{in.Close();t.Fatal("deleted remote object still readable")}
+ // Exercise the actual application upload and delivery routes against the real service.
+ h:=a.handler();w:=invoke(h,"POST","/api/setup",`{"username":"s3admin","password":"test-password"}`,nil);requireCode(t,w,200);cookie:=w.Result().Cookies()[0]
+ body,_:=json.Marshal(M{"type":"s3","name":"Real S3","config":M{"endpoint":endpoint,"region":"us-east-1","bucket":bucket,"forcePathStyle":true},"secrets":M{"accessKeyId":access,"secretAccessKey":secret},"isDefault":true})
+ w=invoke(h,"POST","/api/admin/storage",string(body),cookie);requireCode(t,w,200)
+ var created struct{ID string};if e=json.Unmarshal(w.Body.Bytes(),&created);e!=nil||created.ID==""{t.Fatal("missing backend")}
+ var buf bytes.Buffer;mw:=multipart.NewWriter(&buf);part,e:=mw.CreateFormFile("image","real.png");if e!=nil{t.Fatal(e)};if _,e=part.Write(raw);e!=nil{t.Fatal(e)};if e=mw.Close();e!=nil{t.Fatal(e)}
+ req:=httptest.NewRequest("POST","/api/images/upload",&buf);req.Header.Set("Content-Type",mw.FormDataContentType());req.AddCookie(cookie);w=httptest.NewRecorder();h.ServeHTTP(w,req);requireCode(t,w,200)
+ var result struct{Items []struct{Key string;Storage struct{ID string}}};if e=json.Unmarshal(w.Body.Bytes(),&result);e!=nil||len(result.Items)!=1||result.Items[0].Storage.ID!=created.ID{t.Fatal("incorrect remote mapping")}
+ remoteKey:=result.Items[0].Key
+ defer func(){c,stop:=context.WithTimeout(context.Background(),15*time.Second);defer stop();_ = b.remove(c,remoteKey,"")}()
+ w=invoke(h,"GET","/"+remoteKey,"",nil);requireCode(t,w,200);if !bytes.Equal(w.Body.Bytes(),raw){t.Fatal("application download mismatch")}
+ requireCode(t,invoke(h,"GET","/thumb/"+remoteKey,"",nil),200)
+ requireCode(t,invoke(h,"DELETE","/api/images?key="+remoteKey,"",cookie),200)
+ requireCode(t,invoke(h,"DELETE","/api/images/trash?key="+remoteKey,"",cookie),200)
+ if in,e=b.open(ctx,remoteKey,"");e==nil{in.Close();t.Fatal("permanently deleted image remains in bucket")}
 }
 
 type testTransport func(*http.Request)(*http.Response,error)

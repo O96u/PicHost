@@ -33,8 +33,11 @@ func TestCore(t *testing.T){
  requireCode(t,invoke(h,"GET","/"+key,"",nil),200)
  requireCode(t,invoke(h,"GET","/thumb/"+key,"",nil),200)
  requireCode(t,invoke(h,"GET","/api/images?limit=30","",cookie),200)
+ requireCode(t,invoke(h,"PATCH","/api/images/details",`{"key":"`+key+`","displayName":"Custom Gallery Name"}`,cookie),200)
+ for _,path:=range []string{"/api/images/search?q=custom+gallery","/api/images/search?q=test.png","/api/images?tagIds=1"}{w=invoke(h,"GET",path,"",cookie);requireCode(t,w,200);var list struct{Total int;Items []M};if e=json.Unmarshal(w.Body.Bytes(),&list);e!=nil||list.Total!=1||len(list.Items)!=1||list.Items[0]["key"]!=key{t.Fatalf("gallery filter mismatch: %s %s",path,w.Body.String())}}
  hash,e:=passwordHash("other-password");if e!=nil{t.Fatal(e)};res,e:=a.db.Exec("INSERT INTO users(username,password_hash,role) VALUES(?,?,'user')","other",hash);if e!=nil{t.Fatal(e)};id,_:=res.LastInsertId()
  session:=httptest.NewRecorder();if e=a.createSession(session,httptest.NewRequest("GET","/",nil),&user{ID:id,Username:"other",Role:"user"});e!=nil{t.Fatal(e)};other:=session.Result().Cookies()[0]
+ w=invoke(h,"GET","/api/images/search?q=custom+gallery","",other);requireCode(t,w,200);var hidden struct{Total int};if e=json.Unmarshal(w.Body.Bytes(),&hidden);e!=nil||hidden.Total!=0{t.Fatal("search leaked another user image")}
  requireCode(t,invoke(h,"DELETE","/api/images?key="+key,"",other),403)
  requireCode(t,invoke(h,"DELETE","/api/images?key="+key,"",cookie),200)
  requireCode(t,invoke(h,"GET","/"+key,"",nil),404)
