@@ -27,6 +27,9 @@ const toast = useToast()
 const { formatFileSize } = useFileSize()
 const { t, locale } = useI18n()
 const { copyFormat } = useUploadPreferences()
+const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes, routeImage } = useCdnRoutes()
+const previewCdn = ref('')
+const routedImage = computed(() => props.image ? routeImage(props.image, previewCdn.value) : null)
 
 const detailName = ref('')
 const detailExpiry = ref('')
@@ -109,20 +112,20 @@ const sizeLabel = computed(() => {
 
 const bbcodeValue = computed(() => {
   if (!props.image) return ''
-  return buildImageBbcode(props.image.url)
+  return buildImageBbcode(routedImage.value?.url ?? props.image.url)
 })
 
 const previewValue = computed(() => {
   if (!props.image) return ''
   switch (embedFormat.value) {
     case 'markdown':
-      return props.image.markdown
+      return routedImage.value?.markdown ?? props.image.markdown
     case 'html':
-      return props.image.html
+      return routedImage.value?.html ?? props.image.html
     case 'bbcode':
       return bbcodeValue.value
     default:
-      return props.image.url
+      return routedImage.value?.url ?? props.image.url
   }
 })
 
@@ -181,6 +184,10 @@ watch(() => props.image?.key, () => {
 watch(() => props.open, (open) => {
   if (open) {
     embedFormat.value = copyFormat.value
+    previewCdn.value = selectedCdn.value
+    void loadCdnRoutes().then(() => {
+      if (!routes.value.some(route => route.origin === previewCdn.value)) previewCdn.value = ''
+    })
     editOpen.value = false
   }
 })
@@ -230,7 +237,7 @@ async function copyLink() {
   if (!props.image?.url || copyingUrl.value) return
   copyingUrl.value = true
   try {
-    await copyText(props.image.url, t('copy.copiedUrl'))
+    await copyText(routedImage.value?.url ?? props.image.url, t('copy.copiedUrl'))
   } finally {
     copyingUrl.value = false
   }
@@ -474,6 +481,14 @@ function onImageLoad(event: Event) {
             <p class="mb-2.5 text-sm font-medium">
               {{ t('image.previewLinks') }}
             </p>
+            <USelect
+              v-if="routes.length"
+              v-model="previewCdn"
+              :items="cdnOptions"
+              size="sm"
+              class="mb-2 w-full"
+              :aria-label="locale === 'zh-CN' ? '图片 CDN' : 'Image CDN'"
+            />
             <div class="flex gap-1 rounded-lg border border-default bg-default p-0.5">
               <UButton
                 v-for="item in embedFormatItems"

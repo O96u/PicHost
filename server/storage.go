@@ -123,7 +123,7 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  makeDefault:=p.IsDefault!=nil&&*p.IsDefault
  if !b.Enabled&&(b.ID==active||makeDefault||bound!=0){bad(w,"Default storage must remain enabled");return}
  if e=b.validate();e!=nil{bad(w,e.Error());return}
- if b.Mode=="public"&&publicHostConflict(b.PublicURL,a.configuredSite(),a.imageOrigin(r),a.requestOrigin(r)){bad(w,"Public URL must use a different hostname from PicHost");return}
+ if b.Mode=="public"&&publicHostConflict(b.PublicURL,append([]string{a.configuredSite(),a.imageOrigin(r),a.requestOrigin(r)},a.cdnOrigins()...)...){bad(w,"Public URL must use a different hostname from PicHost");return}
  c,_:=json.Marshal(b.Config);s,_:=json.Marshal(b.Secret);sealed,e:=a.seal("storage:"+b.ID,string(s));if e!=nil{internal(w,e);return}
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("INSERT INTO storage_backends("+backendCols+") VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,config=excluded.config,secret=excluded.secret,quota=excluded.quota,enabled=excluded.enabled,serving_mode=excluded.serving_mode,public_url=excluded.public_url",b.ID,b.Name,b.Type,string(c),sealed,b.Quota,b.Enabled,b.Mode,b.PublicURL);e!=nil{internal(w,e);return}

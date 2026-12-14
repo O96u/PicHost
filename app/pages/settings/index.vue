@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CdnRoute } from '~/types/cdn'
 import type { SettingsTab } from '~/types/settings'
 import { ADMIN_SETTINGS_TABS, USER_SETTINGS_TABS } from '~/types/settings'
 import { willActivateDomainSeparation } from '~/utils/domain-separation'
@@ -25,6 +26,7 @@ interface SettingsResponse {
   siteBaseUrlConfigured: string
   siteBaseUrlSource: SettingSource
   effectiveSiteBaseUrl: string
+  cdnRoutes: CdnRoute[]
   domainSeparation: boolean
   runtime: {
     currentOrigin: string
@@ -154,6 +156,7 @@ const turnstileSiteKeyDraft = ref('')
 const turnstileSecretKeyDraft = ref('')
 const capApiEndpointDraft = ref('')
 const capSecretDraft = ref('')
+const cdnRoutesDraft = ref<CdnRoute[]>([])
 const domainSeparationDraft = ref(false)
 const disableDomainSeparationOpen = ref(false)
 const pendingDomainSeparationDisable = ref(false)
@@ -196,6 +199,7 @@ function pagePatch(): Record<string, unknown> {
     put('domainSeparation', domainSeparationDraft.value, s.domainSeparation)
     put('siteBaseUrl', siteBaseUrlDraft.value.trim(), s.siteBaseUrl)
     put('imageBaseUrl', imageBaseUrlDraft.value.trim(), s.imageBaseUrl)
+    if (JSON.stringify(cdnRoutesDraft.value) !== JSON.stringify(s.cdnRoutes ?? [])) changes.cdnRoutes = cdnRoutesDraft.value
   } else if (activeTab.value === 'access') {
     put('allowedRefererHosts', refererDraft.value, s.allowedRefererHosts)
     put('loginVerificationMethod', loginVerificationMethodDraft.value, s.loginVerificationMethod)
@@ -258,6 +262,7 @@ function applySettings(data: SettingsResponse) {
   capApiEndpointDraft.value = data.capApiEndpoint
   capSecretDraft.value = data.capSecret
   domainSeparationDraft.value = data.domainSeparation
+  cdnRoutesDraft.value = (data.cdnRoutes ?? []).map(route => ({ ...route }))
   uploadMaxFileSizeMbDraft.value = data.uploadMaxFileSizeMb
   allowedMimeTypesDraft.value = [...data.allowedMimeTypes]
   uploadRateIpMaxDraft.value = data.uploadRateIpMax
@@ -786,6 +791,10 @@ watch(isAdmin, () => {
                       </SettingsGroup>
                     </div>
                   </SettingsSection>
+                  <SettingsCdnRoutes
+                    v-model="cdnRoutesDraft"
+                    :separation="domainSeparationDraft"
+                  />
                 </SettingsPanel>
                 <div
                   v-else

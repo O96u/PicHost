@@ -74,7 +74,7 @@ func(a *app) hostAllowed(w http.ResponseWriter,r *http.Request)bool{
  // Permit direct loopback container probes, not forwarded or public health requests.
  if r.Method=="GET"&&r.URL.Path=="/api/health"&&r.Header.Get("X-Forwarded-Host")==""&&r.Header.Get("X-Forwarded-For")==""{h,_,e:=net.SplitHostPort(r.RemoteAddr);if e==nil&&net.ParseIP(h).IsLoopback(){host:=hostname("http://"+r.Host);if host=="localhost"||host=="127.0.0.1"||host=="::1"{return true}}}
  s:=hostname(a.setting("siteBaseUrl",""));i:=hostname(a.setting("imageBaseUrl",""));h:=hostname("http://"+a.requestHost(r))
- if s!=""&&i!=""&&((h==s&&!imageRequest(r))||(h==i&&imageRequest(r))){return true}
+ if s!=""&&i!=""&&((h==s&&!imageRequest(r))||((h==i||a.cdnHost(h))&&imageRequest(r))){return true}
  fail(w,404,"NOT_FOUND","Not available on this host");return false
 }
 func(a *app) allowImage(w http.ResponseWriter,r *http.Request)bool{

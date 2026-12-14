@@ -103,6 +103,8 @@ export function useAuth() {
   const tagItems = useState<unknown[]>('tags-list', () => [])
   const lastTagIds = useState<number[]>('upload-pref-last-tag-ids', () => [])
   const recentTagIds = useState<number[]>('recent-tag-ids', () => [])
+  const cdnRoutes = useState<unknown[]>('cdn-routes', () => [])
+  const selectedCdn = useState('cdn-selected-origin', () => '')
   const uploadBackend = useState('upload-backend-id', () => '')
   const uploadPolicy = useState<unknown>('go-upload-policy', () => null)
   let disposed = false
@@ -119,6 +121,8 @@ export function useAuth() {
       tagItems.value = []
       lastTagIds.value = []
       recentTagIds.value = []
+      cdnRoutes.value = []
+      selectedCdn.value = ''
       uploadBackend.value = ''
       uploadPolicy.value = null
       if (previous) pageResetKey.value++

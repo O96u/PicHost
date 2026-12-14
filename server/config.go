@@ -1,6 +1,7 @@
 package main
 
 import (
+ "encoding/json"
  "errors"
  "net"
  "net/http"
@@ -49,6 +50,7 @@ func(a *app) applyConfigChecked(b M,authorize func()bool)error{
  // Validate every field first; no partial settings changes.
  changes:=map[string]string{};retention:=-1
  site:=a.setting("siteBaseUrl","");img:=a.setting("imageBaseUrl","");sep:=a.setting("domainSeparation","false")=="true"
+ routes:=a.cdnRoutes()
  method:=a.setting("loginVerificationMethod","slider");tsSite:=a.setting("turnstileSiteKey","");tsSecret:=a.secretSetting("turnstileSecretKey");capEndpoint:=a.setting("capApiEndpoint","");capSecret:=a.secretSetting("capSecret")
  for k,v:=range b{
   if bounds,ok:=configInts[k];ok{n,ok:=v.(float64);if !ok||n<float64(bounds[0])||n>float64(bounds[1])||n!=float64(int(n)){return errors.New("Invalid value for "+k)};changes[k]=strconv.Itoa(int(n));continue}
@@ -72,6 +74,7 @@ func(a *app) applyConfigChecked(b M,authorize func()bool)error{
     hosts:=strings.FieldsFunc(strings.ToLower(x),func(r rune)bool{return r==','||r==' '||r=='\n'||r=='\r'||r=='\t'})
     if len(hosts)>100{return errors.New("Too many Referer hosts")};for _,h:=range hosts{if !validHostname(h){return errors.New("Invalid Referer hostname")}};changes[k]=strings.Join(hosts,",")
    }
+  case "cdnRoutes":x,e:=normalizeCDNRoutes(v);if e!=nil{return e};routes=x;raw,e:=json.Marshal(x);if e!=nil{return e};changes[k]=string(raw)
   case "domainSeparation":x,ok:=v.(bool);if !ok{return errors.New("Invalid domain separation setting")};sep=x;changes[k]=strconv.FormatBool(x)
   case "allowedMimeTypes":x,e:=normalizedMimes(v);if e!=nil{return e};changes[k]=x
   case "deduplicateImages","stripEXIF","trashEnabled":x,ok:=v.(bool);if !ok{return errors.New("Invalid boolean setting")};changes[k]=strconv.FormatBool(x)
@@ -84,13 +87,15 @@ func(a *app) applyConfigChecked(b M,authorize func()bool)error{
  }
  if _,ok:=b["compressionMode"];ok{changes["compressionMode"]=b["compressionMode"].(string)}
  if e:=validateDomains(site,img,sep);e!=nil{return e}
+ if e:=validateCDNRoutes(routes,site,img,sep);e!=nil{return e}
  if method!="slider"&&method!="turnstile"&&method!="cap"{return errors.New("Invalid verification method")}
  if method=="turnstile"&&(tsSite==""||tsSecret==""){return errors.New("Turnstile site key and secret required")}
  if method=="cap"&&(capEndpoint==""||capSecret==""){return errors.New("Cap endpoint and secret required")}
  a.storageMu.Lock();defer a.storageMu.Unlock()
  if authorize!=nil&&!authorize(){return errConfigAuthorization}
- if site!=a.setting("siteBaseUrl","")||img!=a.setting("imageBaseUrl",""){
-  bs,e:=a.backends();if e!=nil{return e};for _,backend:=range bs{if backend.Mode=="public"&&publicHostConflict(backend.PublicURL,site,img){return errors.New("PicHost domain conflicts with a storage public URL")}}
+ if _,changed:=changes["cdnRoutes"];changed||site!=a.setting("siteBaseUrl","")||img!=a.setting("imageBaseUrl",""){
+  origins:=[]string{site,img};for _,route:=range routes{origins=append(origins,route.Origin)}
+  bs,e:=a.backends();if e!=nil{return e};for _,backend:=range bs{if backend.Mode=="public"&&publicHostConflict(backend.PublicURL,origins...){return errors.New("PicHost domain conflicts with a storage public URL")}}
  }
  tx,e:=a.db.Begin();if e!=nil{return e};defer tx.Rollback()
  for k,v:=range changes{if _,e=tx.Exec(settingSQL,k,v);e!=nil{return e}}
@@ -105,6 +110,7 @@ func(a *app) fillConfig(r *http.Request,m M){
  m["siteBaseUrlConfigured"]=m["siteBaseUrl"];m["imageBaseUrlConfigured"]=m["imageBaseUrl"];m["effectiveSiteBaseUrl"]=a.origin(r);m["effectiveImageBaseUrl"]=a.imageOrigin(r)
  m["domainSeparation"]=a.setting("domainSeparation","false")=="true";m["loginVerificationMethod"]=a.setting("loginVerificationMethod","slider");m["allowedMimeTypes"]=strings.Split(a.setting("allowedMimeTypes",defaultMimes),",")
  m["compressionMode"]=a.setting("compressionMode","original");m["preserveOriginalUpload"]=m["compressionMode"]=="original";m["deduplicateImages"]=a.setting("deduplicateImages","true")=="true";m["stripEXIF"]=a.setting("stripEXIF","false")=="true";m["trashEnabled"]=a.setting("trashEnabled","true")=="true"
+ m["cdnRoutes"]=a.cdnRoutes()
  m["goFeatures"]=true
  m["runtime"]=M{"currentOrigin":a.requestOrigin(r),"currentHost":a.requestHost(r),"hostRole":"single","trustedProxy":a.trustsPeer(r)};if m["domainSeparation"]==true{role:="unknown";h:=hostname("http://"+a.requestHost(r));if h==hostname(a.setting("siteBaseUrl","")){role="site"}else if h==hostname(a.setting("imageBaseUrl","")){role="image"};m["runtime"].(M)["hostRole"]=role}
  for _,k:=range []string{"webpQuality","uploadMaxFileSizeMb","allowedMimeTypes","uploadRateIpMax","uploadRateTokenMax","uploadRateWindowMinutes","loginRateMax","loginRateWindowMinutes","preserveOriginalUpload","storageUseDatePath","hideFolderInUrl"}{m[k+"Source"]="db"}

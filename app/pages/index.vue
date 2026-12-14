@@ -10,6 +10,7 @@ const {
   loadPreferences
 } = useUploadPreferences()
 
+const { loadCdnRoutes, routeImage } = useCdnRoutes()
 const { items: tagItems, fetchTags, batchUpdateTags } = useTags()
 const { recordRecent } = useRecentTags()
 
@@ -39,7 +40,7 @@ const showProgress = computed(
 async function loadPage() {
   try {
     loadPreferences()
-    await loadPolicy()
+    await Promise.all([loadPolicy(), loadCdnRoutes()])
   } catch (error: unknown) {
     handleAuthError(error)
   }
@@ -113,7 +114,7 @@ async function handleUpload(files: File[]) {
     if (result?.items.length) {
       sessionItems.value = [...new Map([...result.items, ...sessionItems.value].map(item => [item.key, item])).values()]
       if (autoCopyMarkdown.value && result.items[0]) {
-        const first = result.items[0]
+        const first = routeImage(result.items[0])
         const text
           = copyFormat.value === 'url'
             ? first.url

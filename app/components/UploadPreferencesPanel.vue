@@ -12,6 +12,7 @@ const {
 } = useUploadPreferences()
 
 const { t, locale } = useI18n()
+const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes } = useCdnRoutes()
 const backendId = useState<string>('upload-backend-id', () => '')
 const backendItems = ref<Array<{ label: string, value: string }>>([])
 async function loadBackends() {
@@ -62,6 +63,7 @@ onMounted(() => {
   loadPreferences()
   void loadUserSettings()
   void loadBackends()
+  void loadCdnRoutes()
 })
 </script>
 
@@ -123,6 +125,26 @@ onMounted(() => {
           :aria-label="locale === 'zh-CN' ? '上传存储' : 'Upload storage'"
           class="w-full sm:w-52"
           size="sm"
+        />
+      </div>
+      <div
+        v-if="routes.length"
+        class="flex flex-col gap-3 rounded-lg border border-default bg-default/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div>
+          <p class="text-sm font-semibold">
+            {{ locale === 'zh-CN' ? '图片 CDN' : 'Image CDN' }}
+          </p>
+          <p class="mt-1 text-xs text-muted">
+            {{ locale === 'zh-CN' ? '选择本次会话复制链接的默认线路，不改变存储。' : 'Choose the default link route for this session; storage is unchanged.' }}
+          </p>
+        </div>
+        <USelect
+          v-model="selectedCdn"
+          :items="cdnOptions"
+          size="sm"
+          class="w-full sm:w-52"
+          :aria-label="locale === 'zh-CN' ? '图片 CDN' : 'Image CDN'"
         />
       </div>
       <div class="grid min-w-0 gap-4 lg:grid-cols-3">
