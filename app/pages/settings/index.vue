@@ -91,6 +91,7 @@ const sidebarItems = computed(() => {
     users: { label: locale.value === 'zh-CN' ? '用户管理' : 'Users', icon: 'i-lucide-users' },
     maintenance: { label: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', icon: 'i-lucide-wrench' },
     upload: { label: locale.value === 'zh-CN' ? '上传与图片' : 'Upload & images', icon: 'i-lucide-image' },
+    about: { label: locale.value === 'zh-CN' ? '关于 PicHost' : 'About PicHost', icon: 'i-lucide-info' },
     basic: { label: t('settings.navBasic'), icon: 'i-lucide-settings' },
     domains: { label: t('settings.navDomains'), icon: 'i-lucide-globe' },
     access: { label: t('settings.navAccess'), icon: 'i-lucide-shield' },
@@ -105,10 +106,11 @@ const tabPageHeader = computed(() => {
     users: { icon: 'i-lucide-users', title: locale.value === 'zh-CN' ? '用户管理' : 'Users', subtitle: locale.value === 'zh-CN' ? '账号、配额与存储权限' : 'Accounts, quotas and storage access' },
     maintenance: { icon: 'i-lucide-wrench', title: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', subtitle: locale.value === 'zh-CN' ? '回收站、备份、日志保留与存储健康' : 'Trash, backups, log retention and storage health' },
     upload: { icon: 'i-lucide-image', title: locale.value === 'zh-CN' ? '上传与图片' : 'Upload & images', subtitle: locale.value === 'zh-CN' ? '上传限制、浏览器偏好与服务端处理' : 'Upload limits, browser preferences and server processing' },
+    about: { icon: 'i-lucide-info', title: locale.value === 'zh-CN' ? '关于 PicHost' : 'About PicHost', subtitle: locale.value === 'zh-CN' ? '版本更新、运行信息及项目链接' : 'Version, runtime information and project links' },
     basic: {
       icon: 'i-lucide-settings',
       title: t('settings.navBasic'),
-      subtitle: t('settings.pageSubtitleBasic')
+      subtitle: locale.value === 'zh-CN' ? '配置站点品牌及默认行为' : 'Configure site branding and defaults'
     },
     domains: {
       icon: 'i-lucide-globe',
@@ -148,7 +150,6 @@ const savingServer = ref(false)
 const refererDraft = ref('')
 const siteBaseUrlDraft = ref('')
 const imageBaseUrlDraft = ref('')
-const allowRegistrationDraft = ref(false)
 const loginVerificationMethodDraft = ref<LoginVerificationMethod>('slider')
 const turnstileSiteKeyDraft = ref('')
 const turnstileSecretKeyDraft = ref('')
@@ -198,7 +199,6 @@ function pagePatch(): Record<string, unknown> {
     put('imageBaseUrl', imageBaseUrlDraft.value.trim(), s.imageBaseUrl)
   } else if (activeTab.value === 'access') {
     put('allowedRefererHosts', refererDraft.value, s.allowedRefererHosts)
-    put('allowRegistration', allowRegistrationDraft.value, s.allowRegistration)
     put('loginVerificationMethod', loginVerificationMethodDraft.value, s.loginVerificationMethod)
     put('turnstileSiteKey', turnstileSiteKeyDraft.value, s.turnstileSiteKey)
     put('turnstileSecretKey', turnstileSecretKeyDraft.value, s.turnstileSecretKey)
@@ -253,7 +253,6 @@ function applySettings(data: SettingsResponse) {
   refererDraft.value = data.allowedRefererHosts
   siteBaseUrlDraft.value = data.siteBaseUrl
   imageBaseUrlDraft.value = data.imageBaseUrl
-  allowRegistrationDraft.value = data.allowRegistration
   loginVerificationMethodDraft.value = data.loginVerificationMethod
   turnstileSiteKeyDraft.value = data.turnstileSiteKey
   turnstileSecretKeyDraft.value = data.turnstileSecretKey
@@ -434,7 +433,7 @@ function restoreDefaults() {
 async function loadPage() {
   if (isAdmin.value) {
     await loadSettings()
-    await checkLatestRelease()
+    if (activeTab.value === 'about') await checkLatestRelease()
   }
 }
 
@@ -472,6 +471,7 @@ watch(isAuthenticated, async (authed, prev) => {
 
 watch(() => route.query.tab, () => {
   ensureValidTab()
+  if (isAdmin.value && isAuthenticated.value && activeTab.value === 'about' && !releaseCheck.value) void checkLatestRelease()
 })
 
 watch(isAdmin, () => {
@@ -507,7 +507,7 @@ watch(isAdmin, () => {
           />
 
           <div class="flex min-w-0 flex-1 flex-col bg-default">
-            <div class="flex-1 p-5 text-sm sm:p-6">
+            <div class="min-w-0 flex-1 p-3 text-sm sm:p-6">
               <SettingsPageHeader
                 v-if="activeTab !== 'logs'"
                 :icon="tabPageHeader.icon"
@@ -515,8 +515,9 @@ watch(isAdmin, () => {
                 :subtitle="tabPageHeader.subtitle"
               />
 
+              <SettingsBasicPanel v-if="activeTab === 'basic' && isAdmin" />
               <div
-                v-if="activeTab === 'basic' && isAdmin"
+                v-else-if="activeTab === 'about' && isAdmin"
               >
                 <SettingsPanel v-if="settings">
                   <SettingsSection :title="t('settings.systemInfo')">
@@ -533,6 +534,13 @@ watch(isAdmin, () => {
                     </SettingsGroup>
                   </SettingsSection>
                   <SettingsMaintenancePanel mode="runtime" />
+                  <SettingsSection :title="locale === 'zh-CN' ? '项目链接' : 'Project links'">
+                    <div class="flex flex-wrap gap-2 py-4">
+                      <UButton to="https://muxui.com/projects/pichost" target="_blank" rel="noopener noreferrer" color="neutral" variant="outline" icon="i-lucide-globe" :label="locale === 'zh-CN' ? '项目官网' : 'Website'" />
+                      <UButton to="https://github.com/O96u/PicHost" target="_blank" rel="noopener noreferrer" color="neutral" variant="outline" icon="i-lucide-github" label="GitHub" />
+                      <UButton to="https://github.com/O96u/PicHost/issues" target="_blank" rel="noopener noreferrer" color="neutral" variant="outline" icon="i-lucide-message-square" :label="locale === 'zh-CN' ? '问题反馈' : 'Feedback'" />
+                    </div>
+                  </SettingsSection>
                 </SettingsPanel>
                 <div
                   v-else
@@ -769,15 +777,6 @@ watch(isAdmin, () => {
                 class="settings-referer-section"
               >
                 <SettingsPanel v-if="settings">
-                  <SettingsSection :title="t('settings.featureToggles')">
-                    <SettingsGroup>
-                      <SettingsToggleRow
-                        v-model="allowRegistrationDraft"
-                        :title="t('settings.allowRegistration')"
-                        :hint="t('settings.allowRegistrationHint')"
-                      />
-                    </SettingsGroup>
-                  </SettingsSection>
 
                   <SettingsPlainSection
                     :title="t('settings.refererProtection')"

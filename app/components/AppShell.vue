@@ -6,6 +6,7 @@ import logoDark from '~/assets/image/logo-dark.png'
 const route = useRoute()
 const { logout, user, isAdmin } = useAuth()
 const { t } = useI18n()
+const { branding } = useSiteBranding()
 
 const mobileNavOpen = ref(false)
 const mobileUserOpen = ref(false)
@@ -72,25 +73,28 @@ async function handleLogout() {
             class="group flex min-w-0 shrink items-center gap-2.5 transition-opacity hover:opacity-90 sm:gap-3"
           >
             <img
-              :src="logoLight"
-              alt="PicHost"
-              class="h-9 w-auto shrink-0 object-contain sm:h-11 dark:hidden"
+              :src="branding.logoUrl || logoLight"
+              :alt="branding.siteName"
+              class="h-9 w-auto max-w-16 shrink-0 object-contain sm:h-11 dark:hidden"
               decoding="async"
               draggable="false"
             >
             <img
-              :src="logoDark"
+              :src="branding.logoUrl || logoDark"
               alt="PicHost"
-              class="hidden h-9 w-auto shrink-0 object-contain sm:h-11 dark:block"
+              class="hidden h-9 w-auto max-w-16 shrink-0 object-contain sm:h-11 dark:block"
               decoding="async"
               draggable="false"
             >
             <div class="min-w-0 leading-tight">
-              <p class="text-[15px] font-bold tracking-tight sm:text-base">
-                <span class="text-highlighted">Pic</span><span class="text-primary">Host</span>
+              <p class="truncate text-[15px] font-bold tracking-tight sm:text-base">
+                <template v-if="branding.siteName === 'PicHost'">
+                  <span class="text-highlighted">Pic</span><span class="text-primary">Host</span>
+                </template>
+                <span v-else>{{ branding.siteName }}</span>
               </p>
-              <p class="mt-0.5 hidden text-[11px] text-muted min-[380px]:block sm:text-xs">
-                {{ t('app.tagline') }}
+              <p class="mt-0.5 hidden truncate text-[11px] text-muted min-[380px]:block sm:text-xs">
+                {{ branding.siteDescription || t('app.tagline') }}
               </p>
             </div>
           </NuxtLink>

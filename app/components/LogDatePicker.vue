@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getLocalTimeZone, parseDate, today } from '@internationalized/date'
+import { parseDate, today } from '@internationalized/date'
 
 const props = defineProps<{
   label: string
@@ -13,7 +13,8 @@ const open = ref(false)
 const value = computed(() => model.value ? parseDate(model.value) : undefined)
 const minDate = computed(() => props.min ? parseDate(props.min) : undefined)
 const maxDate = computed(() => props.max ? parseDate(props.max) : undefined)
-const currentDate = computed(() => today(getLocalTimeZone()))
+const { branding } = useSiteBranding()
+const currentDate = computed(() => today(branding.value.siteTimeZone))
 const canSelectToday = computed(() => (!minDate.value || currentDate.value.compare(minDate.value) >= 0) && (!maxDate.value || currentDate.value.compare(maxDate.value) <= 0))
 
 function select(value: unknown) {

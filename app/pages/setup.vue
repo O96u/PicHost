@@ -8,6 +8,7 @@ const router = useRouter()
 const { setup, fetchStatus } = useAuth()
 const toast = useToast()
 const { t, locale } = useI18n()
+const { branding } = useSiteBranding()
 
 const domainSeparationDocUrl = 'https://muxui.com/projects/pichost'
 
@@ -108,15 +109,15 @@ async function performSubmit() {
       <div class="mb-8 space-y-3 text-center">
         <div class="mx-auto inline-flex items-center justify-center">
           <img
-            :src="logoLight"
+            :src="branding.logoUrl || logoLight"
             alt=""
             aria-hidden="true"
-            class="h-14 w-auto shrink-0 object-contain dark:hidden sm:h-16"
+            class="h-14 w-auto max-w-28 shrink-0 object-contain dark:hidden sm:h-16"
             decoding="async"
             draggable="false"
           >
           <img
-            :src="logoDark"
+            :src="branding.logoUrl || logoDark"
             alt=""
             aria-hidden="true"
             class="hidden h-14 w-auto shrink-0 object-contain dark:block sm:h-16"
@@ -125,8 +126,11 @@ async function performSubmit() {
           >
         </div>
         <div class="space-y-1">
-          <h1 class="text-xl font-bold tracking-tight sm:text-2xl">
-            <span class="text-highlighted">Pic</span><span class="text-primary">Host</span>
+          <h1 class="break-all text-xl font-bold tracking-tight sm:text-2xl">
+            <template v-if="branding.siteName === 'PicHost'">
+                  <span class="text-highlighted">Pic</span><span class="text-primary">Host</span>
+                </template>
+                <span v-else>{{ branding.siteName }}</span>
           </h1>
           <p class="text-sm text-muted">
             {{ t('setup.initTitle') }}

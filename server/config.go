@@ -51,6 +51,8 @@ func(a *app) applyConfig(b M)error{
  for k,v:=range b{
   if bounds,ok:=configInts[k];ok{n,ok:=v.(float64);if !ok||n<float64(bounds[0])||n>float64(bounds[1])||n!=float64(int(n)){return errors.New("Invalid value for "+k)};changes[k]=strconv.Itoa(int(n));continue}
   switch k{
+  case "siteName","siteDescription","siteLogo","siteFavicon","defaultLocale","defaultTheme","siteTimeZone":
+   x,e:=validateSiteSetting(k,v);if e!=nil{return e};changes[k]=x
   case "allowRegistration":x,ok:=v.(bool);if !ok{return errors.New("Invalid registration setting")};changes["allow_registration"]=strconv.FormatBool(x)
   case "autoDeleteDays":n,ok:=v.(float64);if !ok||n<0||n>3650||n!=float64(int(n)){return errors.New("Invalid retention days")};retention=int(n)
   case "siteBaseUrl","imageBaseUrl","capApiEndpoint","turnstileSiteKey","turnstileSecretKey","capSecret","loginVerificationMethod","allowedRefererHosts":
@@ -93,6 +95,7 @@ func(a *app) applyConfig(b M)error{
  return tx.Commit()
 }
 func(a *app) fillConfig(r *http.Request,m M){
+ for _,k:=range []string{"siteName","siteDescription","siteLogo","siteFavicon","defaultLocale","defaultTheme","siteTimeZone"}{m[k]=a.setting(k,siteDefaults[k])}
  for k,b:=range configInts{m[k]=a.intSetting(k,b[2])}
  for _,k:=range []string{"siteBaseUrl","imageBaseUrl","allowedRefererHosts","turnstileSiteKey","capApiEndpoint"}{m[k]=a.setting(k,"")}
  for _,k:=range []string{"turnstileSecretKey","capSecret"}{if a.secretSetting(k)!=""{m[k]="********"}else{m[k]=""}}

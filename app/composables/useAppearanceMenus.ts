@@ -17,7 +17,7 @@ export function useAppearanceMenus() {
       checked: locale.value === loc.code,
       onUpdateChecked(checked: boolean) {
         if (checked && typeof loc.code === 'string') {
-          void setLocale(loc.code)
+          void setLocalePreference(loc.code)
         }
       }
     }))
@@ -30,7 +30,7 @@ export function useAppearanceMenus() {
       type: 'checkbox',
       checked: colorMode.preference === 'light',
       onUpdateChecked(checked: boolean) {
-        if (checked) colorMode.preference = 'light'
+        if (checked) setThemePreference('light')
       }
     },
     {
@@ -39,7 +39,7 @@ export function useAppearanceMenus() {
       type: 'checkbox',
       checked: colorMode.preference === 'dark',
       onUpdateChecked(checked: boolean) {
-        if (checked) colorMode.preference = 'dark'
+        if (checked) setThemePreference('dark')
       }
     },
     {
@@ -48,7 +48,7 @@ export function useAppearanceMenus() {
       type: 'checkbox',
       checked: colorMode.preference === 'system',
       onUpdateChecked(checked: boolean) {
-        if (checked) colorMode.preference = 'system'
+        if (checked) setThemePreference('system')
       }
     }
   ]])
@@ -79,11 +79,13 @@ export function useAppearanceMenus() {
   )
 
   function setThemePreference(value: 'light' | 'dark' | 'system') {
+    markAppearanceOverride('theme')
     colorMode.preference = value
   }
 
   async function setLocalePreference(code: string) {
     if (code === 'zh-CN' || code === 'en') {
+      markAppearanceOverride('locale')
       await setLocale(code)
     }
   }

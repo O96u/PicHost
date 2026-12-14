@@ -5,6 +5,7 @@ const { isAuthenticated, handleAuthError, isAdmin } = useAuth()
 const toast = useToast()
 const { t, locale } = useI18n()
 const { formatFileSize } = useFileSize()
+const { branding } = useSiteBranding()
 
 const loading = ref(true)
 const page = ref(1)
@@ -47,7 +48,7 @@ const userItems = computed(() => {
 
 function formatTime(value: string) {
   try {
-    return new Date(value).toLocaleString(locale.value, { hour12: false })
+    return new Date(value).toLocaleString(locale.value, { hour12: false, timeZone: branding.value.siteTimeZone })
   } catch {
     return value
   }
@@ -56,6 +57,7 @@ function formatTime(value: string) {
 function formatTimeShort(value: string) {
   try {
     return new Date(value).toLocaleString(locale.value, {
+      timeZone: branding.value.siteTimeZone,
       month: 'numeric',
       day: 'numeric',
       hour: '2-digit',
