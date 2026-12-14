@@ -41,6 +41,7 @@ func(a *app) cdnCheckAPI(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return}
  if !a.rate("cdncheck:"+a.ip(r),30,time.Minute){fail(w,429,"RATE_LIMIT","Too many CDN tests");return}
  var b struct{Origin string};if !readJSON(w,r,&b){return}
+ if a.require(w,r,false,false,true)==nil{return}
  if !a.savedCDN(b.Origin){bad(w,"Save the CDN route first");return}
  ms,e:=checkCDNProof(r.Context(),cdnHTTP,b.Origin,a.cdnProbeProof);if e!=nil{jsonOut(w,200,M{"ok":false,"message":e.Error()});return}
  jsonOut(w,200,M{"ok":true,"latencyMs":ms})

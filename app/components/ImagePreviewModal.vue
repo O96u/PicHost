@@ -418,33 +418,32 @@ function onImageLoad(event: Event) {
                   {{ image.owner.username }}
                 </dd>
               </div>
-            <div
-              v-if="showTags"
-              class="flex gap-3 py-2"
-            >
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('tags.column') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                <div
-                  v-if="image.tags?.length"
-                  class="flex flex-wrap gap-1.5"
-                >
-                  <TagBadge
-                    v-for="tag in image.tags"
-                    :key="tag.id"
-                    :tag="tag"
-                  />
-                </div>
-                <span
-                  v-else
-                  class="inline-flex rounded-md border border-dashed border-default px-2 py-0.5 text-xs text-muted"
-                >
-                  {{ t('tags.unlabeled') }}
-                </span>
-              </dd>
-            </div>
-
+              <div
+                v-if="showTags"
+                class="flex gap-3 py-2"
+              >
+                <dt class="w-20 shrink-0 text-muted">
+                  {{ t('tags.column') }}
+                </dt>
+                <dd class="min-w-0 flex-1">
+                  <div
+                    v-if="image.tags?.length"
+                    class="flex flex-wrap gap-1.5"
+                  >
+                    <TagBadge
+                      v-for="tag in image.tags"
+                      :key="tag.id"
+                      :tag="tag"
+                    />
+                  </div>
+                  <span
+                    v-else
+                    class="inline-flex rounded-md border border-dashed border-default px-2 py-0.5 text-xs text-muted"
+                  >
+                    {{ t('tags.unlabeled') }}
+                  </span>
+                </dd>
+              </div>
             </dl>
             <UButton
               color="neutral"

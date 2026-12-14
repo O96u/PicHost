@@ -105,10 +105,22 @@ try {
     assert.ok(await details.evaluate(el => el.scrollWidth <= el.clientWidth + 2), 'image details overflow: ' + width)
     await page.getByTestId('expiry-confirm').click()
     await page.getByTestId('expiry-editor').waitFor({ state: 'detached' })
-    await page.getByTestId('expiry-unlimited').click()
     await page.screenshot({ path: 'browser-results/image-details-' + width + '.png', fullPage: true })
-    await page.keyboard.press('Escape')
-    await details.waitFor({ state: 'hidden' })
+    if (width === 1280 || width === 320) {
+      if (width === 320) await page.getByTestId('expiry-unlimited').click()
+      const saved = page.waitForResponse(r => r.url().includes('/api/images/details') && r.request().method() === 'PATCH')
+      await page.getByTestId('image-details-save').click()
+      assert.equal((await saved).status(), 200)
+      await details.waitFor({ state: 'hidden' })
+      const updated = await request('/api/images')
+      const item = updated.items.find(image => image.key === key)
+      if (width === 1280) assert.ok(Date.parse(item.expiresAt) > Date.now(), 'future expiry saved')
+      else assert.ok(!item.expiresAt, 'unlimited expiry saved')
+      await page.getByText('browser-test.png', { exact: true }).filter({ visible: true }).first().waitFor()
+    } else {
+      await page.keyboard.press('Escape')
+      await details.waitFor({ state: 'hidden' })
+    }
   }
   await page.setViewportSize({ width: 1280, height: 900 })
   const list = await request('/api/images')
