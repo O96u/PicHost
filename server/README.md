@@ -1,52 +1,11 @@
-# PicHost v2 backend
+# Go server
 
-Status: beta.2 development, not a production release. Legacy v1 source is on the v1 branch; the Cloudflare branch is separate. Use a separate empty data directory. Never point this development build at a v1 data directory.
+Go 1.27.5 build baseline; use the locked go.mod/go.sum and nodynamic tag. All API, persistence, image processing, storage and jobs are in this directory. Nuxt builds a static SPA which packaging embeds in web/. The placeholder index is for API-only development.
 
-## Run locally
+```sh
+go mod download
+go test -mod=readonly -race -tags nodynamic ./...
+go run -mod=readonly -tags nodynamic .
+```
 
-From the repository root:
-
-    docker compose up --build
-
-Open http://127.0.0.1:6893. For API-only development: cd backend; go mod download; go test -mod=readonly -tags nodynamic ./...; go run -mod=readonly -tags nodynamic .
-
-The frontend is generated as a Nuxt SPA and embedded into the Go binary. The runtime does not need Node.js. Docker runs as a non-root user. The local Go build contains a placeholder frontend until the actual SPA is generated.
-
-## API status
-
-Implemented in Go: health, setup, login/logout/register, slider verification, password change/session revocation, personal token regeneration, local/S3/Telegram image upload (including EasyImage form-token endpoint), public image delivery, listing/search/count/delete, tags and batch tag operations. Basic statistics/settings/logs and local storage overview are partial.
-
-Security design: fresh SQLite schema, separate session cookie, hashed bearer tokens, bounded request body and streaming temp files, bounded rate limit maps, secure cookie on HTTPS, origin checks, ownership checks, SQL parameters, constrained paths, file compensation. Alpha.5 accepts a restricted SVG subset and PNG-backed ICO only. SVG uses CSP sandbox and proxy delivery. The existing slider is not a strong bot defense. Use only a private testing instance.
-
-Alpha.2 adds storage CRUD, per-image backend routing, S3 and Telegram adapters, indexed quota enforcement, a remote deletion retry queue and on-demand JPEG thumbnails. Remote providers need real service testing; no remote-to-local silent fallback. Alpha.4 encrypts storage and verifier secrets with AES-256-GCM using a separate data-directory secret.key. Protect and back up this key separately; it is not exported in image archives. Previously written plaintext may remain in old snapshots or SQLite free pages. Alpha.3 adds a disk thumbnail cache with seven-day expiry, up to 512 MiB / 10,000 entries, plus opt-in hourly retention cleanup (100 images per pass) for images uploaded after policy activation.
-
-Alpha.3 adds authenticated persistent backup jobs, cancellation without releasing the storage lock early, restart interruption status, bounded tar.gz image-and-index archives with SHA-256, local restore with transactional index commit and file rollback, and checksum-verified per-image backend migration with retry. Archive limit 20 GiB and 100,000 images. Existing matching usernames are required; accounts, tags, settings, tokens and storage credentials are excluded. Restore always targets local and skips existing images; overwrite conflicts are rejected. This is NOT full-site disaster recovery. Migration is per-image atomic, not whole-job atomic; retries resume remaining source images. Source copies are retained by default. Cancellation cannot undo already committed images. Process crash recovery and remote orphan cleanup are not complete.
-
-Historical alpha.3 limitations are superseded in part by alpha.7 and alpha.8 below. Beta.1 adds the dependency lock and release build pipeline. Full regression, real remote providers, native fnOS verification and online site restore remain pending. Unsupported API routes return 404. Do not replace the stable deployment until all gates pass.
-
-The v1 and v2 databases and backups are not compatible. The v1 branch retains the old code. No release tag or Docker latest publication is performed for this development build.
-
-Alpha.4 adds configurable domain separation, Referer filtering (missing Referer allowed; protected responses not publicly cached; S3 public redirect becomes proxy serving when protection is configured; external public bucket URLs remain outside PicHost's control), Turnstile/Cap verification, upload/login rate policies, upload-only or own-image management tokens, admin user management endpoints, log clearing and hourly log retention (30 days by default). Go upload limit remains 10 MiB maximum. Remote verification has not been tested against real services. User-management and log-retention UI remain to be added; deletion statistics reflect retained logs only. When upgrading from Alpha.3, protect the generated secret.key and preserve it with the data directory. If it is lost, encrypted credentials cannot be recovered. Reverse proxies must overwrite forwarded headers before TRUST_PROXY=true is enabled.
- 
-Alpha.5: scoped SHA-256 deduplication of final stored bytes (new uploads/restored images, plus bounded local alpha-image backfill; old remote alpha images are not backfilled), seven-day soft-delete trash (physical bytes count toward storage quotas), restore/purge APIs, expiry and display-name metadata, local same-format replacement, white-background thumbnails and content-hash cache keys. Original/WebP/smart compression supports JPEG and still PNG inputs, leaves GIF/WebP/APNG/ICO/SVG in their original format. Optional EXIF removal covers JPEG APP1, PNG eXIf and WebP EXIF; orientation is not normalized and other metadata may remain. SVG supports simple static vector shapes only; external references, style, scripts and active content are rejected. PNG-backed ICO only; BMP-based ICO support is pending. Public external storage URLs and already cached files cannot be revoked by the trash. Current image-only backup excludes trashed items and does not preserve display names or expiry. Full-site backup, crash-safe replacement, remote replacement, and full UI integration remain pending.
-
-The gallery exposes a Trash dialog within the existing navigation; no new top-level navigation. Batch restore and permanent deletion are supported. Existing v1 builds do not show this dialog.
-
-Alpha.6: each user retains one token (unique database constraint), with revocation and scope change; password reset/change or disabling revokes sessions and tokens. User quotas include trash; 0 means unlimited. New regular users inherit defaultUserQuotaMiB at creation, not retroactively. Optional single storage binding restricts upload routing; unbound regular users use the default, unbound admin sessions may choose enabled backends. Multipart backendId selects a permitted backend. User quota checked for replacement and image restore too. Storage usage distinguishes real local filesystem capacity from indexed remote quota; health probes record status, latency and time, not full write/read/delete validation. Health interval default 60 minutes; no external notifications. TRUST_PROXY=true alone is no longer accepted: set TRUSTED_PROXY_CIDRS to explicit trusted IPs/networks, and configure proxies to overwrite forwarded host/proto and append or overwrite X-Forwarded-For correctly. Remote upload IO is now outside SQLite transactions; process-wide storage lock still serializes mutations, and crash orphan reconciliation remains pending. S3 and Telegram client caches are bounded. Templates are configuration suggestions; real providers require testing. User/storage management and upload selection frontend completion is planned in alpha.8.
-
-The supported build uses the `nodynamic` tag with gen2brain/webp v0.5.1 to avoid dynamic-library loading in Alpine. This is a fix for the alpha.5 Docker test segmentation fault; revalidate the container before release.
-
-## Alpha.7 data reliability
-
-- Existing image-only tar.gz backup remains available. New `POST /api/admin/backup/site-export` accepts a password (12–256 bytes) and writes an age-encrypted full logical snapshot including account password hashes, settings, backend credentials, encryption key, tags, trash and all indexed originals. No sessions or API tokens are carried over. Never log or store the archive password; loss of password prevents recovery. Keep a separate copy of the archive.
-- `POST /api/admin/backup/site-preview` validates an existing encrypted archive with its password. Offline restore: `pichost restore-site ARCHIVE NEW_DATA_DIRECTORY` reads the password from stdin. The target must not exist; restore stages in a sibling directory and publishes it only after validation. Stop the target service before switching DATA_DIR. All images restore to local storage; remote configs are retained, default storage is local, user storage bindings cleared, local quota removed, scheduled backups disabled. No live database replacement. Existing v1 archives unsupported.
-- Scheduled backup settings: backupIntervalHours (0 off), backupKeepCount (7), backupKeepDays (30; 0 no time limit). Only scheduled image-only archives are pruned; manual archives and restore-referenced archives are retained. Schedule does not store encryption passwords. Encrypted site archives can be copied manually to S3 with remote-copy (single PUT up to 5 GB).
-- Storage audit and database-check jobs have a report endpoint. Audit checks indexed bytes and reference hashes, reports local orphans without deleting them, does not enumerate remote unindexed objects. Retained migration copies are tracked and can be explicitly cleaned only after verifying the current indexed copy. Remote pending deletes are retried periodically. Local replacement/deletion journal reconciles interrupted operations at startup; unknown orphans are reported, not automatically removed. No guarantee of power-loss durability, remote write crash recovery, or live overwrite restore yet.
-
-Image-only overwrite restore is restricted to the same owner, local backend and format; existing metadata associations remain. New and overwritten files use the local journal before database commit. Remote overwrite is deliberately rejected. Existing v2 image-only backups still omit trash and site metadata.
-
-Orphan quarantine: POST /api/admin/storage/orphans/quarantine with key and confirm=true moves a regular local file to a private quarantine directory only if there is no index, retained copy or pending operation. Never automatically deletes quarantined files. Restore/review quarantined files manually. Failed non-encrypted exports/restores, migration, audit and S3 copy jobs can be retried; encrypted exports require a new password.
-
-Alpha.8 integrates user/quota management, maintenance settings, runtime information, scoped token revocation, per-file browser transfer progress and retry, image details and local replacement, storage health, encrypted export/preview and maintenance reports into the existing Nuxt pages. No top-level navigation changes. Full browser regression is still required.
-
-Beta.2: batch gallery metadata, storage/date indexes, cached thumbnail accounting, local upload creation journal and graceful shutdown wait. Performance results must be measured with the same fixture and machine; no claimed v1 speedup without comparable runs.
+Use a separate data directory with pichost-v2.db and secret.key; no v1 migration. SQLite is single-process. Original/WebP/smart processing supports still JPEG/PNG; other formats are retained, SVG restricted, ICO PNG-backed. Storage credentials encrypted, sessions/tokens hashed; one scoped token per account. Missing Referer allowed; proxy trust requires explicit CIDRs. Image archives and encrypted site backups differ; full restore is offline to a new directory and excludes sessions/tokens. See [configuration](../docs-site/en/guide/configuration.md), [storage](../docs-site/en/guide/storage.md), [API](../docs-site/en/guide/api.md), and [acceptance evidence](../packaging/ACCEPTANCE.md). Real cloud providers and fnOS device verification remain pending. No production release yet.

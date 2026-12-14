@@ -1,55 +1,36 @@
-# 本地开发
+# 本地开发与构建
 
-在仓库根目录进行 Nuxt 4 全栈开发，数据默认写入 `./data`。
+工具链：Node.js 22、npm 11、Go 1.27.5。server/go.mod 和 go.sum 已锁定 Go 模块。无需安装系统 libwebp 或 SQLite 开发库。
 
-## 环境要求
-
-- Node.js **22**
-- npm **11**（与 `package.json` 中 `packageManager` 一致）
-
-## 启动
-
-```bash
-npm install
-cp .env.example .env   # 可选
-npm run dev
+```sh
+npm ci
+cd server
+go mod download
+go run -mod=readonly -tags nodynamic .
 ```
 
-访问 `http://localhost:3000/setup` 创建管理员。数据目录默认 `./data`（`DATA_DIR` 可改）。
+另一个终端在仓库根目录执行 npm run dev，打开 http://127.0.0.1:3000。开发代理转发 /api、/images、/thumb 到 6892。Go API 独立运行；server/web/index.html 是 API-only 占位页面，不是正式前端。
 
-## 常用命令
+## 测试与构建
 
-| 命令 | 说明 |
-| ---- | ---- |
-| `npm run dev` | 开发服务器 |
-| `npm run build` | 生产构建 |
-| `npm run start` | 运行 `.output` |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | 类型检查 |
-| `npm test` | 单元测试 |
-| `npm run reset-password` | 重置密码（可选用户名） |
-| `npm run slider` | 将登录验证重置为本地滑块 |
-| `npm run clear-domains` | 清除数据库中的网站域 / 图片域配置（双域名锁死时恢复） |
-
-## 开发专用环境变量
-
-| 变量 | 说明 |
-| ---- | ---- |
-| `DEV_BYPASS_ACCESS` | 设为 `true` 可绕过登录（跳过 `/setup`，一般无需开启） |
-| `DATA_DIR` | 数据目录，默认 `./data` |
-
-完整变量列表见 [环境变量](./configuration.md)。
-
-## 双域名本地测试
-
-修改系统 `hosts` 后可用两个测试域名验证分离逻辑，步骤见 [双域名分离](./domain-separation.md#本地测试-windows-macos)。
-
-## 文档站
-
-```bash
-npm run docs:dev      # VitePress 开发
-npm run docs:build    # 构建静态站点
-npm run docs:preview  # 预览构建结果
+```sh
+npm run lint && npm run typecheck && npm test
+(cd server && go test -mod=readonly -race -tags nodynamic ./...)
+npm run build
+bash packaging/build-linux.sh
+npm run docs:build
 ```
 
-文档源码在 `docs-site/`；截图源文件在 `docs/screenshots/`（含 `upload.png`、`gallery.png`、`tags.png`、`api.png`、`storage.png`、`settings.png`、`logs.png`、`setup.png` 等），构建前会复制到 `docs-site/public/screenshots/`。在线文档：<https://o96u.github.io/PicHost/>
+打包脚本将 .output/public 嵌入 Go，输出 dist-v2/ 双架构压缩包及校验文件。Docker 使用同一源码。开发文档 npm run docs:dev。
+
+## 目录
+
+| 目录 | 用途 |
+| --- | --- |
+| app/ | Nuxt UI |
+| server/ | Go API、SQLite、存储、任务与测试 |
+| server/web/ | 嵌入式前端占位资源 |
+| i18n/ | 中英文 |
+| docs-site/ | 文档 |
+| packaging/ | Linux、飞牛、性能与验收工具 |
+| tests/ | 前端契约与浏览器测试 |

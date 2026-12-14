@@ -1,55 +1,22 @@
-# Local development
+# Local development and builds
 
-Full-stack Nuxt 4 development at the repository root. Data defaults to `./data`.
+Node 22, npm 11, Go 1.27.5. Go dependencies are locked in server/go.mod and go.sum. No system SQLite/libwebp development libraries required.
 
-## Requirements
-
-- Node.js **22**
-- npm **11** (see `packageManager` in `package.json`)
-
-## Start
-
-```bash
-npm install
-cp .env.example .env   # optional
-npm run dev
+```sh
+npm ci
+cd server
+go mod download
+go run -mod=readonly -tags nodynamic .
 ```
 
-Open `http://localhost:3000/setup` to create the admin account. Data directory defaults to `./data` (`DATA_DIR` overrides).
+In another terminal at repository root run npm run dev; visit http://127.0.0.1:3000. The development proxy forwards /api, /images and /thumb to 6892. server/web/index.html is an API-only placeholder, not the production SPA.
 
-## Common commands
-
-| Command | Description |
-| ------- | ----------- |
-| `npm run dev` | Dev server |
-| `npm run build` | Production build |
-| `npm run start` | Run `.output` |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | Type check |
-| `npm test` | Unit tests |
-| `npm run reset-password` | Reset password (optional username) |
-| `npm run slider` | Reset login verification to local slider |
-| `npm run clear-domains` | Clear site/image URL settings from DB (recover from dual-domain lockout) |
-
-## Dev-only variables
-
-| Variable | Description |
-| -------- | ----------- |
-| `DEV_BYPASS_ACCESS` | `true` bypasses login (skips `/setup`; rarely needed) |
-| `DATA_DIR` | Data directory, default `./data` |
-
-Full list: [Environment variables](./configuration.md).
-
-## Dual-domain local test
-
-Edit `hosts` and follow [Dual-domain separation](./domain-separation.md) for local verification.
-
-## Documentation site
-
-```bash
-npm run docs:dev
+```sh
+npm run lint && npm run typecheck && npm test
+(cd server && go test -mod=readonly -race -tags nodynamic ./...)
+npm run build
+bash packaging/build-linux.sh
 npm run docs:build
-npm run docs:preview
 ```
 
-Sources live in `docs-site/`; screenshot sources are in `docs/screenshots/` (including `upload.png`, `gallery.png`, `tags.png`, `api.png`, `storage.png`, `settings.png`, `logs.png`, `setup.png`, etc.), copied to `docs-site/public/screenshots/` before build. Live docs: <https://o96u.github.io/PicHost/>
+Outputs in dist-v2/ include both Linux architectures and checksums. The build embeds .output/public. Docs development: npm run docs:dev. Source layout: app/ (Nuxt), server/ (Go), i18n/ (translations), docs-site/ (docs), packaging/ (build/verification), tests/ (frontend/browser).

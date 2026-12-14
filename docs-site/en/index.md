@@ -1,32 +1,26 @@
 ---
 layout: home
-
 hero:
-  name: PicHost
+  name: PicHost v2
   text: Lightweight image hosting
-  tagline: Self-hosted · Multi-user · Docker · API · Twikoo · Local disk or object storage
+  tagline: Go single binary · Self-hosted · Multi-storage · Beta
   actions:
     - theme: brand
       text: Quick start
       link: /en/guide/getting-started
     - theme: alt
-      text: API reference
+      text: API
       link: /en/guide/api
     - theme: alt
       text: GitHub
       link: https://github.com/O96u/PicHost
-
 features:
-  - title: Drag, click, paste
-    details: Server-side WebP compression and Referer hotlink protection.
-  - title: Multi-backend storage
-    details: Local disk, S3-compatible backends (R2 / COS / OSS / AWS), and Telegram; proxy or public URLs.
-  - title: Users & RBAC
-    details: Admin and regular users; global and per-user API tokens; gallery scoped by owner.
-  - title: Zero-config Docker
-    details: First-run web wizard; reset passwords with `docker exec pichost reset-password`.
-  - title: Dual-domain separation
-    details: One instance, two hostnames, full reverse proxy; middleware enforces isolation.
-  - title: Twikoo compatible
-    details: "POST /api/index.php follows EasyImage 2.0 for comment systems."
+  - title: Lightweight runtime
+    details: Go and SQLite with embedded Nuxt UI; no Node.js at runtime.
+  - title: Image management
+    details: Batch upload, tags, trash, compression and thumbnails.
+  - title: Storage and backup
+    details: Local, S3-compatible, Telegram, encrypted site archive and offline restore.
+  - title: Access control
+    details: User quotas, one token, domain separation and verification.
 ---

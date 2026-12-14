@@ -1,20 +1,27 @@
 # PicHost v2
 
-Go 单二进制图床，嵌入 Nuxt UI，支持本地、S3 兼容存储及 Telegram。当前 main 为 v2.0.0-beta.2 开发分支，尚未正式发布。
+轻量、自托管图床。Go + SQLite 后端、Nuxt UI 前端，编译为一个独立二进制。支持本地磁盘、S3 兼容存储和 Telegram。
 
-**v2 必须全新安装，不支持直接升级 v1 数据库或恢复 v1 备份。** v1 源码与原版文档保留在 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，Cloudflare 版本独立维护。原有 v1 Docker latest 不会被测试版覆盖。
+> main 当前为 v2.0.0-beta.2，尚未正式发布。**必须全新安装**，不支持 v1 数据库或备份直接升级。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
 
-## Docker 本地测试
+## 功能
+
+- 拖拽、粘贴、批量上传，原图/WebP/智能压缩，标签、图库、回收站、缩略图。
+- 管理员与普通用户、配额、存储绑定，每用户一个可撤销的 API Token。
+- 多存储、健康检测、数据迁移、图片备份、加密整站备份及离线恢复。
+- 双域名分离、Referer 防盗链、滑块 / Turnstile / Cap 登录验证。
+
+## 快速开始
 
 ```sh
 docker compose up -d --build
 ```
 
-访问 http://127.0.0.1:6893 。默认仅绑定回环地址；需要局域网访问时显式修改端口映射。首次设置完成前不要暴露到公网。独立数据卷 pichost-v2，容器 UID/GID 10001；绑定目录需提前授权。
+打开 http://127.0.0.1:6893 ，创建管理员。默认独立数据卷 pichost-v2，容器用户 UID/GID 10001，端口仅绑定回环地址。局域网访问需主动调整端口映射。初始化前勿暴露公网。
 
-## 开发与构建
+## 开发与打包
 
-Node.js 22 / npm 11，Go 1.27.5（当前构建基线）。
+Node.js 22、npm 11、Go 1.27.5（构建基线）。
 
 ```sh
 npm ci
@@ -22,17 +29,12 @@ npm run build
 bash packaging/build-linux.sh
 ```
 
-产物在 dist-v2/，包含 Linux AMD64、ARM64 和 SHA256SUMS。开发模式先在 backend 执行 go run -tags nodynamic .，然后在根目录 npm run dev。
+输出 Linux AMD64 / ARM64 压缩包及 SHA256SUMS。开发时先在 server/ 运行 go run -mod=readonly -tags nodynamic .，根目录再运行 npm run dev。原生运行不需要 Node.js。
 
-## 飞牛 fnOS
+飞牛：安装官方 fnpack 后运行 bash packaging/build-fpk.sh amd64 --nosign（或 arm64），得到未签名测试包。独立应用 pichost-v2、端口 6893；签名与真实设备安装仍待验证。
 
-安装官方 fnpack 后，使用 bash packaging/build-fpk.sh amd64（或 arm64）构建原生包。仅本地调试可加 --nosign。采用独立应用标识 pichost-v2 和端口 6893，不覆盖 v1。尚需真实 fnOS 安装、启停、卸载及签名验证。
+## 文档
 
-## API 与数据
-
-- 上传 POST /api/images/upload，Auth-Token 请求头，multipart image/file/files；响应 items[0].url。
-- Twikoo EasyImage：POST /api/index.php，multipart image 和 token。
-- 单用户单 Token；上传/管理权限可切换。整站加密备份使用 restore-site 离线恢复到新目录。
-- [后端说明](backend/README.md) · [API 与部署说明](packaging/README.md) · [English](README.en.md)
+[快速开始](docs-site/guide/getting-started.md) · [环境变量](docs-site/guide/configuration.md) · [API](docs-site/guide/api.md) · [存储与备份](docs-site/guide/storage.md) · [开发](docs-site/guide/local-dev.md) · [验收记录](packaging/ACCEPTANCE.md) · [English](README.en.md)
 
 GPL-3.0-only

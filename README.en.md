@@ -1,17 +1,21 @@
 # PicHost v2
 
-Go single-binary image host with embedded Nuxt UI, local/S3-compatible/Telegram storage. Main is v2.0.0-beta.2 development; not yet a production release.
+Lightweight self-hosted image hosting: Go + SQLite, Nuxt UI embedded into a single binary. Local disk, S3-compatible storage and Telegram.
 
-**Fresh install only.** No in-place v1 database or backup migration. See the [v1 branch](https://github.com/O96u/PicHost/tree/v1) for legacy releases. The Cloudflare branch remains separate.
+Main is v2.0.0-beta.2, not a production release. **Fresh installation required.** No direct upgrade from v1 databases or backups. See [v1](https://github.com/O96u/PicHost/tree/v1) for legacy documentation and [cloudflare](https://github.com/O96u/PicHost/tree/cloudflare) for the separate Workers implementation.
 
-Build locally: `docker compose up -d --build`. Open http://127.0.0.1:6893. The isolated volume is pichost-v2; container UID/GID is 10001. Do not expose first-run setup publicly. Set explicit trusted proxy CIDRs when using a proxy.
+Features include drag/paste/batch uploads, original/WebP/smart processing, tags, gallery, trash, thumbnails, per-user quotas and one scoped API token per account, storage migration, image archives, encrypted site backups, domain separation and Referer filtering.
 
-Native Linux: Node 22/npm 11 and Go 1.27.5; run `npm ci && npm run build && bash packaging/build-linux.sh`. AMD64/ARM64 archives and SHA256SUMS appear in dist-v2.
+```sh
+docker compose up -d --build
+```
 
-fnOS: build with official fnpack and `bash packaging/build-fpk.sh amd64` (or arm64). Separate app ID and port 6893. Real-device validation and signing are required.
+Open http://127.0.0.1:6893 and create an administrator. Isolated volume pichost-v2, UID/GID 10001, loopback-only port mapping. Do not expose setup publicly.
 
-Upload: POST /api/images/upload, Auth-Token header, multipart image/file/files; response items[0].url. Twikoo/EasyImage: POST /api/index.php with image and token. Encrypted site restore is offline only.
+Build with Node 22, npm 11 and Go 1.27.5: npm ci, npm run build, bash packaging/build-linux.sh. Development: go run -mod=readonly -tags nodynamic . in server/, then npm run dev from the root. Native runtime requires no Node.js.
 
-[Deployment and API](packaging/README.md) | [Backend notes](backend/README.md) | [中文](README.md)
+fnOS: bash packaging/build-fpk.sh amd64 --nosign (or arm64) with official fnpack. Unsigned test packages use pichost-v2 and port 6893; signing and real-device validation remain pending.
+
+[Quick start](docs-site/en/guide/getting-started.md) · [Configuration](docs-site/en/guide/configuration.md) · [API](docs-site/en/guide/api.md) · [Storage](docs-site/en/guide/storage.md) · [Development](docs-site/en/guide/local-dev.md) · [Acceptance](packaging/ACCEPTANCE.md) · [中文](README.md)
 
 GPL-3.0-only
