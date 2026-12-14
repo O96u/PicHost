@@ -1,27 +1,28 @@
 # 本地开发与构建
 
-工具链：Node.js 22、npm 11、Go 1.27.5。server/go.mod 和 go.sum 已锁定 Go 模块。无需安装系统 libwebp 或 SQLite 开发库。
+工具链：Node.js 22、pnpm 10.34.10、Go 1.27.5。server/go.mod 和 go.sum 已锁定 Go 模块。无需安装系统 libwebp 或 SQLite 开发库。
 
 ```sh
-npm ci
+npm install -g pnpm@10.34.10
+pnpm install --frozen-lockfile
 cd server
 go mod download
 go run -mod=readonly -tags nodynamic .
 ```
 
-另一个终端在仓库根目录执行 npm run dev，打开 http://127.0.0.1:3000。开发代理转发 /api、/images、/thumb 到 6892。Go API 独立运行；server/web/index.html 是 API-only 占位页面，不是正式前端。
+另一个终端在仓库根目录执行 pnpm dev，打开 http://127.0.0.1:3000。开发代理转发 /api、/images、/thumb 到 6892。Go API 独立运行；server/web/index.html 是 API-only 占位页面，不是正式前端。
 
 ## 测试与构建
 
 ```sh
-npm run lint && npm run typecheck && npm test
+pnpm lint && pnpm typecheck && pnpm test
 (cd server && go test -mod=readonly -race -tags nodynamic ./...)
-npm run build
+pnpm build
 bash packaging/build-linux.sh
-npm run docs:build
+pnpm docs:build
 ```
 
-打包脚本将 .output/public 嵌入 Go，输出 dist-v2/ 双架构压缩包及校验文件。Docker 使用同一源码。开发文档 npm run docs:dev。
+打包脚本将 .output/public 嵌入 Go，输出 dist-v2/ 双架构压缩包及校验文件。Docker 使用同一源码。开发文档 pnpm docs:dev。
 
 ## 目录
 

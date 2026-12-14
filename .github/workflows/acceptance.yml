@@ -23,17 +23,17 @@ jobs:
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: npm
+          cache: pnpm
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
           cache: true
           cache-dependency-path: server/go.sum
-      - run: npm install -g npm@11.12.1
-      - run: npm ci && npm run build
+      - run: pnpm install --frozen-lockfile && pnpm build
       - name: Build native binary
         run: |
           cp -R .output/public/. server/web/
@@ -62,6 +62,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -69,16 +70,18 @@ jobs:
         with:
           go-version: '1.27.5'
           cache-dependency-path: server/go.sum
-      - run: npm install -g npm@11.12.1
-      - run: npm ci && npm run build
+      - run: pnpm install --frozen-lockfile && pnpm build
       - run: |
           cp -R .output/public/. server/web/
           cd server
           CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -o "$RUNNER_TEMP/pichost" .
       - name: Install isolated browser test tooling
         run: |
-          npm install --prefix "$RUNNER_TEMP/browser-tools" --no-audit --no-fund playwright@1.56.1
-          "$RUNNER_TEMP/browser-tools/node_modules/.bin/playwright" install --with-deps chromium
+          export PLAYWRIGHT_ROOT="$RUNNER_TEMP/browser-tools"
+          mkdir -p "$PLAYWRIGHT_ROOT"
+          printf '{"private":true,"dependencies":{"playwright":"1.56.1"}}\n' > "$PLAYWRIGHT_ROOT/package.json"
+          pnpm --dir "$PLAYWRIGHT_ROOT" install --no-frozen-lockfile
+          pnpm --dir "$PLAYWRIGHT_ROOT" exec playwright install --with-deps chromium
       - name: Browser regression
         env:
           PLAYWRIGHT_ROOT: ${{ runner.temp }}/browser-tools
@@ -118,6 +121,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -125,15 +129,14 @@ jobs:
         with:
           go-version: '1.27.5'
           cache-dependency-path: server/go.sum
-      - run: npm install -g npm@11.12.1
-      - name: npm audit (build-time dependencies included)
-        id: npm
+      - name: pnpm audit (build-time dependencies included)
+        id: pnpm
         continue-on-error: true
         run: |
           set +e
-          npm audit --audit-level=high --json > npm-audit.json
+          pnpm audit --audit-level high --json > pnpm-audit.json
           code=$?
-          node -e "const r=require('./npm-audit.json'); console.log(JSON.stringify(r.metadata?.vulnerabilities)); for (const [n,v] of Object.entries(r.vulnerabilities||{})) if(['high','critical'].includes(v.severity)) console.log(n,v.severity,JSON.stringify(v.fixAvailable))"
+          cat pnpm-audit.json
           exit "$code"
       - name: Go vulnerability scan
         id: govuln
@@ -148,14 +151,14 @@ jobs:
         with:
           name: security-reports
           path: |
-            npm-audit.json
+            pnpm-audit.json
             go-vuln.txt
       - name: Security gate
         if: always()
         env:
-          NPM_RESULT: ${{ steps.npm.outcome }}
+          PNPM_RESULT: ${{ steps.pnpm.outcome }}
           GO_RESULT: ${{ steps.govuln.outcome }}
-        run: test "$NPM_RESULT" = success && test "$GO_RESULT" = success
+        run: test "$PNPM_RESULT" = success && test "$GO_RESULT" = success
   s3-integration:
     runs-on: ubuntu-latest
     steps:
@@ -187,6 +190,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -194,8 +198,7 @@ jobs:
         with:
           go-version: '1.27.5'
           cache-dependency-path: server/go.sum
-      - run: npm install -g npm@11.12.1
-      - run: npm ci && npm run build
+      - run: pnpm install --frozen-lockfile && pnpm build
       - run: bash packaging/build-linux.sh
       - name: Verify official fnpack
         run: |

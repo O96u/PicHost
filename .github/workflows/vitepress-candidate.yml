@@ -20,6 +20,7 @@ jobs:
       VITEPRESS_CHANNEL: ${{ matrix.channel }}
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -27,24 +28,22 @@ jobs:
         with:
           go-version: '1.27.5'
           cache-dependency-path: server/go.sum
-      - run: npm install -g npm@11.12.1
       - name: Resolve documentation-only upgrade
         run: |
-          npm view vitepress dist-tags --json
-          npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit "vitepress@$VITEPRESS_CHANNEL"
-          node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package-lock.json")); for (const [k,v] of Object.entries(p.packages)) if (/(^|\/)node_modules\/(vite|vitepress)$/.test(k)) console.log(k,v.version)'
+          pnpm view vitepress dist-tags --json
+          pnpm add --save-dev --save-exact --lockfile-only --ignore-scripts "vitepress@$VITEPRESS_CHANNEL"
           git diff --stat
           mkdir -p candidate-results
-          git diff -- package.json package-lock.json > candidate-results/dependency.patch
-          cp package.json package-lock.json candidate-results/
+          git diff -- package.json pnpm-lock.yaml > candidate-results/dependency.patch
+          cp package.json pnpm-lock.yaml candidate-results/
       - name: Install candidate and validate both builds
         run: |
-          npm ci
-          npm run lint
-          npm run typecheck
-          npm test
-          npm run build
-          npm run docs:build
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+          pnpm docs:build
           test -f docs-site/.vitepress/dist/index.html
           test -f docs-site/.vitepress/dist/en/index.html
       - name: Build embedded Go application
@@ -55,8 +54,10 @@ jobs:
       - name: Install isolated browser tooling
         run: |
           export PLAYWRIGHT_ROOT="$RUNNER_TEMP/browser-tools"
-          npm install --prefix "$PLAYWRIGHT_ROOT" --no-audit --no-fund playwright@1.56.1
-          "$PLAYWRIGHT_ROOT/node_modules/.bin/playwright" install --with-deps chromium
+          mkdir -p "$PLAYWRIGHT_ROOT"
+          printf '{"private":true,"dependencies":{"playwright":"1.56.1"}}\n' > "$PLAYWRIGHT_ROOT/package.json"
+          pnpm --dir "$PLAYWRIGHT_ROOT" install --no-frozen-lockfile
+          pnpm --dir "$PLAYWRIGHT_ROOT" exec playwright install --with-deps chromium
       - name: Browser regression
         run: |
           export PLAYWRIGHT_ROOT="$RUNNER_TEMP/browser-tools"
@@ -67,14 +68,14 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:6892/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:6892/api/health
           node tests/browser.mjs
-      - name: Strict npm security gate
+      - name: Strict pnpm security gate
         if: always()
         run: |
           mkdir -p candidate-results
           set +e
-          npm audit --audit-level=high --json > candidate-results/npm-audit.json
+          pnpm audit --audit-level high --json > candidate-results/pnpm-audit.json
           code=$?
-          node -e 'const r=require("./candidate-results/npm-audit.json"); console.log(r.metadata?.vulnerabilities); for (const [n,v] of Object.entries(r.vulnerabilities||{})) if (["high","critical"].includes(v.severity)) console.log(n,v.severity,JSON.stringify(v.via),JSON.stringify(v.fixAvailable))'
+          cat candidate-results/pnpm-audit.json
           exit "$code"
       - uses: actions/upload-artifact@v4
         if: always()

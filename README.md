@@ -21,15 +21,16 @@ docker compose up -d --build
 
 ## 开发与打包
 
-Node.js 22、npm 11、Go 1.27.5（构建基线）。
+Node.js 22、pnpm 10.34.10、Go 1.27.5（构建基线）。
 
 ```sh
-npm ci
-npm run build
+npm install -g pnpm@10.34.10
+pnpm install --frozen-lockfile
+pnpm build
 bash packaging/build-linux.sh
 ```
 
-输出 Linux AMD64 / ARM64 压缩包及 SHA256SUMS。开发时先在 server/ 运行 go run -mod=readonly -tags nodynamic .，根目录再运行 npm run dev。原生运行不需要 Node.js。
+输出 Linux AMD64 / ARM64 压缩包及 SHA256SUMS。开发时先在 server/ 运行 go run -mod=readonly -tags nodynamic .，根目录再运行 pnpm dev。原生运行不需要 Node.js。
 
 飞牛：安装官方 fnpack 后运行 bash packaging/build-fpk.sh amd64 --nosign（或 arm64），得到未签名测试包。独立应用 pichost-v2、端口 6893；签名与真实设备安装仍待验证。
 

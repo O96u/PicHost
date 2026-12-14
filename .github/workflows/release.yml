@@ -13,10 +13,11 @@ jobs:
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: npm
+          cache: pnpm
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
@@ -34,11 +35,10 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           test "$GITHUB_REF_NAME" = "v$VERSION"
           grep -Fq "const version = \"$VERSION\"" server/main.go
-      - run: npm install -g npm@11.12.1
-      - run: npm ci
-      - run: npm run lint && npm run typecheck && npm test
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint && pnpm typecheck && pnpm test
       - run: cd server && go vet -mod=readonly -tags nodynamic ./... && go test -mod=readonly -race -tags nodynamic ./...
-      - run: npm run build
+      - run: pnpm build
       - name: Build native Linux archives
         run: bash packaging/build-linux.sh
       - uses: actions/upload-artifact@v4

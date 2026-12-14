@@ -5,8 +5,13 @@
   "lockFileMaintenance": {
     "enabled": true
   },
-  "packageRules": [{
-    "matchDepTypes": ["resolutions"],
-    "enabled": false
-  }]
+  "packageRules": [
+    {
+      "matchDepTypes": [
+        "overrides",
+        "resolutions"
+      ],
+      "enabled": false
+    }
+  ]
 }

@@ -12,7 +12,7 @@ docker compose up -d --build
 
 Open http://127.0.0.1:6893 and create an administrator. Isolated volume pichost-v2, UID/GID 10001, loopback-only port mapping. Do not expose setup publicly.
 
-Build with Node 22, npm 11 and Go 1.27.5: npm ci, npm run build, bash packaging/build-linux.sh. Development: go run -mod=readonly -tags nodynamic . in server/, then npm run dev from the root. Native runtime requires no Node.js.
+Build with Node 22, pnpm 10.34.10 and Go 1.27.5 (install pnpm once with `npm install -g pnpm@10.34.10`): pnpm install --frozen-lockfile, pnpm build, bash packaging/build-linux.sh. Development: go run -mod=readonly -tags nodynamic . in server/, then pnpm dev from the root. Native runtime requires no Node.js.
 
 fnOS: bash packaging/build-fpk.sh amd64 --nosign (or arm64) with official fnpack. Unsigned test packages use pichost-v2 and port 6893; signing and real-device validation remain pending.
 

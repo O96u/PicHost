@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
 WORKDIR /src
-RUN npm install -g npm@11.12.1
+RUN npm install -g pnpm@10.34.10
 COPY . .
-RUN npm ci && npm run build
+RUN pnpm install --frozen-lockfile && pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS server
 ARG TARGETOS
