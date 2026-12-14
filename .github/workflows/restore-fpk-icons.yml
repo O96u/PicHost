@@ -1,0 +1,59 @@
+name: Restore original PicHost icons
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/restore-fpk-icons.yml']
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Extract original release assets only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v1.4.5 --pattern pichost-1.4.5.fpk --dir "$RUNNER_TEMP"
+          echo 'd9daf7bdf40e967d0b54773390c80b43829a40eb87617a6fcc7cdfd78428cfd9  '"$RUNNER_TEMP/pichost-1.4.5.fpk" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/pichost-1.4.5.fpk" <<'PY'
+          import io, pathlib, struct, sys, tarfile
+          out = pathlib.Path("packaging/fnos/icons")
+          out.mkdir(parents=True, exist_ok=True)
+          with tarfile.open(sys.argv[1], "r:*") as f:
+              members = {m.name.lstrip("./"): m for m in f.getmembers()}
+              for name, size in (("ICON.PNG",64), ("ICON_256.PNG",256)):
+                  member = members[name]
+                  assert member.isfile() and member.size < 1048576
+                  data = f.extractfile(member).read()
+                  assert data[:8] == b"\x89PNG\r\n\x1a\n"
+                  assert struct.unpack(">II",data[16:24]) == (size,size)
+                  assert data[25] == 6, "expected RGBA"
+                  (out/name).write_bytes(data)
+          PY
+          sha256sum packaging/fnos/icons/*.PNG
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-pichost-icons
+          path: packaging/fnos/icons/*.PNG
+          if-no-files-found: error
+  save:
+    needs: restore
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: original-pichost-icons
+          path: packaging/fnos/icons
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add packaging/fnos/icons
+          git commit -m 'restore: original PicHost fnOS icons from v1.4.5'
+          git push origin HEAD:refs/heads/ci/restore-icons-${GITHUB_RUN_ID}
