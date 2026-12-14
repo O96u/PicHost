@@ -88,7 +88,7 @@ function formatTime(value: string) {
 </script>
 
 <template>
-  <section class="overflow-hidden rounded-xl border border-default bg-elevated">
+  <section class="min-w-0 overflow-hidden rounded-xl border border-default bg-elevated">
     <header class="flex items-center justify-between gap-3 border-b border-default/50 px-4 py-4 sm:px-5">
       <div>
         <h3 class="text-sm font-semibold">
@@ -120,7 +120,8 @@ function formatTime(value: string) {
 
     <div
       v-else
-      class="overflow-x-auto"
+      class="max-w-full overflow-x-auto overscroll-x-contain"
+      data-testid="backup-job-scroll"
     >
       <table class="w-full min-w-[800px] text-left text-sm">
         <thead>
@@ -166,7 +167,7 @@ function formatTime(value: string) {
             <td class="max-w-xs px-4 py-3.5 sm:px-5">
               <p
                 v-if="jobMessage(job)"
-                class="line-clamp-2 text-xs leading-relaxed"
+                class="line-clamp-2 text-xs leading-relaxed break-all"
                 :class="job.status === 'failed' ? 'text-error' : 'text-muted'"
                 :title="jobMessage(job)"
               >

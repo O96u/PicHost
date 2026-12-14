@@ -18,7 +18,7 @@ const { formatFileSize } = useFileSize()
 </script>
 
 <template>
-  <article class="flex h-full flex-col rounded-xl border border-default bg-elevated p-4 sm:p-5">
+  <article class="flex h-full min-w-0 flex-col rounded-xl border border-default bg-elevated p-4 sm:p-5">
     <div class="flex items-start gap-3">
       <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         <UIcon

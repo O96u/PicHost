@@ -210,7 +210,7 @@ function confirmSync() {
 
 <template>
   <article
-    class="flex h-full flex-col rounded-xl border bg-elevated p-4 transition-colors sm:p-5"
+    class="flex h-full min-w-0 flex-col rounded-xl border bg-elevated p-4 transition-colors sm:p-5"
     :class="highlighted ? 'border-primary ring-2 ring-primary/25' : 'border-default'"
   >
     <div class="flex items-start gap-3">
@@ -243,7 +243,7 @@ function confirmSync() {
         v-else
         class="flex flex-1 flex-col space-y-3"
       >
-        <div class="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
+        <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end">
           <div class="space-y-1.5">
             <label class="text-xs text-muted">{{ t('storage.backup.syncFrom') }}</label>
             <USelect

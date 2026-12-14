@@ -11,14 +11,17 @@ const tr = (zh: string, en: string) => locale.value === 'zh-CN' ? zh : en
 const sitePassword = ref('')
 const sitePackage = ref('')
 const remoteBackend = ref('')
-const advancedBusy = ref(false)
+const advancedOperation = ref<'export' | 'verify' | 'copy' | 'audit' | 'database' | null>(null)
+const advancedBusy = computed(() => advancedOperation.value !== null)
 const passwordBytes = computed(() => new TextEncoder().encode(sitePassword.value).length)
+const validPassword = computed(() => passwordBytes.value >= 12 && passwordBytes.value <= 256)
 const remoteOptions = computed(() => props.backends.filter(b => b.type === 's3' && b.enabled).map(b => ({ label: b.name, value: b.id })))
 const report = ref('')
 const reportOpen = ref(false)
 const encryptedPackages = computed(() => packages.value.filter(p => p.name.endsWith('.age')).map(p => ({ label: p.name, value: p.name })))
-async function advancedJob(path: string, body: Record<string, unknown> = {}) {
-  advancedBusy.value = true
+async function advancedJob(path: string, body: Record<string, unknown>, operation: 'export' | 'copy' | 'audit' | 'database') {
+  if (advancedDisabled.value) return
+  advancedOperation.value = operation
   try {
     await $fetch(path, { method: 'POST', body })
     await loadJobs({ page: 1 })
@@ -26,16 +29,18 @@ async function advancedJob(path: string, body: Record<string, unknown> = {}) {
   } catch {
     toast.add({ title: tr('任务启动失败', 'Job failed to start'), color: 'error' })
   } finally {
-    advancedBusy.value = false
+    advancedOperation.value = null
   }
 }
 async function exportSite() {
+  if (advancedDisabled.value || !validPassword.value) return
   const password = sitePassword.value
   sitePassword.value = ''
-  await advancedJob('/api/admin/backup/site-export', { password })
+  await advancedJob('/api/admin/backup/site-export', { password }, 'export')
 }
 async function previewSite() {
-  advancedBusy.value = true
+  if (advancedDisabled.value || !validPassword.value || !sitePackage.value) return
+  advancedOperation.value = 'verify'
   try {
     const result = await $fetch('/api/admin/backup/site-preview', { method: 'POST', body: { archiveName: sitePackage.value, password: sitePassword.value } })
     report.value = JSON.stringify(result, null, 2)
@@ -44,7 +49,7 @@ async function previewSite() {
     toast.add({ title: tr('验证失败', 'Validation failed'), color: 'error' })
   } finally {
     sitePassword.value = ''
-    advancedBusy.value = false
+    advancedOperation.value = null
   }
 }
 const toast = useToast()
@@ -86,6 +91,19 @@ const exportBusy = computed(() => activeJob.value?.type === 'full_export')
 const restoreBusy = computed(() => activeJob.value?.type === 'full_restore')
 const syncBusy = computed(() => activeJob.value?.type === 'backend_sync')
 const anyJobBusy = computed(() => Boolean(activeJob.value))
+const advancedDisabled = computed(() => anyJobBusy.value || advancedBusy.value || jobsLoading.value)
+
+watch(encryptedPackages, (items) => {
+  if (!items.some(item => item.value === sitePackage.value)) sitePackage.value = ''
+})
+watch(remoteOptions, (items) => {
+  if (!items.some(item => item.value === remoteBackend.value)) remoteBackend.value = ''
+})
+
+async function copySite() {
+  if (!encryptedPackages.value.some(item => item.value === sitePackage.value) || !remoteOptions.value.some(item => item.value === remoteBackend.value)) return
+  await advancedJob('/api/admin/backup/remote-copy', { archiveName: sitePackage.value, backendId: remoteBackend.value }, 'copy')
+}
 
 onMounted(async () => {
   try {
@@ -114,6 +132,7 @@ function applySyncDraft(draft: SyncDraft) {
 defineExpose({ applySyncDraft })
 
 async function onExport() {
+  if (advancedBusy.value) return
   await createExport()
 }
 
@@ -122,6 +141,7 @@ async function onRestore(input: {
   archiveName?: string
   conflictMode: 'skip' | 'overwrite'
 }) {
+  if (advancedBusy.value) return
   await confirmRestore(input)
 }
 
@@ -135,6 +155,7 @@ async function onSync(body: {
   deleteSource: boolean
   setDefault: boolean
 }) {
+  if (advancedBusy.value) return
   await startSync(body)
 }
 
@@ -168,7 +189,7 @@ async function onViewJob(job: BackupJobItem) {
 <template>
   <section
     ref="panelRef"
-    class="scroll-mt-20 space-y-4 border-t border-default pt-5"
+    class="min-w-0 scroll-mt-20 space-y-5 border-t border-default pt-5"
   >
     <header>
       <h2 class="text-base font-semibold">
@@ -179,14 +200,14 @@ async function onViewJob(job: BackupJobItem) {
       </p>
     </header>
 
-    <div class="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-3">
+    <div class="grid min-w-0 grid-cols-1 items-stretch gap-4 xl:grid-cols-3">
       <StorageBackupExportCard
         class="h-full"
         :estimate="estimate"
         :loading="loadingEstimate"
         :busy="exportBusy"
         :active-job="exportBusy ? activeJob : null"
-        :disabled="anyJobBusy && !exportBusy"
+        :disabled="advancedBusy || (anyJobBusy && !exportBusy)"
         @export="onExport"
       />
       <StorageBackupRestoreCard
@@ -196,7 +217,7 @@ async function onViewJob(job: BackupJobItem) {
         :busy="anyJobBusy"
         :restore-busy="restoreBusy"
         :active-job="restoreBusy ? activeJob : null"
-        :disabled="anyJobBusy && !restoreBusy"
+        :disabled="advancedBusy || (anyJobBusy && !restoreBusy)"
         :preview-restore="previewRestore"
         @restore="onRestore"
       />
@@ -208,7 +229,7 @@ async function onViewJob(job: BackupJobItem) {
         :highlighted="syncHighlighted"
         :busy="syncBusy"
         :active-job="syncBusy ? activeJob : null"
-        :disabled="anyJobBusy && !syncBusy"
+        :disabled="advancedBusy || (anyJobBusy && !syncBusy)"
         :preview-sync="previewSync"
         @sync="onSync"
       />
@@ -216,127 +237,37 @@ async function onViewJob(job: BackupJobItem) {
 
     <section
       v-if="estimate?.scope === 'images-and-index'"
-      class="space-y-4 rounded-xl border border-default bg-elevated/40 p-4 sm:p-5"
+      class="min-w-0 space-y-4"
+      data-testid="advanced-backup"
     >
-      <header class="flex items-start gap-3">
-        <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <UIcon
-            name="i-lucide-shield-check"
-            class="size-5"
-          />
-        </span>
-        <div>
-          <h3 class="font-semibold">
-            {{ tr('加密整站备份与数据检查', 'Encrypted site backup and data checks') }}
-          </h3>
-          <p class="mt-1 text-xs leading-relaxed text-muted">
-            {{ tr('备份包含账户、配置、密钥及回收站。恢复时须停止服务，并使用离线 restore-site 命令恢复到不存在的新目录。', 'Includes accounts, settings, keys and trash. Stop the service and restore offline using restore-site into a nonexistent directory.') }}
-          </p>
-        </div>
+      <header>
+        <h2 class="text-base font-semibold">
+          {{ tr('加密备份与数据检查', 'Encrypted backups & data checks') }}
+        </h2>
+        <p class="mt-1 text-sm text-muted">
+          {{ tr('整站数据保护、远程备份及完整性检查', 'Site protection, remote backups and integrity checks') }}
+        </p>
       </header>
-
-      <div class="grid gap-4 lg:grid-cols-2">
-        <section class="space-y-3 rounded-lg border border-default bg-default p-4">
-          <h4 class="text-sm font-semibold">
-            {{ tr('创建与验证备份', 'Create & verify backups') }}
-          </h4>
-          <UFormField
-            :label="tr('备份密码', 'Backup password')"
-            :description="tr('至少 12 字节，密码不会保存。请妥善保管。', 'At least 12 bytes; not stored. Keep it safe.')"
-          >
-            <UInput
-              v-model="sitePassword"
-              type="password"
-              autocomplete="new-password"
-              :placeholder="tr('输入备份密码', 'Enter backup password')"
-              class="w-full"
-            />
-          </UFormField>
-          <UButton
-            icon="i-lucide-lock"
-            :disabled="anyJobBusy || advancedBusy || passwordBytes < 12 || passwordBytes > 256"
-            :label="tr('创建加密备份', 'Create encrypted backup')"
-            @click="exportSite"
-          />
-          <div class="space-y-3 border-t border-default pt-3">
-            <UFormField :label="tr('选择已有备份', 'Select an existing backup')">
-              <USelect
-                v-model="sitePackage"
-                :items="encryptedPackages"
-                :disabled="!encryptedPackages.length"
-                :placeholder="tr('选择加密备份', 'Select encrypted backup')"
-                class="w-full"
-              />
-            </UFormField>
-            <p
-              v-if="!encryptedPackages.length"
-              class="text-xs text-muted"
-            >
-              {{ tr('暂无加密备份，请先创建。', 'No encrypted backups yet. Create one first.') }}
-            </p>
-            <UButton
-              icon="i-lucide-shield-check"
-              variant="outline"
-              :disabled="anyJobBusy || advancedBusy || !sitePackage || passwordBytes < 12 || passwordBytes > 256"
-              :label="tr('验证备份', 'Verify backup')"
-              @click="previewSite"
-            />
-          </div>
-        </section>
-
-        <section class="space-y-3 rounded-lg border border-default bg-default p-4">
-          <h4 class="text-sm font-semibold">
-            {{ tr('远程备份与数据检查', 'Remote backup & data checks') }}
-          </h4>
-          <UFormField
-            :label="tr('目标 S3 存储', 'Target S3 storage')"
-            :description="tr('复制左侧选中的加密备份，不会删除本地备份。', 'Copy the selected encrypted backup without removing the local copy.')"
-          >
-            <USelect
-              v-model="remoteBackend"
-              :items="remoteOptions"
-              :disabled="!remoteOptions.length"
-              :placeholder="tr('选择目标 S3', 'Select target S3')"
-              class="w-full"
-            />
-          </UFormField>
-          <p
-            v-if="!remoteOptions.length"
-            class="text-xs text-muted"
-          >
-            {{ tr('请先添加并启用 S3 兼容存储。', 'Add and enable an S3-compatible backend first.') }}
-          </p>
-          <UButton
-            icon="i-lucide-cloud-upload"
-            variant="outline"
-            :disabled="anyJobBusy || advancedBusy || !sitePackage || !remoteBackend"
-            :label="tr('复制到 S3', 'Copy to S3')"
-            @click="advancedJob('/api/admin/backup/remote-copy', { archiveName: sitePackage, backendId: remoteBackend })"
-          />
-          <div class="space-y-3 border-t border-default pt-3">
-            <p class="text-xs leading-relaxed text-muted">
-              {{ tr('核对图片索引与文件，检查并优化数据库。结果可在最近任务中查看。', 'Check image index and files, and check and optimize the database. View results in recent jobs.') }}
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <UButton
-                color="neutral"
-                icon="i-lucide-list-checks"
-                variant="outline"
-                :disabled="anyJobBusy || advancedBusy"
-                :label="tr('检查图片一致性', 'Audit images')"
-                @click="advancedJob('/api/admin/storage/audit')"
-              />
-              <UButton
-                color="neutral"
-                icon="i-lucide-database"
-                variant="outline"
-                :disabled="anyJobBusy || advancedBusy"
-                :label="tr('检查数据库', 'Check database')"
-                @click="advancedJob('/api/admin/backup/database-check', { optimize: true })"
-              />
-            </div>
-          </div>
-        </section>
+      <div class="grid min-w-0 grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+        <StorageEncryptedBackupCard
+          v-model:password="sitePassword"
+          v-model:archive-name="sitePackage"
+          :packages="encryptedPackages"
+          :disabled="advancedDisabled"
+          :operation="advancedOperation"
+          @export="exportSite"
+          @verify="previewSite"
+        />
+        <StorageRemoteBackupCheckCard
+          v-model:backend-id="remoteBackend"
+          :archive-name="sitePackage"
+          :options="remoteOptions"
+          :disabled="advancedDisabled"
+          :operation="advancedOperation"
+          @copy="copySite"
+          @audit="advancedJob('/api/admin/storage/audit', {}, 'audit')"
+          @database-check="advancedJob('/api/admin/backup/database-check', { optimize: true }, 'database')"
+        />
       </div>
     </section>
     <UModal

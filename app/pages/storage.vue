@@ -337,7 +337,7 @@ watch(isAuthenticated, async (authed) => {
         />
       </div>
 
-      <section class="mt-5 space-y-5">
+      <section class="mt-5 min-w-0 space-y-5">
         <UAlert
           v-if="storageData?.envOverride"
           color="warning"
@@ -370,7 +370,7 @@ watch(isAuthenticated, async (authed) => {
             :description="t('storage.defaultStorageTip', { name: defaultBackendName })"
           />
 
-          <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
             <StorageBackendCard
               v-for="backend in storageData.backends"
               :key="backend.id"
@@ -394,8 +394,6 @@ watch(isAuthenticated, async (authed) => {
             ref="backupPanelRef"
             :backends="storageData.backends"
           />
-
-          <StorageSupportedBackends />
         </template>
       </section>
     </AppShell>

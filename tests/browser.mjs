@@ -144,6 +144,37 @@ try {
   await anonymous.close()
   await request('/api/user/api-token', { method: 'DELETE' })
   // Check the actual rendered mobile viewport and both color modes.
+  // Exercise the new cards at narrow mobile widths without changing backup APIs.
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto(base + '/storage')
+    const encrypted = page.getByTestId('encrypted-backup-card')
+    const remote = page.getByTestId('remote-backup-card')
+    await encrypted.waitFor()
+    await remote.waitFor()
+    const first = await encrypted.boundingBox()
+    const second = await remote.boundingBox()
+    assert.ok(first && second && second.y >= first.y + first.height - 1, 'mobile backup cards should stack')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), 'mobile storage horizontal overflow: ' + width)
+    assert.ok(await page.getByTestId('encrypted-backup-create').isDisabled())
+    assert.ok(await page.getByTestId('encrypted-backup-verify').isDisabled())
+    assert.ok(await page.getByTestId('remote-backup-copy').isDisabled())
+    await page.getByTestId('encrypted-backup-password').fill('short')
+    assert.ok(await page.getByTestId('encrypted-backup-create').isDisabled())
+    await page.getByTestId('encrypted-backup-password').fill('mobile-test-password')
+    await page.getByTestId('encrypted-backup-create').waitFor()
+    assert.ok(await page.getByTestId('encrypted-backup-create').isEnabled())
+    await page.getByTestId('encrypted-backup-password').fill('')
+    if (width === 390) {
+      const audited = page.waitForResponse(r => r.url().endsWith('/api/admin/storage/audit') && r.request().method() === 'POST')
+      await page.getByTestId('backup-audit').click()
+      assert.ok((await audited).ok())
+      await page.getByTestId('backup-job-scroll').waitFor()
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), 'mobile task table must not overflow the page')
+    }
+    await page.screenshot({ path: 'browser-results/storage-mobile-' + width + '.png', fullPage: true })
+  }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(base + '/gallery')
