@@ -1,0 +1,25 @@
+# Docker deployment
+
+Use Docker Compose on a NAS or Linux host. Back up incompatible legacy data and use a dedicated volume.
+
+## 1. Start
+
+```sh
+git clone https://github.com/O96u/PicHost.git
+cd PicHost
+docker compose up -d --build
+```
+
+The repository Compose maps host loopback port 6893 to container port 6892, persists data in a dedicated named volume, and runs with UID/GID 10001. Grant permissions before using bind mounts.
+
+## 2. Setup
+
+Open http://127.0.0.1:6893 and create the administrator. Adjust host binding for LAN access only when appropriate. Do not expose an uninitialized instance publicly.
+
+## 3. Maintain
+
+See [Configuration](./configuration.md), [Reverse proxy](./reverse-proxy.md) and [Storage](./storage.md). Back up before upgrades; keep the data volume when recreating containers. View logs with:
+
+```sh
+docker compose logs -f pichost
+```

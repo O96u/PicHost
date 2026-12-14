@@ -4,6 +4,52 @@
     "items": [
       {
         "type": "text",
+        "field": "wizard_admin_username",
+        "label": "管理员账号",
+        "initValue": "admin",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入管理员账号"
+          },
+          {
+            "pattern": "^[a-zA-Z0-9_]{3,32}$",
+            "message": "3–32 位字母、数字或下划线"
+          }
+        ]
+      },
+      {
+        "type": "password",
+        "field": "wizard_admin_password",
+        "label": "管理员密码",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入密码"
+          },
+          {
+            "min": 8,
+            "message": "密码至少 8 位"
+          },
+          {
+            "max": 256,
+            "message": "密码最多 256 位"
+          }
+        ]
+      },
+      {
+        "type": "password",
+        "field": "wizard_admin_password_confirm",
+        "label": "确认密码",
+        "rules": [
+          {
+            "required": true,
+            "message": "请再次输入密码"
+          }
+        ]
+      },
+      {
+        "type": "text",
         "field": "wizard_admin_port",
         "label": "管理后台端口",
         "initValue": "6892",
@@ -20,7 +66,7 @@
       },
       {
         "type": "tips",
-        "helpText": "端口范围 1024–65535。安装后从桌面打开图床，在网页初始化管理员；初始化前不要暴露公网。v1 请先备份并卸载。已有 v2 数据及端口配置将保留。"
+        "helpText": "端口范围 1024–65535。安装后直接登录。数据位于飞牛选择的应用存储空间；外部图片目录请在授权后于后台配置。旧版请先备份并卸载；重装保留已有管理员及数据。"
       }
     ]
   }

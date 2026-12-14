@@ -40,6 +40,10 @@ func (a *app) createSession(w http.ResponseWriter,r *http.Request,u *user)error{
 func (a *app) status(w http.ResponseWriter,r *http.Request){
  jsonOut(w,200,M{"initialized":a.initialized(),"allowRegistration":a.setting("allow_registration","false")=="true","legacyMode":false,"needsMigration":false,"adminSecretConfigured":false,"apiUploadTokenConfigured":true,"loginVerification":a.verificationPublic(),"user":a.current(r)})
 }
+func writeInitialSettings(tx *sql.Tx,b authBody)error{
+ for k,v:=range map[string]string{"allow_registration":fmt.Sprint(b.AllowRegistration),"siteBaseUrl":strings.TrimRight(b.SiteBaseURL,"/"),"imageBaseUrl":strings.TrimRight(b.ImageBaseURL,"/"),"domainSeparation":fmt.Sprint(b.DomainSeparation)}{if _,e:=tx.Exec(settingSQL,k,v);e!=nil{return e}}
+ return nil
+}
 func (a *app) account(w http.ResponseWriter,r *http.Request,b authBody,setup bool){
  b.Username=strings.TrimSpace(b.Username)
  if !usernamePattern.MatchString(b.Username)||!validPassword(b.Password){bad(w,"Username or password is invalid");return}
@@ -57,7 +61,7 @@ func (a *app) account(w http.ResponseWriter,r *http.Request,b authBody,setup boo
  res,e:=tx.Exec("INSERT INTO users(username,password_hash,role) VALUES(?,?,?)",b.Username,hash,role);if e!=nil{fail(w,409,"CONFLICT","Username unavailable");return}
  id,e:=res.LastInsertId();if e!=nil{internal(w,e);return}
  if e=initUserPolicy(tx,id,role,nil,"");e!=nil{internal(w,e);return}
- if setup{for k,v:=range map[string]string{"allow_registration":fmt.Sprint(b.AllowRegistration),"siteBaseUrl":strings.TrimRight(b.SiteBaseURL,"/"),"imageBaseUrl":strings.TrimRight(b.ImageBaseURL,"/"),"domainSeparation":fmt.Sprint(b.DomainSeparation)}{if _,e=tx.Exec(settingSQL,k,v);e!=nil{internal(w,e);return}}}
+ if setup{if e=writeInitialSettings(tx,b);e!=nil{internal(w,e);return}}
  if e=tx.Commit();e!=nil{internal(w,e);return}
  u:=&user{ID:id,Username:b.Username,Role:role};if e=a.createSession(w,r,u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
 }

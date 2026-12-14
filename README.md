@@ -1,8 +1,8 @@
-# PicHost v2
+# PicHost
 
 轻量、自托管图床。Go + SQLite 后端、Nuxt UI 前端，编译为一个独立二进制。支持本地磁盘、S3 兼容存储和 Telegram。
 
-> main 当前为 v2.0.0-beta.5，尚未正式发布。**必须全新安装**，不支持 v1 数据库或备份直接升级。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
+> 当前发布为测试版本 `v2.0.0-beta.5`。旧版数据库及备份不兼容，迁移前请备份并全新安装。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
 
 ## 功能
 
@@ -11,7 +11,7 @@
 - 多存储、健康检测、数据迁移、图片备份、加密整站备份及离线恢复。
 - 双域名分离、Referer 防盗链、滑块 / Turnstile / Cap 登录验证。
 
-## 快速开始
+## Docker 部署
 
 ```sh
 docker compose up -d --build
@@ -32,7 +32,11 @@ bash packaging/build-linux.sh
 
 输出 Linux AMD64 / ARM64 压缩包及 SHA256SUMS。开发时先在 server/ 运行 go run -mod=readonly -tags nodynamic .，根目录再运行 pnpm dev。原生运行不需要 Node.js。
 
-飞牛：原生 **PicHost图床**（注册包名 `pichost`），默认端口 6892（安装向导可配置，网页初始化管理员）。升级保留 v2 数据和端口；卸载默认保留数据。公开 FPK 使用开发者签名，支持 x86_64 / ARM64；未签名包仅供内部验证。与 v1 同包名，必须先备份、停止并卸载旧应用（不要直接覆盖升级）；v2 数据独立存放在 `TRIM_PKGVAR/data-v2`。详见 [飞牛打包与签名](packaging/README.md)。
+## 飞牛 fnOS 安装
+
+从 [Releases](https://github.com/O96u/PicHost/releases) 下载适合设备架构的开发者签名 FPK（x86_64 或 ARM64）。进入应用中心 → 手动安装，选择 FPK 和安装存储空间，填写管理员账号、密码、确认密码及后台端口（默认 6892），安装完成后从桌面打开 PicHost图床并登录。原生运行无需 Docker 或 Node.js。
+
+已安装旧版请先备份并卸载；兼容版本升级会保留数据、账号和端口。详见 [飞牛安装指南](docs-site/guide/fnos-deployment.md)。
 
 ## 文档
 

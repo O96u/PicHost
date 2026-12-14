@@ -1,4 +1,4 @@
-# v2 deployment and client integration
+# Deployment and client integration
 
 Beta builds use Go with embedded Nuxt SPA. Docker and native archives share the same Go source. Use a new data directory; v1 is archived in its own branch.
 
@@ -22,10 +22,10 @@ Maintain a release-specific `docs/releases/v<version>.md` with a short first pro
 
 ### fnOS installation and lifecycle
 
-- Install the ordinary developer-signed FPK for the correct architecture. Choose an unused administration port (1024–65535; default 6892). After installation, open the desktop entry and initialize the administrator in the web setup; passwords are never passed through fnOS wizard environment variables or persisted in a bootstrap file. Keep setup private.
+- Install the ordinary developer-signed FPK for the correct architecture. Choose an unused administration port (1024–65535; default 6892). Enter an administrator username, password and confirmation in the install wizard. The callback provisions the first administrator through the native executable using JSON on stdin, hashes the password immediately, and never stores plaintext or passes it on a command line. Reinstall preserves existing accounts. After installation, open the desktop entry and sign in.
 - To change the port, stop PicHost, open the application configuration wizard, enter an unused port, save, then start again. The port is validated and saved atomically in `TRIM_PKGETC/pichost.port`; the desktop entry is updated to match. No executable configuration is sourced. The default manifest port is advisory; startup checks the selected port. Python 3 and flock are required system utilities, not bundled runtimes.
-- v2 upgrades retain the database, local image files, backups and custom port; the upgrade callback reapplies the desktop entry. v1 direct upgrades are rejected. Backup before installing or upgrading. Reinstallation preserves existing v2 port configuration.
-- Uninstall defaults to keeping data (the package does not actively remove it; fnOS retention still requires a device test). Selecting delete explicitly removes only `TRIM_PKGVAR/data-v2`, PicHost v2 PID/log and `TRIM_PKGETC/pichost.port` after checking the app identity, canonical fnOS private paths, process state, symlinks and mounts. v1 legacy files and external/shared/cloud storage are never actively deleted. Downloaded backups are outside this scope. Failures are reported instead of claiming success.
+- Current-format upgrades retain the database, local image files, backups and custom port; the upgrade callback reapplies the desktop entry. v1 direct upgrades are rejected. Backup before installing or upgrading. Reinstallation preserves existing port configuration.
+- Uninstall defaults to keeping data (the package does not actively remove it; fnOS retention still requires a device test). Selecting delete explicitly removes only `TRIM_PKGVAR/data-v2`, PicHost PID/log and `TRIM_PKGETC/pichost.port` after checking the app identity, canonical fnOS private paths, process state, symlinks and mounts. v1 legacy files and external/shared/cloud storage are never actively deleted. Downloaded backups are outside this scope. Failures are reported instead of claiming success.
 - CI validates metadata, all four icons, executable lifecycle hooks, wizard defaults, native payload and checksums. Linux exercises install, custom port, start/stop, config, upgrade and retention; destructive tests use disposable directories. These checks do not establish app-center trust, real retention semantics or store approval.
 
 ### Developer signing and preview retention

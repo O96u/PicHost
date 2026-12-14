@@ -9,6 +9,7 @@ import shutil
 import socket
 import stat
 import sys
+import subprocess
 import tempfile
 
 APP = "pichost"
@@ -129,6 +130,26 @@ def configure(etc, var, target, action, selected, default=DEFAULT):
     print(f"PicHost 管理端口：{value}")
 
 
+def initialize_admin(var, target):
+    data = var / "data-v2"
+    if data.is_symlink() or (data.exists() and not data.is_dir()):
+        raise ValueError("应用数据目录异常")
+    username = os.environ.get("wizard_admin_username", "").strip()
+    password = os.environ.get("wizard_admin_password", "")
+    confirm = os.environ.get("wizard_admin_password_confirm", "")
+    # Existing databases are checked by the Go program itself. Never reset
+    # an administrator during reinstall or an interrupted installation.
+    if password != confirm:
+        raise ValueError("两次输入的密码不一致")
+    payload = json.dumps({"username": username, "password": password}, ensure_ascii=False)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("wizard_")}
+    result = subprocess.run([str(target / "bin" / APP), "init-admin", str(data)],
+                            input=payload, text=True, env=env, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=120)
+    if result.returncode:
+        raise ValueError("管理员初始化失败，请检查账号、密码和应用目录权限；已有数据不会被覆盖")
+
+
 def private_root(raw, app_root, kind, storage, allow_test=False):
     expected = app_root / kind
     actual = raw.resolve(strict=True)
@@ -167,7 +188,7 @@ def purge(var, etc, target, app_root=Path("/var/apps/pichost"), allow_test=False
     data = var / "data-v2"
     files = (var / "pichost.log", var / "pichost.pid", etc / "pichost.port")
     if data.is_symlink() or (data.exists() and not data.is_dir()):
-        raise ValueError("v2 数据目录异常，拒绝删除")
+        raise ValueError("应用数据目录异常，拒绝删除")
     for p in files:
         if p.is_symlink() or (p.exists() and not p.is_file()):
             raise ValueError("私有文件异常，拒绝删除")
@@ -189,7 +210,7 @@ def purge(var, etc, target, app_root=Path("/var/apps/pichost"), allow_test=False
         p.unlink(missing_ok=True)
     if data.exists() or any(p.exists() for p in files):
         raise ValueError("清理后仍有数据残留")
-    print("PicHost v2 私有数据已删除；外部存储和历史 v1 数据未清理。")
+    print("PicHost 私有数据已删除；外部存储和历史数据未清理。")
 
 
 def main():
@@ -207,7 +228,7 @@ def main():
     if action == "upgrade-preflight":
         old = os.environ.get("TRIM_OLD_APPVER", "")
         if not re.fullmatch(r"2\.[0-9]+\.[0-9]+(?:-[0-9]+|-(?:beta|rc)\.[0-9]+)?", old):
-            raise ValueError("仅支持 v2 升级；v1 请先备份并卸载，再全新安装")
+            raise ValueError("旧版数据格式不兼容，请先备份并卸载，再全新安装")
         return
     if action == "uninstall":
         choice = os.environ.get("wizard_delete_data", "no")
@@ -232,6 +253,8 @@ def main():
             purge(var, etc, target)
         elif action in ("install", "config", "upgrade"):
             configure(etc, var, target, action, os.environ.get("wizard_admin_port", ""), default)
+            if action == "install":
+                initialize_admin(var, target)
         else:
             raise ValueError("未知生命周期操作")
     finally:

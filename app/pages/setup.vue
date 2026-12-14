@@ -139,7 +139,7 @@ async function performSubmit() {
       </div>
 
       <p class="mb-5 text-xs text-muted">
-        {{ locale === 'zh-CN' ? 'v2 需要独立的新数据目录。加密整站备份请先使用离线 restore-site 命令恢复。' : 'v2 requires a new data directory. Restore encrypted site backups offline using restore-site before starting.' }}
+        {{ locale === 'zh-CN' ? '请使用独立的数据目录。加密整站备份请先使用离线 restore-site 命令恢复。' : 'Use a dedicated data directory. Restore encrypted site backups offline using restore-site before starting.' }}
       </p>
 
       <form

@@ -1,7 +1,7 @@
 ---
 layout: home
 hero:
-  name: PicHost v2
+  name: PicHost
   text: Lightweight image hosting
   tagline: Go single binary · Self-hosted · Multi-storage · Beta
   actions:

@@ -29,6 +29,11 @@ with tarfile.open(fpk, "r:gz") as outer:
         field = "wizard_delete_data" if wizard == "uninstall" else "wizard_admin_port"
         item = next(item for item in items if item.get("field") == field)
         assert item["initValue"] == ("no" if wizard == "uninstall" else "6892")
+        if wizard == "install":
+            fields = {i.get("field"): i for i in items}
+            assert fields["wizard_admin_username"]["initValue"] == "admin"
+            for key in ("wizard_admin_password", "wizard_admin_password_confirm"):
+                assert fields[key]["type"] == "password" and "initValue" not in fields[key]
     for name, size in (("ICON.PNG",64), ("ICON_256.PNG",256)):
         icon = read(name)
         assert icon == (pathlib.Path(icons) / name).read_bytes()

@@ -14,6 +14,8 @@ const zhSidebar = [
   {
     text: '部署与配置',
     items: [
+      { text: 'Docker 部署', link: '/guide/docker-deployment' },
+      { text: '飞牛 fnOS 安装', link: '/guide/fnos-deployment' },
       { text: '环境变量', link: '/guide/configuration' },
       { text: '反向代理', link: '/guide/reverse-proxy' },
       { text: '双域名分离', link: '/guide/domain-separation' },
@@ -50,6 +52,8 @@ const enSidebar = [
   {
     text: 'Deploy & configure',
     items: [
+      { text: 'Docker deployment', link: '/en/guide/docker-deployment' },
+      { text: 'fnOS installation', link: '/en/guide/fnos-deployment' },
       { text: 'Environment variables', link: '/en/guide/configuration' },
       { text: 'Reverse proxy', link: '/en/guide/reverse-proxy' },
       { text: 'Dual-domain separation', link: '/en/guide/domain-separation' },
@@ -76,7 +80,7 @@ const enSidebar = [
 
 export default defineConfig({
   base: '/PicHost/',
-  title: 'PicHost v2',
+  title: 'PicHost',
   description: '自托管图床文档 · Self-hosted image hosting docs',
   head: [['link', { rel: 'icon', href: '/PicHost/favicon.ico' }]],
   locales: {

@@ -1,7 +1,7 @@
 ---
 layout: home
 hero:
-  name: PicHost v2
+  name: PicHost
   text: 个人轻量图床
   tagline: Go 单二进制 · 自托管 · 多存储 · Beta 测试
   actions:

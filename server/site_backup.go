@@ -168,6 +168,7 @@ func restoreSite(ctx context.Context,path,target,password string)error{
  return os.Rename(temp,target)
 }
 func offlineCommand(args []string)error{
+ if len(args)>0&&args[0]=="init-admin"{return initAdminCommand(args)}
  if len(args)!=3||args[0]!="restore-site"{return errors.New("Usage: pichost restore-site ARCHIVE NEW_DATA_DIRECTORY (password on stdin)")}
  raw,e:=bufio.NewReader(io.LimitReader(os.Stdin,258)).ReadString('\n');if e!=nil&&e!=io.EOF{return e};password:=strings.TrimRight(raw,"\r\n");if !backupPassword(password){return errors.New("Invalid backup password")}
  return restoreSite(context.Background(),args[1],args[2],password)
