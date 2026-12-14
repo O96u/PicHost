@@ -21,7 +21,7 @@
 
 从 [Releases](https://github.com/O96u/PicHost/releases) 正文的快捷下载入口选择设备架构。测试版仅供飞牛测试，请先备份数据；Docker 用户使用正式版。历史已发布镜像不删除。内部 Docker 构建、Linux 和安全验收继续执行。
 
-问题反馈请使用 [Issue 提交模板](https://github.com/O96u/PicHost/issues/new/choose)，先阅读官网文档、搜索已有问题，并提供版本、环境、复现步骤及脱敏日志；不要公开 Token、密码或私有访问链接。
+问题反馈请使用 [Issue 提交模板](https://github.com/O96u/PicHost/issues/new/choose)，先阅读官网文档、搜索已有问题，Bug 反馈只需填写版本、部署方式和问题描述，环境、复现细节及脱敏日志按需补充；不要公开 Token、密码或私有访问链接。
 
 ## Docker 部署
 

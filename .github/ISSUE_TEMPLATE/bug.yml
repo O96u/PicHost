@@ -1,27 +1,20 @@
 name: Bug 反馈 / Bug report
-description: 报告可复现的功能异常、崩溃或升级问题 / Report a reproducible problem
+description: 反馈功能异常、崩溃或升级问题 / Report a problem
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        请一条 Issue 只反馈一个问题。不要公开 API Token、密码、存储密钥、Cookie、完整数据库或私人图片链接。
-        Please report one problem per issue and redact all credentials and private data.
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: 提交前确认 / Checklist
-      options:
-        - label: 已查阅文档并搜索已有 Issues / I checked the docs and existing issues.
-          required: true
-        - label: 已删除敏感信息 / I removed sensitive data.
-          required: true
+        提交前建议先[查阅文档](https://muxui.com/projects/pichost)并搜索已有 Issues，一条 Issue 只反馈一个问题。
+        请勿公开 API Token、密码、存储密钥、Cookie 或私人图片链接。
+        Please check the docs and existing issues first. Report one problem per issue and redact secrets.
   - type: input
     id: version
     attributes:
       label: PicHost 版本 / Version
-      placeholder: "例如 / e.g. v2.0.0-rc.1"
+      placeholder: "例如 / e.g. v2.0.0-beta.10"
+      description: 不清楚时可填写未知 / Enter unknown if unavailable.
     validations:
       required: true
   - type: dropdown
@@ -32,51 +25,23 @@ body:
         - fnOS FPK
         - Docker / Compose
         - Linux 原生 / Native
-        - 其他 / Other
+        - 其他或未知 / Other or unknown
     validations:
       required: true
-  - type: input
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题描述 / Problem description
+      description: 说明遇到的问题，方便的话附上复现步骤和预期结果。 / Describe the problem; include reproduction steps and expected behavior if possible.
+    validations:
+      required: true
+  - type: textarea
     id: environment
     attributes:
-      label: 环境 / Environment
-      description: 系统及版本、CPU 架构、浏览器、存储类型、反代/CDN（如适用） / OS, CPU architecture, browser, storage and reverse proxy/CDN as applicable.
-    validations:
-      required: true
-  - type: dropdown
-    id: upgrade
-    attributes:
-      label: 安装或升级 / Installation or upgrade
-      options:
-        - 全新安装 / Fresh install
-        - 升级 / Upgrade
-        - 不适用 / Not applicable
-    validations:
-      required: true
-  - type: input
-    id: previous
-    attributes:
-      label: 升级前版本（如适用） / Previous version (if applicable)
-  - type: textarea
-    id: reproduction
-    attributes:
-      label: 复现步骤 / Steps to reproduce
-      placeholder: "1. ...\n2. ...\n3. ..."
-    validations:
-      required: true
-  - type: textarea
-    id: actual
-    attributes:
-      label: 实际结果 / Actual behavior
-    validations:
-      required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: 预期结果 / Expected behavior
-    validations:
-      required: true
+      label: 环境与升级信息（选填） / Environment and upgrade details (optional)
+      description: 系统版本、CPU 架构、浏览器、存储类型、反代/CDN 或升级前版本，按需填写。 / OS, architecture, browser, storage, proxy/CDN or previous version as applicable.
   - type: textarea
     id: logs
     attributes:
-      label: 脱敏日志、截图及补充信息 / Redacted logs, screenshots and context
-      description: 如可提供，附错误信息、截图或容器日志；请勿上传真实数据备份。 / Optional, never upload actual data backups.
+      label: 日志、截图及补充信息（选填） / Logs, screenshots and context (optional)
+      description: 请先脱敏，不要上传真实数据备份。 / Redact sensitive information; never upload actual data backups.

@@ -15,7 +15,7 @@ Features include drag/paste/batch uploads, original/WebP/smart processing, tags,
 
 Use the direct download links in each [Release](https://github.com/O96u/PicHost/releases). Preview packages are intended for fnOS testing; back up first. Docker users should use stable releases. Existing published images are not removed. Internal Docker, Linux and security validation still runs.
 
-Report issues using the [issue forms](https://github.com/O96u/PicHost/issues/new/choose). Read the documentation, search existing issues, and include version, environment, reproduction steps and redacted logs. Never include credentials or private URLs.
+Report issues using the [issue forms](https://github.com/O96u/PicHost/issues/new/choose). Read the documentation, search existing issues, and provide the version, deployment method and problem description. Add environment details, reproduction steps and redacted logs when available. Never include credentials or private URLs.
 
 ## Docker
 
