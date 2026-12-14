@@ -37,3 +37,9 @@ func TestClientUploadContract(t *testing.T){
 func TestVersionOrdering(t *testing.T){
  for _,v:=range []struct{candidate,current string;want bool}{{"2.0.0","2.0.0-beta.1",true},{"1.4.5","2.0.0-beta.1",false},{"2.0.0-beta.10","2.0.0-beta.2",true},{"2.0.0-beta.1","2.0.0",false}}{if newerVersion(v.candidate,v.current)!=v.want{t.Fatalf("version order: %+v",v)}}
 }
+
+func TestAPIDocumentationDeepLink(t *testing.T){
+ a,e:=newApp(t.TempDir());if e!=nil{t.Fatal(e)};defer a.db.Close();h:=a.handler()
+ for _,path:=range []string{"/api","/api/","/gallery","/settings"}{w:=invoke(h,"GET",path,"",nil);requireCode(t,w,200);if w.Header().Get("Content-Type")!="text/html; charset=utf-8"{t.Fatalf("%s did not serve SPA: %s",path,w.Header().Get("Content-Type"))}}
+ requireCode(t,invoke(h,"GET","/api/unknown","",nil),404)
+}

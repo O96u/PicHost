@@ -247,14 +247,17 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("/api/",func(w http.ResponseWriter,r *http.Request){fail(w,404,"NOT_FOUND","Unknown API endpoint")})
  root,_:=fs.Sub(webFS,"web")
  static:=http.FileServer(http.FS(root))
- m.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){
+ spa:=func(w http.ResponseWriter,r *http.Request){
   if r.Method!="GET"&&r.Method!="HEAD"{w.WriteHeader(405);return}
-  if r.URL.Path=="/api"{fail(w,404,"NOT_FOUND","Unknown API");return}
   name:=strings.TrimPrefix(r.URL.Path,"/");if name==""{name="index.html"}
   if f,e:=fs.Stat(root,name);e==nil&&!f.IsDir(){static.ServeHTTP(w,r);return}
   if strings.Contains(filepath.Base(name),".")||strings.HasPrefix(name,"_nuxt/"){http.NotFound(w,r);return}
   b,e:=fs.ReadFile(root,"index.html");if e!=nil{http.NotFound(w,r);return};w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-cache");_,_=w.Write(b)
- })
+ }
+ // The Nuxt API documentation page is /api. Do not redirect it to the API catch-all.
+ m.HandleFunc("GET /api",spa)
+ m.HandleFunc("GET /api/{$}",spa)
+ m.HandleFunc("/",spa)
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")

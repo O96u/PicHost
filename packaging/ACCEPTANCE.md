@@ -16,3 +16,5 @@ Artifacts contain test fixtures/reports and screenshots, not user data.
 First acceptance found a crash in the legacy WebP WASM runtime under Go 1.27, four reachable dependency advisories, and Playwright's unsupported Ubuntu 26.04 runner. Dependency refresh and Ubuntu 24.04 browser runner are the corrective actions; do not mark them resolved until rerun succeeds.
 
 The first MinIO image pull from Quay returned HTTP 401 before any integration requests were executed. Try the equivalent Docker Hub image; the real integration remains unverified until that job passes.
+
+Chromium reached setup, actual upload, gallery and trash operations on the first supported runner, but timed out on a later page. Source review found /api SPA navigation intercepted by the Go API prefix handler; explicitly serve that page and its trailing-slash variant, while unknown API subpaths still return JSON 404. Added direct navigation test and explicit route logging to the browser test.

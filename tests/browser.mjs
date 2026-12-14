@@ -58,9 +58,11 @@ try {
   await request('/api/images/trash/restore', { method: 'POST', data: { keys: [key] } })
   assert.ok((await context.request.get(result.items[0].url)).ok())
   for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=maintenance', '/api/admin/runtime']]) {
-    const loaded = page.waitForResponse(r => r.url().includes(endpoint) && r.status() === 200)
-    await page.goto(base + route)
-    await loaded
+    console.log('Checking page:', route, endpoint)
+    const loaded = page.waitForResponse(r => r.url().includes(endpoint) && r.request().method() === 'GET')
+    const navigation = await page.goto(base + route)
+    assert.equal(navigation?.status(), 200, route + ' navigation')
+    assert.equal((await loaded).status(), 200, endpoint)
     await page.screenshot({ path: 'browser-results/' + route.replace(/[^a-zA-Z0-9]+/g, '-') + '.png', fullPage: true })
   }
   const token = await request('/api/user/api-token/regenerate', { method: 'POST', data: { scope: 'upload' } })

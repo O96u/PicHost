@@ -21,6 +21,8 @@ echo "binary bytes: $(stat -c %s "$bin")"
 grep -E '^(VmRSS|VmHWM|Threads):' "/proc/$pid/status"
 curl -fsS "$base/" >"$dir/index.html"
 grep -q '_nuxt' "$dir/index.html"
+curl -fsS "$base/api" >"$dir/api-page.html"
+grep -q '_nuxt' "$dir/api-page.html"
 curl -fsS "$base/api/auth/status"
 echo
 curl -fsS -c "$dir/cookies" -H 'Content-Type: application/json' -d '{"username":"acceptance","password":"test-password-123"}' "$base/api/setup"
