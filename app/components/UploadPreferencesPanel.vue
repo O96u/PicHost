@@ -12,7 +12,7 @@ const {
 } = useUploadPreferences()
 
 const { t, locale } = useI18n()
-const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes } = useCdnRoutes()
+const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes, measureRoutes, selectFastest, measuring } = useCdnRoutes()
 const backendId = useState<string>('upload-backend-id', () => '')
 const backendItems = ref<Array<{ label: string, value: string }>>([])
 async function loadBackends() {
@@ -63,7 +63,7 @@ onMounted(() => {
   loadPreferences()
   void loadUserSettings()
   void loadBackends()
-  void loadCdnRoutes()
+  void loadCdnRoutes().then(() => measureRoutes())
 })
 </script>
 
@@ -139,13 +139,23 @@ onMounted(() => {
             {{ locale === 'zh-CN' ? '选择本次会话复制链接的默认线路，不改变存储。' : 'Choose the default link route for this session; storage is unchanged.' }}
           </p>
         </div>
-        <USelect
-          v-model="selectedCdn"
-          :items="cdnOptions"
-          size="sm"
-          class="w-full sm:w-52"
-          :aria-label="locale === 'zh-CN' ? '图片 CDN' : 'Image CDN'"
-        />
+        <div class="flex flex-wrap items-center gap-2">
+          <USelect
+            v-model="selectedCdn"
+            :items="cdnOptions"
+            size="sm"
+            class="w-full sm:w-52"
+            :aria-label="locale === 'zh-CN' ? '图片 CDN' : 'Image CDN'"
+          />
+          <UButton
+            size="sm"
+            variant="outline"
+            icon="i-lucide-gauge"
+            :loading="measuring"
+            :label="locale === 'zh-CN' ? '测速并选最快' : 'Test and select fastest'"
+            @click="selectFastest"
+          />
+        </div>
       </div>
       <div class="grid min-w-0 gap-4 lg:grid-cols-3">
         <div class="min-w-0 space-y-4 rounded-lg border border-default bg-default/60 p-4">

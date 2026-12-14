@@ -27,7 +27,7 @@ const toast = useToast()
 const { formatFileSize } = useFileSize()
 const { t, locale } = useI18n()
 const { copyFormat } = useUploadPreferences()
-const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes, routeImage } = useCdnRoutes()
+const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes, routeImage, measureRoutes } = useCdnRoutes()
 const previewCdn = ref('')
 const routedImage = computed(() => props.image ? routeImage(props.image, previewCdn.value) : null)
 
@@ -187,6 +187,7 @@ watch(() => props.open, (open) => {
     previewCdn.value = selectedCdn.value
     void loadCdnRoutes().then(() => {
       if (!routes.value.some(route => route.origin === previewCdn.value)) previewCdn.value = ''
+      void measureRoutes()
     })
     editOpen.value = false
   }

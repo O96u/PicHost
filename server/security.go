@@ -68,7 +68,7 @@ func(a *app) requestHost(r *http.Request)string{
 }
 func hostname(raw string)string{u,e:=url.Parse(raw);if e!=nil{return ""};return strings.ToLower(u.Hostname())}
 func(a *app) imageOrigin(r *http.Request)string{if s:=a.setting("imageBaseUrl","");s!=""{return s};return a.origin(r)}
-func imageRequest(r *http.Request)bool{p:=strings.TrimPrefix(r.URL.Path,"/");p=strings.TrimPrefix(p,"thumb/");return (r.Method=="GET"||r.Method=="HEAD")&&imageKey.MatchString(p)}
+func imageRequest(r *http.Request)bool{if r.URL.Path==cdnProbePath{return r.Method=="GET"||r.Method=="HEAD"};p:=strings.TrimPrefix(r.URL.Path,"/");p=strings.TrimPrefix(p,"thumb/");return (r.Method=="GET"||r.Method=="HEAD")&&imageKey.MatchString(p)}
 func(a *app) hostAllowed(w http.ResponseWriter,r *http.Request)bool{
  if a.setting("domainSeparation","false")!="true"{return true}
  // Permit direct loopback container probes, not forwarded or public health requests.

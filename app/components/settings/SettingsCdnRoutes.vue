@@ -17,6 +17,20 @@ const presets = computed(() => [
   '腾讯云 CDN', '阿里云 CDN', '华为云 CDN', '火山引擎 CDN', '七牛云 CDN', '又拍云 CDN', '百度智能云 CDN', '网宿科技 CDN', 'AWS CloudFront', 'Bunny CDN', 'Fastly'
 ].map(name => ({ label: name, value: name })).concat([{ label: tr('自定义线路', 'Custom route'), value: 'custom' }]))
 const preset = ref('custom')
+const checking = ref('')
+const checks = ref<Record<string, string>>({})
+async function check(origin: string) {
+  if (checking.value) return
+  checking.value = origin
+  try {
+    const data = await $fetch<{ ok: boolean, latencyMs?: number, message?: string }>('/api/admin/cdn-check', { method: 'POST', body: { origin } })
+    checks.value[origin] = data.ok ? tr('回源正常', 'Origin reachable') + ' · ' + data.latencyMs + ' ms' : data.message ?? tr('连接失败', 'Connection failed')
+  } catch {
+    checks.value[origin] = tr('请先保存线路，检查域名及 HTTPS', 'Save the route first; check domain and HTTPS')
+  } finally {
+    checking.value = ''
+  }
+}
 function add() {
   if (routes.value.length >= 24) return
   routes.value = [...routes.value, { name: preset.value === 'custom' ? '' : preset.value, origin: '', enabled: true }]
@@ -74,6 +88,15 @@ function remove(index: number) {
           />
           <UButton
             size="sm"
+            variant="outline"
+            icon="i-lucide-activity"
+            :label="tr('检测连接', 'Test connection')"
+            :loading="checking === route.origin"
+            :disabled="!route.enabled || !route.origin || !!checking"
+            @click="check(route.origin)"
+          />
+          <UButton
+            size="sm"
             color="error"
             variant="ghost"
             icon="i-lucide-trash-2"
@@ -81,6 +104,12 @@ function remove(index: number) {
             @click="remove(index)"
           />
         </div>
+        <p
+          v-if="checks[route.origin]"
+          class="break-all text-xs text-muted"
+        >
+          {{ checks[route.origin] }}
+        </p>
       </div>
       <div class="flex flex-col gap-2 sm:flex-row">
         <USelect

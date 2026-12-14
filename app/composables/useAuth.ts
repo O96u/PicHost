@@ -103,6 +103,9 @@ export function useAuth() {
   const tagItems = useState<unknown[]>('tags-list', () => [])
   const lastTagIds = useState<number[]>('upload-pref-last-tag-ids', () => [])
   const recentTagIds = useState<number[]>('recent-tag-ids', () => [])
+  const cdnMeasurements = useState<Record<string, number | null>>('cdn-measurements', () => ({}))
+  const cdnMeasuredAt = useState('cdn-measured-at', () => 0)
+  const cdnMeasuring = useState('cdn-measuring', () => false)
   const cdnRoutes = useState<unknown[]>('cdn-routes', () => [])
   const selectedCdn = useState('cdn-selected-origin', () => '')
   const uploadBackend = useState('upload-backend-id', () => '')
@@ -121,6 +124,9 @@ export function useAuth() {
       tagItems.value = []
       lastTagIds.value = []
       recentTagIds.value = []
+      cdnMeasurements.value = {}
+      cdnMeasuredAt.value = 0
+      cdnMeasuring.value = false
       cdnRoutes.value = []
       selectedCdn.value = ''
       uploadBackend.value = ''

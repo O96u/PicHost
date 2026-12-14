@@ -237,6 +237,8 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/folders",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"folders":[]string{"images"}})}})
  m.HandleFunc("GET /api/storage-backends",a.storageList)
  m.HandleFunc("GET /api/image-cdn-routes",a.cdnRoutesAPI)
+ m.HandleFunc("GET "+cdnProbePath,a.cdnProbe)
+ m.HandleFunc("POST /api/admin/cdn-check",a.cdnCheckAPI)
  m.HandleFunc("GET /api/stats",a.stats)
  m.HandleFunc("GET /api/logs",a.logs)
  m.HandleFunc("DELETE /api/logs",a.clearLogs)
