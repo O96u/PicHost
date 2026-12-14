@@ -5,6 +5,7 @@ on:
       - 'v2.*'
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,6 +21,14 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
+      - name: Require successful acceptance on tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" > "$RUNNER_TEMP/acceptance.json"
+          for workflow in 'ci' 'Go development CI' 'v2 acceptance'; do
+            jq -es --arg workflow "$workflow" 'any(.[].workflow_runs[]; .name == $workflow and .conclusion == "success")' "$RUNNER_TEMP/acceptance.json"
+          done
       - name: Validate tag
         run: |
           VERSION=$(node -p "require('./package.json').version")
