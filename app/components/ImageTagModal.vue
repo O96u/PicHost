@@ -15,7 +15,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToast()
 const { setImageTags, fetchTags } = useTags()
-const { recordRecent, loadRecentIds } = useRecentTags()
+const { recordRecent } = useRecentTags()
 
 const selectedTagIds = ref<number[]>([])
 const saving = ref(false)
@@ -23,7 +23,6 @@ const saving = ref(false)
 watch(() => props.open, (open) => {
   if (open) {
     selectedTagIds.value = props.image?.tags?.map(tag => tag.id) ?? []
-    loadRecentIds()
     void fetchTags(true)
   }
 })

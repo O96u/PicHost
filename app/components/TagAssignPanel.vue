@@ -21,14 +21,10 @@ const COMMON_LIMIT = 12
 const { t } = useI18n()
 const toast = useToast()
 const { createTag } = useTags()
-const { recentIds, loadRecentIds } = useRecentTags()
+const { recentIds } = useRecentTags()
 
 const query = ref('')
 const creating = ref(false)
-
-onMounted(() => {
-  loadRecentIds()
-})
 
 const isSearching = computed(() => query.value.trim().length > 0)
 

@@ -18,13 +18,11 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const action = ref<'add' | 'remove'>(props.mode ?? 'add')
 const selectedTagIds = ref<number[]>([])
-const { loadRecentIds } = useRecentTags()
 
 watch(() => props.open, (open) => {
   if (open) {
     action.value = props.mode ?? 'add'
     selectedTagIds.value = []
-    loadRecentIds()
   }
 })
 

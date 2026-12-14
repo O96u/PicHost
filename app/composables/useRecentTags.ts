@@ -5,8 +5,11 @@ const MAX_RECENT = 12
 export function useRecentTags() {
   const recentIds = useState<number[]>('recent-tag-ids', () => [])
 
+  let disposed = false
+  if (getCurrentScope()) onScopeDispose(() => { disposed = true })
+
   function recordRecent(tagIds: number[]) {
-    if (!tagIds.length) return
+    if (disposed || !tagIds.length) return
     recentIds.value = [
       ...tagIds,
       ...recentIds.value.filter(id => !tagIds.includes(id))
