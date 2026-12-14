@@ -58,6 +58,7 @@ const {
   listQueryParams
 } = useImageList()
 
+const { loadCdnRoutes } = useCdnRoutes()
 const { items: tagItems, fetchTags, batchUpdateTags } = useTags()
 
 const { isChecking, isAuthenticated, checkSession, handleAuthError, fetchStatus, getFetchErrorMessage } = useAuth()
@@ -226,7 +227,8 @@ async function refreshAll() {
       fetchStats(),
       reloadGallery(),
       loadStorageBackendOptions(),
-      fetchTags()
+      fetchTags(),
+      loadCdnRoutes()
     ])
     currentUploadSource.value = activeUploadSource.value
     currentStorageBackend.value = activeStorageBackend.value

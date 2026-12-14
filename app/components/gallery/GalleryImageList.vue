@@ -24,6 +24,7 @@ const emit = defineEmits<{
   'untagged-click': []
 }>()
 
+const { routeImage } = useCdnRoutes()
 const { t } = useI18n()
 const { formatFileSize } = useFileSize()
 
@@ -300,7 +301,7 @@ const metaBadgeClass = 'inline-flex max-w-full items-center gap-1 rounded-md bor
                   variant="ghost"
                   color="neutral"
                   :label="t('common.copy')"
-                  :value="image.url"
+                  :value="routeImage(image).url"
                   :success-title="t('copy.copiedUrl')"
                 />
                 <UButton

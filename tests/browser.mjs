@@ -98,6 +98,7 @@ try {
     await page.getByTestId('image-open-preview').filter({ visible: true }).first().click()
     const details = page.getByTestId('image-details-body')
     await details.waitFor()
+    assert.equal(await page.getByTestId('image-details-info').getByTestId('image-details-links').count(), 1, 'links belong to the information column')
     await page.getByTestId('image-details-edit').click()
     await page.getByTestId('expiry-scheduled').click()
     await page.getByTestId('expiry-editor').waitFor()

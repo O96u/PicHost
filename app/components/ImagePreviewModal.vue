@@ -251,7 +251,7 @@ function onImageLoad(event: Event) {
         class="min-w-0 space-y-5"
         data-testid="image-details-body"
       >
-        <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
+        <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
           <section class="min-w-0 space-y-2">
             <div
               class="preview-checkerboard flex items-center justify-center overflow-auto rounded-xl border border-default p-3"
@@ -295,7 +295,10 @@ function onImageLoad(event: Event) {
             </div>
           </section>
 
-          <section class="min-w-0 space-y-3">
+          <section
+            class="min-w-0 space-y-3"
+            data-testid="image-details-info"
+          >
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <h3 class="break-all text-base font-semibold text-highlighted">
@@ -489,50 +492,52 @@ function onImageLoad(event: Event) {
                 </dd>
               </div>
             </dl>
+            <section
+              class="min-w-0 space-y-2 border-t border-default pt-3"
+              data-testid="image-details-links"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold">
+                  {{ t('image.previewLinks') }}
+                </h3>
+                <USelect
+                  v-if="routes.length"
+                  v-model="previewCdn"
+                  :items="cdnOptions"
+                  size="sm"
+                  class="w-full sm:max-w-56"
+                  :aria-label="tr('图片 CDN', 'Image CDN')"
+                />
+              </div>
+              <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted/50 p-1 sm:grid-cols-4">
+                <UButton
+                  v-for="item in embedFormatItems"
+                  :key="item.value"
+                  size="sm"
+                  class="justify-center"
+                  :variant="embedFormat === item.value ? 'solid' : 'ghost'"
+                  :color="embedFormat === item.value ? 'primary' : 'neutral'"
+                  :label="item.label"
+                  @click="selectEmbedFormat(item.value)"
+                />
+              </div>
+              <div class="flex min-w-0 items-center gap-2">
+                <UInput
+                  :model-value="previewValue"
+                  readonly
+                  size="sm"
+                  class="min-w-0 flex-1 font-mono text-xs"
+                  data-testid="image-details-link"
+                />
+                <CopyButton
+                  :label="t('common.copy')"
+                  :value="previewValue"
+                  :success-title="copySuccessTitle"
+                />
+              </div>
+            </section>
           </section>
         </div>
-
-        <section class="min-w-0 space-y-3 rounded-xl border border-default p-3 sm:p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold">
-              {{ t('image.previewLinks') }}
-            </h3>
-            <USelect
-              v-if="routes.length"
-              v-model="previewCdn"
-              :items="cdnOptions"
-              size="sm"
-              class="w-full sm:w-56"
-              :aria-label="tr('图片 CDN', 'Image CDN')"
-            />
-          </div>
-          <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted/50 p-1 sm:grid-cols-4">
-            <UButton
-              v-for="item in embedFormatItems"
-              :key="item.value"
-              size="sm"
-              class="justify-center"
-              :variant="embedFormat === item.value ? 'solid' : 'ghost'"
-              :color="embedFormat === item.value ? 'primary' : 'neutral'"
-              :label="item.label"
-              @click="selectEmbedFormat(item.value)"
-            />
-          </div>
-          <div class="flex min-w-0 items-center gap-2">
-            <UInput
-              :model-value="previewValue"
-              readonly
-              size="sm"
-              class="min-w-0 flex-1 font-mono text-xs"
-              data-testid="image-details-link"
-            />
-            <CopyButton
-              :label="t('common.copy')"
-              :value="previewValue"
-              :success-title="copySuccessTitle"
-            />
-          </div>
-        </section>
       </div>
     </template>
 

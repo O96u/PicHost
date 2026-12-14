@@ -38,6 +38,8 @@ const { formatFileSize } = useFileSize()
 const { t, locale } = useI18n()
 const toast = useToast()
 const { copyFormat } = useUploadPreferences()
+const { routeImage } = useCdnRoutes()
+const copyImage = computed(() => routeImage(props.image))
 const imageError = ref(false)
 const retryCount = ref(0)
 
@@ -105,13 +107,13 @@ const uploadedLabel = computed(() => {
 const previewValue = computed(() => {
   switch (copyFormat.value) {
     case 'markdown':
-      return props.image.markdown
+      return copyImage.value.markdown
     case 'html':
-      return props.image.html
+      return copyImage.value.html
     case 'bbcode':
-      return buildImageBbcode(props.image.url)
+      return buildImageBbcode(copyImage.value.url)
     default:
-      return props.image.url
+      return copyImage.value.url
   }
 })
 
@@ -178,14 +180,14 @@ function toggleSelected(value: boolean | 'indeterminate') {
 const copyingUrl = ref(false)
 
 async function copyGalleryUrl() {
-  if (copyingUrl.value || !props.image.url) return
+  if (copyingUrl.value || !copyImage.value.url) return
   copyingUrl.value = true
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(props.image.url)
+      await navigator.clipboard.writeText(copyImage.value.url)
     } else {
       const textarea = document.createElement('textarea')
-      textarea.value = props.image.url
+      textarea.value = copyImage.value.url
       textarea.setAttribute('readonly', '')
       textarea.style.position = 'fixed'
       textarea.style.left = '-9999px'
@@ -473,7 +475,7 @@ async function copyGalleryUrl() {
         icon="i-lucide-copy"
         icon-only
         :label="t('common.copy')"
-        :value="image.url"
+        :value="copyImage.url"
         :success-title="t('copy.copiedUrl')"
       />
     </div>
