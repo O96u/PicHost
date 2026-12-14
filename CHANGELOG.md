@@ -4,7 +4,7 @@
 
 - Add guarded migration from v1.4.5 and offline historical archive import, preserving the source and legacy image links.
 - Improve native fnOS installation wizard, configuration, upgrade and uninstall retention.
-- Add exact-commit legacy upgrade, sustained load and backup recovery validation; unify product and documentation icons.
+- Add exact-commit legacy upgrade and backup recovery validation; unify product and documentation icons.
 - Preview only; back up before migration. Real fnOS and external-provider/client validation remains pending.
 
 [Release notes](docs/releases/v2.0.0-beta.6.md)

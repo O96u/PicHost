@@ -5,6 +5,7 @@ on:
     paths:
       - 'packaging/testing/**'
       - 'package.json'
+      - '.github/release-preview.txt'
       - '.github/workflows/backup-restore.yml'
   workflow_dispatch:
     inputs:

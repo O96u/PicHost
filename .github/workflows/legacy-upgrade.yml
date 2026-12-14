@@ -6,6 +6,7 @@ on:
       - 'server/**'
       - 'Dockerfile'
       - 'package.json'
+      - '.github/release-preview.txt'
       - 'packaging/fnos/**'
       - 'packaging/testing/**'
       - '.github/workflows/legacy-upgrade.yml'

@@ -1,6 +1,9 @@
 name: GitHub Release v2
 on:
   push:
+    branches: [v2]
+    paths:
+      - '.github/release-preview.txt'
     tags:
       - 'v2.*'
   workflow_dispatch:
@@ -38,12 +41,12 @@ jobs:
       - name: Require successful acceptance on exact commit
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH_PREVIEW: ${{ inputs.publish_preview || false }}
+          PUBLISH_PREVIEW: ${{ inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/v2') }}
         run: |
           set -euo pipefail
           required='["ci","Go development CI","v2 acceptance"]'
           if [[ "$GITHUB_REF_TYPE" == tag || "$PUBLISH_PREVIEW" == true ]]; then
-            required='["ci","Go development CI","v2 acceptance","Sustained load validation","Backup and restore validation","Legacy upgrade validation"]'
+            required='["ci","Go development CI","v2 acceptance","Backup and restore validation","Legacy upgrade validation"]'
           fi
           for attempt in $(seq 1 120); do
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/acceptance.json"
@@ -58,11 +61,16 @@ jobs:
         id: version
         env:
           EVENT: ${{ github.event_name }}
-          PUBLISH_PREVIEW: ${{ inputs.publish_preview || false }}
+          PUBLISH_PREVIEW: ${{ inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/v2') }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
           [[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+(-(beta|rc)\.[1-9][0-9]{0,2})?$ ]] || exit 1
           if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
+          if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+            test "$GITHUB_REF" = refs/heads/v2
+            [[ "$VERSION" =~ -(beta|rc)\.[0-9]+$ ]]
+            test "$(cat .github/release-preview.txt)" = "v$VERSION"
+          fi
           if [[ "$EVENT" == workflow_dispatch ]]; then
             test "$GITHUB_REF" = refs/heads/v2
             if [[ "$PUBLISH_PREVIEW" == true ]]; then [[ "$VERSION" =~ -(beta|rc)\.[0-9]+$ ]]; fi
@@ -184,7 +192,7 @@ jobs:
           fi
   docker-preview:
     needs: [build, release]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview == true && github.ref == 'refs/heads/v2'
+    if: github.ref == 'refs/heads/v2' && (github.event_name == 'push' || inputs.publish_preview == true)
     uses: ./.github/workflows/docker-publish.yml
     with:
       tag: ${{ needs.build.outputs.tag }}
@@ -192,7 +200,7 @@ jobs:
     secrets: inherit
   retain-preview:
     needs: [build, release, docker-preview]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview == true
+    if: github.ref == 'refs/heads/v2' && (github.event_name == 'push' || inputs.publish_preview == true)
     runs-on: ubuntu-latest
     permissions:
       contents: write

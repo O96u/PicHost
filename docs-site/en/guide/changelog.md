@@ -2,7 +2,7 @@
 
 ## v2.0.0-beta.6
 
-Guarded legacy migration and offline historical archive import, improved fnOS installation and lifecycle, unified product icons, sustained load, backup recovery and legacy-upgrade acceptance. Back up before migration; real-device and external-service validation remains pending.
+Guarded legacy migration and offline historical archive import, improved fnOS installation and lifecycle, unified product icons, backup recovery and legacy-upgrade acceptance. Back up before migration; real-device and external-service validation remains pending.
 
 ## v2.0.0-beta.5
 
