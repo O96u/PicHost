@@ -99,10 +99,6 @@
     "@tiptap/suggestion": "3.30.5",
     "@tiptap/vue-3": "3.30.5",
     "devalue": "5.9.3",
-    "tar": "8.0.2",
-    "vitepress": {
-      "vite": "8.4.2",
-      "@vitejs/plugin-vue": "6.1.1"
-    }
+    "tar": "8.0.2"
   }
 }

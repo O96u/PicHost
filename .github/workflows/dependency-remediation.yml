@@ -19,19 +19,20 @@ jobs:
         run: |
           cp package-lock.json /tmp/original-lock.json
           cp package.json /tmp/original-package.json
-          # VitePress 1.6 embeds an older Vite. Test the patched, already locked
-          # app Vite and Vue plugin in the docs-only subtree before adoption.
+          # Remove the two stale nested lock entries, then let npm resolve the override.
           node --input-type=module <<'JS'
           import fs from 'node:fs'
           const pkg=JSON.parse(fs.readFileSync('package.json'))
           const lock=JSON.parse(fs.readFileSync('package-lock.json'))
-          pkg.overrides={...pkg.overrides, vitepress:{
-            vite:lock.packages['node_modules/vite'].version,
-            '@vitejs/plugin-vue':lock.packages['node_modules/@vitejs/plugin-vue'].version
-          }}
+          const vite=lock.packages['node_modules/vite'].version
+          const plugin=lock.packages['node_modules/@vitejs/plugin-vue'].version
+          pkg.overrides={...pkg.overrides, vitepress:{vite, '@vitejs/plugin-vue':plugin}}
+          for(const key of Object.keys(lock.packages)) if(key.startsWith('node_modules/vitepress/node_modules/vite') || key.startsWith('node_modules/vitepress/node_modules/@vitejs/plugin-vue')) delete lock.packages[key]
           fs.writeFileSync('package.json',JSON.stringify(pkg,null,2)+'\n')
+          fs.writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n')
           JS
           npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+          node -e "const p=require('./package-lock.json'); console.log(Object.entries(p.packages).filter(([k])=>k.endsWith('/vite')).map(([k,v])=>[k,v.version]))"
           npm audit --json > /tmp/audit-after.json || true
           node --input-type=module <<'JS'
           import fs from 'node:fs'
