@@ -84,6 +84,8 @@ func(a *app) detailsAPI(w http.ResponseWriter,r *http.Request){
  if b.ExpiresAt!=nil{if _,e=tx.Exec("UPDATE image_details SET expires_at=? WHERE image_key=?",*b.ExpiresAt,b.Key);e!=nil{internal(w,e);return}}
  if e=tx.Commit();e!=nil{internal(w,e);return};m:=M{"success":true};a.fillImageDetails(b.Key,m);jsonOut(w,200,m)
 }
+var errImageAccessDenied=errors.New("Image access denied")
+
 func(a *app) replaceAPI(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,true,false,false);if u==nil{return}
  key:=r.URL.Query().Get("key");if !imageKey.MatchString(key){bad(w,"Invalid key");return}
@@ -95,7 +97,7 @@ func(a *app) replaceAPI(w http.ResponseWriter,r *http.Request){
  if _,e=mr.NextPart();e!=io.EOF{bad(w,"Only one file allowed");return}
  if f.size>limit||!a.mimeAllowed(f.mime){bad(w,"Upload policy rejected image");return}
  if a.setting("stripEXIF","false")=="true"{raw,e:=os.ReadFile(f.path);if e!=nil{internal(w,e);return};clean,e:=stripExif(raw,f.mime);if e!=nil{bad(w,"Image metadata cleanup failed");return};if e=os.WriteFile(f.path,clean,0600);e!=nil{internal(w,e);return};f.hash=hashBytes(clean);f.size=int64(len(clean))}
- if e=a.replaceLocal(r.Context(),u,key,f);e!=nil{bad(w,e.Error());return}
+ if e=a.replaceLocal(r.Context(),u,key,f);e!=nil{if errors.Is(e,errImageAccessDenied){fail(w,403,"FORBIDDEN",e.Error())}else{bad(w,e.Error())};return}
  m:=M{"success":true,"key":key};a.fillImageDetails(key,m);jsonOut(w,200,m)
 }
 // Same-format local replacement only; keep the public URL and owner stable.
@@ -103,7 +105,7 @@ func(a *app) replaceLocal(ctx context.Context,u *user,key string,f staged)error{
  a.storageMu.Lock();defer a.storageMu.Unlock()
  var owner,oldSize int64;var mime,id string
  if e:=a.db.QueryRow("SELECT user_id,size,content_type,backend_id FROM images WHERE key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=images.key)",key).Scan(&owner,&oldSize,&mime,&id);e!=nil{return errors.New("Image not found")}
- if u.Role!="admin"&&u.ID!=owner{return errors.New("Image access denied")}
+ if u.Role!="admin"&&u.ID!=owner{return errImageAccessDenied}
  if id!="local"||mime!=f.mime{return errors.New("Replacement requires local storage and the same image format")}
  if e:=a.checkUserQuota(owner,f.size-oldSize);e!=nil{return e}
  b,e:=a.backend(id);if e!=nil{return e};if b.Quota.Valid{var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id=?",id).Scan(&used);e!=nil{return e};if used-oldSize+f.size>b.Quota.Int64{return errors.New("Storage quota exceeded")}}
