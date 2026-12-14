@@ -1,59 +1,6 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
-.upload-card-flip {
-  perspective: 1200px;
-}
-
-.upload-card-flip-inner {
-  position: relative;
-  transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
-  transform-style: preserve-3d;
-}
-
-.upload-card-flip.is-flipped .upload-card-flip-inner {
-  transform: rotateY(180deg);
-}
-
-.upload-card-face {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.upload-card-face--back {
-  position: absolute;
-  inset: 0;
-  transform: rotateY(180deg);
-}
-
-@media (max-width: 639px) {
-  .upload-card-flip.is-flipped {
-    perspective: none;
-  }
-
-  .upload-card-flip.is-flipped .upload-card-flip-inner {
-    transform: none;
-  }
-
-  .upload-card-flip .upload-card-face--back {
-    display: none;
-  }
-
-  .upload-card-flip.is-flipped .upload-card-face--front {
-    display: none;
-  }
-
-  .upload-card-flip.is-flipped .upload-card-face--back {
-    display: block;
-    position: static;
-    transform: none;
-  }
-
-  .upload-card-flip.is-flipped .upload-card-surface {
-    min-height: 0;
-  }
-}
-
 .upload-card-surface {
   min-height: 20.5rem;
   border-radius: 1rem;
@@ -80,6 +27,7 @@
 }
 
 .upload-card-surface--panel {
+  min-height: 0;
   border-style: solid;
   border-color: var(--ui-border);
   background-color: var(--ui-bg-elevated);
@@ -95,6 +43,7 @@
   }
 
   .upload-card-surface--panel {
+    min-height: 0;
     padding: 0;
   }
 }

@@ -59,7 +59,7 @@ function openSettings(event: Event) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (props.disabled) return
+  if (props.disabled || event.target !== event.currentTarget) return
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     openFilePicker()
@@ -104,6 +104,7 @@ function onKeydown(event: KeyboardEvent) {
         type="button"
         class="upload-settings-btn inline-flex size-8 items-center justify-center rounded-md bg-default/70 text-muted backdrop-blur-sm transition-colors hover:bg-elevated hover:text-highlighted disabled:pointer-events-none disabled:opacity-40"
         :aria-label="t('upload.settings')"
+        data-testid="upload-preferences-open"
         :disabled="disabled"
         @click="openSettings"
       >

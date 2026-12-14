@@ -47,6 +47,35 @@ try {
   assert.equal((await setup).status(), 200)
   await page.waitForURL(base + '/')
   await page.locator('input[type=file]').first().waitFor({ state: 'attached' })
+  // The preferences panel must size itself to all controls at every viewport.
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.getByTestId('upload-preferences-open').click()
+    const panel = page.getByTestId('upload-preferences')
+    await panel.waitFor()
+    await page.getByTestId('upload-preferences-retention').waitFor()
+    assert.equal(await page.locator('input[type=file]').count(), 0, 'hidden uploader must not intercept input')
+    const layout = await panel.evaluate((el) => {
+      const bounds = el.getBoundingClientRect()
+      const controls = [...el.querySelectorAll('[data-testid="upload-preferences-retention"], [data-testid="upload-preferences-quality"], [data-testid="upload-preferences-copy-formats"]')]
+      return {
+        count: controls.length,
+        contained: controls.every(control => {
+          const rect = control.getBoundingClientRect()
+          return rect.bottom <= bounds.bottom + 1 && rect.right <= bounds.right + 1 && rect.left >= bounds.left - 1
+        }),
+        noOverflow: document.documentElement.scrollWidth <= window.innerWidth + 2
+      }
+    })
+    assert.equal(layout.count, 3)
+    assert.ok(layout.contained, 'preferences controls clipped at ' + width)
+    assert.ok(layout.noOverflow, 'preferences page overflow at ' + width)
+    await page.screenshot({ path: 'browser-results/upload-preferences-' + width + '.png', fullPage: true })
+    await page.getByTestId('upload-preferences-back').click()
+    await page.getByTestId('upload-preferences-open').waitFor()
+    await panel.waitFor({ state: 'detached' })
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
   // One known-valid PNG fixture. Use a browser-generated image to avoid relying on base64 snippets.
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

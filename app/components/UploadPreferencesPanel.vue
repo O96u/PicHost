@@ -66,7 +66,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="upload-card-surface upload-card-surface--panel flex max-sm:min-h-0 flex-col overflow-hidden max-sm:overflow-visible sm:h-full">
+  <div
+    class="upload-card-surface upload-card-surface--panel flex min-w-0 flex-col"
+    data-testid="upload-preferences"
+  >
     <div class="flex items-start justify-between gap-3 border-b border-default px-5 py-4 sm:px-6">
       <div class="flex min-w-0 items-start gap-2">
         <UIcon
@@ -90,11 +93,12 @@ onMounted(() => {
         size="sm"
         class="shrink-0"
         :aria-label="t('preferences.back')"
+        data-testid="upload-preferences-back"
         @click="emit('back')"
       />
     </div>
 
-    <div class="flex flex-1 flex-col gap-5 p-5 sm:p-6">
+    <div class="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
       <div
         v-if="backendItems.length"
         class="flex flex-col gap-3 rounded-lg border border-default bg-default/60 p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -121,7 +125,7 @@ onMounted(() => {
           size="sm"
         />
       </div>
-      <div class="grid gap-4 lg:grid-cols-3">
+      <div class="grid min-w-0 gap-4 lg:grid-cols-3">
         <div class="min-w-0 space-y-4 rounded-lg border border-default bg-default/60 p-4">
           <h3 class="text-sm font-semibold">
             {{ t('preferences.processing') }}
@@ -158,7 +162,8 @@ onMounted(() => {
                     min="1"
                     max="3650"
                     size="xs"
-                    class="w-14 tabular-nums"
+                    class="w-20 tabular-nums"
+                    data-testid="upload-preferences-retention"
                     :disabled="!userAutoDeleteEnabled"
                   />
                   <span>{{ t('preferences.autoDeleteSuffix') }}</span>
@@ -198,6 +203,7 @@ onMounted(() => {
             :value="clientWebpQuality"
             :disabled="!compressEnabled"
             :aria-label="t('preferences.webpQuality')"
+            data-testid="upload-preferences-quality"
             class="h-2 w-full cursor-pointer appearance-none rounded-full bg-default accent-primary disabled:cursor-not-allowed disabled:opacity-50"
             @input="onClientQualityInput"
           >
@@ -220,7 +226,8 @@ onMounted(() => {
             </span>
           </label>
           <div
-            class="grid grid-cols-2 gap-1 rounded-lg border border-default p-1 xl:grid-cols-4"
+            class="grid min-w-0 grid-cols-2 gap-1 rounded-lg border border-default p-1 xl:grid-cols-4"
+            data-testid="upload-preferences-copy-formats"
             :class="autoCopyMarkdown ? '' : 'pointer-events-none opacity-40'"
           >
             <UButton
