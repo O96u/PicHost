@@ -8,7 +8,7 @@ import (
 )
 func publicJobError(e error)string{
  // Only expose known safe messages; remote SDK errors may contain secrets or signed URLs.
- for _,msg:=range []string{"Indexed image checksum mismatch","Target checksum mismatch","Restore requires existing matching users","Local quota exceeded","Archive exceeds configured size limit","Overwrite of existing images is not supported; use skip","Target contains a retained copy; resolve it before migrating again","Pending source cleanup must be resolved before migrating again","Database consistency check failed"}{if e.Error()==msg{return msg}}
+ for _,msg:=range []string{"Indexed image checksum mismatch","Target checksum mismatch","Restore requires existing matching users","Local quota exceeded","Archive exceeds configured size limit","Overwrite requires the same owner, format and local storage","Insufficient disk space for restore","Unindexed destination exists; audit before restoring","Target contains a retained copy; resolve it before migrating again","Pending source cleanup must be resolved before migrating again","Database consistency check failed"}{if e.Error()==msg{return msg}}
  return "Job failed; see server logs"
 }
 func(a *app) retainedAPI(w http.ResponseWriter,r *http.Request){

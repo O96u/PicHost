@@ -57,6 +57,7 @@ func (a *app) jobRoutes(m *http.ServeMux){
  m.HandleFunc("POST /api/admin/backup/site-export",a.siteExportAPI)
  m.HandleFunc("POST /api/admin/backup/site-preview",a.sitePreviewAPI)
  m.HandleFunc("POST /api/admin/storage/audit",a.auditAPI)
+ m.HandleFunc("POST /api/admin/storage/orphans/quarantine",a.quarantineAPI)
  m.HandleFunc("POST /api/admin/backup/remote-copy",a.remoteBackupAPI)
  m.HandleFunc("GET /api/admin/storage/retained-copies",a.retainedAPI)
  m.HandleFunc("POST /api/admin/storage/retained-copies/cleanup",a.retainedCleanupAPI)

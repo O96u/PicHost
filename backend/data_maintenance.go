@@ -115,3 +115,18 @@ func sameStorageLocation(a,b backend)bool{
  if a.Type!=b.Type{return false}
  switch a.Type{case "local":return true;case "s3":return strings.EqualFold(strings.TrimRight(a.Config.Endpoint,"/"),strings.TrimRight(b.Config.Endpoint,"/"))&&a.Config.Bucket==b.Config.Bucket&&a.objectKey("test")==b.objectKey("test");case "telegram":return a.Config.ChatID==b.Config.ChatID&&a.Secret.BotToken==b.Secret.BotToken};return false
 }
+
+func(a *app) quarantineAPI(w http.ResponseWriter,r *http.Request){
+ if a.require(w,r,false,false,true)==nil{return}
+ var b struct{Key string;Confirm bool};if !readJSON(w,r,&b){return}
+ if !b.Confirm||!imageKey.MatchString(b.Key){bad(w,"Explicit confirmation and valid key required");return}
+ a.storageMu.Lock();defer a.storageMu.Unlock()
+ var count int;if e:=a.db.QueryRow("SELECT (SELECT COUNT(*) FROM images WHERE key=?)+(SELECT COUNT(*) FROM retained_copies WHERE image_key=?)+(SELECT COUNT(*) FROM local_file_journal WHERE image_key=?)+(SELECT COUNT(*) FROM pending_remote_deletes WHERE key=?)",b.Key,b.Key,b.Key,b.Key).Scan(&count);e!=nil{internal(w,e);return}
+ if count!=0{bad(w,"File has an index, retained copy, or pending operation");return}
+ source:=a.imagePath(b.Key);st,e:=os.Lstat(source);if e!=nil||!st.Mode().IsRegular(){bad(w,"Unindexed regular file not found");return}
+ // Preserve the exact relative path in an isolated, private quarantine directory.
+ dir,e:=os.MkdirTemp(a.dir,"quarantine-");if e!=nil{internal(w,e);return}
+ target:=filepath.Join(dir,filepath.FromSlash(b.Key));if e=os.MkdirAll(filepath.Dir(target),0700);e!=nil{os.RemoveAll(dir);internal(w,e);return}
+ if e=os.Rename(source,target);e!=nil{os.RemoveAll(dir);internal(w,e);return}
+ jsonOut(w,200,M{"success":true,"quarantineId":filepath.Base(dir),"key":b.Key,"bytes":st.Size()})
+}

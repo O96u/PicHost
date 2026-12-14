@@ -30,9 +30,24 @@ func (a *app) syncAPI(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) jobRetry(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return}
- old,e:=a.job(r.PathValue("id"));if e!=nil||old.Type!="backend_sync"||old.Status!="failed"{bad(w,"Only failed migration jobs can be retried");return}
- var b syncInput;if e=json.Unmarshal([]byte(old.Payload),&b);e!=nil{bad(w,"Invalid migration payload");return}
- j,e:=a.startJob("backend_sync",syncPayload(b),func(ctx context.Context,id string)error{return a.runSync(ctx,id,b)});if e!=nil{jobErr(w,e);return};jsonOut(w,200,M{"job":j.response()})
+ old,e:=a.job(r.PathValue("id"));if e!=nil||old.Status!="failed"{bad(w,"Only failed jobs can be retried");return}
+ p:=M{};if e=json.Unmarshal([]byte(old.Payload),&p);e!=nil{bad(w,"Invalid job payload");return}
+ var fn func(context.Context,string)error
+ switch old.Type{
+ case "backend_sync":
+  var b syncInput;if e=json.Unmarshal([]byte(old.Payload),&b);e!=nil{bad(w,"Invalid migration payload");return};fn=func(ctx context.Context,id string)error{return a.runSync(ctx,id,b)}
+ case "full_export":
+  if p["scope"]!="images-and-index"{bad(w,"Start a new encrypted backup with its password");return};fn=a.exportArchive
+ case "full_restore":
+  name,_:=p["archiveName"].(string);mode,_:=p["conflictMode"].(string)
+  if !archivePattern.MatchString(name)||(mode!="skip"&&mode!="overwrite")||p["scope"]!="images-and-index"{bad(w,"Invalid restore payload");return}
+  fn=func(ctx context.Context,id string)error{return a.restoreArchive(ctx,id,filepath.Join(a.dir,"backups",name),mode)}
+ case "storage_audit":fn=a.auditStorage
+ case "backup_remote":
+  name,_:=p["archiveName"].(string);backendID,_:=p["backendId"].(string);fn=func(ctx context.Context,id string)error{return a.copyBackupToS3(ctx,id,name,backendID)}
+ default:bad(w,"Start a new job to retry this operation");return
+ }
+ j,e:=a.startJob(old.Type,p,fn);if e!=nil{jobErr(w,e);return};jsonOut(w,200,M{"job":j.response()})
 }
 func (a *app) runSync(ctx context.Context,id string,b syncInput)error{
  if _,e:=a.syncPreview(b);e!=nil{return e}
