@@ -63,7 +63,10 @@ function toggleOpen() {
       class="absolute top-full right-0 z-50 mt-2 w-52 rounded-xl border border-default bg-default p-1.5 shadow-lg"
       @click.stop
     >
-      <nav class="space-y-0.5" data-testid="mobile-navigation">
+      <nav
+        class="space-y-0.5"
+        data-testid="mobile-navigation"
+      >
         <NuxtLink
           v-for="item in items"
           :key="item.to"

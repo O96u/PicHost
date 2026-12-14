@@ -6,7 +6,11 @@ export function useRecentTags() {
   const recentIds = useState<number[]>('recent-tag-ids', () => [])
 
   let disposed = false
-  if (getCurrentScope()) onScopeDispose(() => { disposed = true })
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true
+    })
+  }
 
   function recordRecent(tagIds: number[]) {
     if (disposed || !tagIds.length) return

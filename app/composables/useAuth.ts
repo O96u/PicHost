@@ -106,7 +106,11 @@ export function useAuth() {
   const uploadBackend = useState('upload-backend-id', () => '')
   const uploadPolicy = useState<unknown>('go-upload-policy', () => null)
   let disposed = false
-  if (getCurrentScope()) onScopeDispose(() => { disposed = true })
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true
+    })
+  }
 
   function setSessionUser(next: AuthUser | null) {
     const previous = user.value
