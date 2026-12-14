@@ -1,0 +1,84 @@
+name: VitePress security candidate
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vitepress-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [latest, next]
+    env:
+      VITEPRESS_CHANNEL: ${{ matrix.channel }}
+      PLAYWRIGHT_ROOT: ${{ runner.temp }}/browser-tools
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: server/go.sum
+      - run: npm install -g npm@11.12.1
+      - name: Resolve documentation-only upgrade
+        run: |
+          npm view vitepress dist-tags --json
+          npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit "vitepress@$VITEPRESS_CHANNEL"
+          node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package-lock.json")); for (const [k,v] of Object.entries(p.packages)) if (/(^|\/)node_modules\/(vite|vitepress)$/.test(k)) console.log(k,v.version)'
+          git diff --stat
+          mkdir -p candidate-results
+          git diff -- package.json package-lock.json > candidate-results/dependency.patch
+          cp package.json package-lock.json candidate-results/
+      - name: Install candidate and validate both builds
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+          npm run docs:build
+          test -f docs-site/.vitepress/dist/index.html
+          test -f docs-site/.vitepress/dist/en/index.html
+      - name: Build embedded Go application
+        run: |
+          cp -R .output/public/. server/web/
+          cd server
+          CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -o "$RUNNER_TEMP/pichost" .
+      - name: Install isolated browser tooling
+        run: |
+          npm install --prefix "$PLAYWRIGHT_ROOT" --no-audit --no-fund playwright@1.56.1
+          "$PLAYWRIGHT_ROOT/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Browser regression
+        run: |
+          mkdir -p browser-results
+          DATA_DIR="$RUNNER_TEMP/browser-data" PORT=6892 "$RUNNER_TEMP/pichost" >browser-results/server.log 2>&1 &
+          pid=$!
+          trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:6892/api/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:6892/api/health
+          node tests/browser.mjs
+      - name: Strict npm security gate
+        if: always()
+        run: |
+          mkdir -p candidate-results
+          set +e
+          npm audit --audit-level=high --json > candidate-results/npm-audit.json
+          code=$?
+          node -e 'const r=require("./candidate-results/npm-audit.json"); console.log(r.metadata?.vulnerabilities); for (const [n,v] of Object.entries(r.vulnerabilities||{})) if (["high","critical"].includes(v.severity)) console.log(n,v.severity,JSON.stringify(v.via),JSON.stringify(v.fixAvailable))'
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vitepress-${{ matrix.channel }}-candidate
+          path: |
+            candidate-results/
+            browser-results/
