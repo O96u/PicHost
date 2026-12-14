@@ -210,7 +210,7 @@ jobs:
           echo "$RUNNER_TEMP/fnpack-bin" >> "$GITHUB_PATH"
       - name: Build unsigned test packages
         run: |
-          bash packaging/build-fpk.sh amd64 --nosign
+          bash packaging/build-fpk.sh x86_64 --nosign
           bash packaging/build-fpk.sh arm64 --nosign
           for file in dist-v2/*-unsigned.fpk; do test "$(stat -c %s "$file")" -gt 1048576; tar -tf "$file"; done
           (cd dist-v2; sha256sum ./*.fpk > FPK-SHA256SUMS)

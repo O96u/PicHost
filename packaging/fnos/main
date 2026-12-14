@@ -4,7 +4,7 @@ set -eu
 : "${TRIM_PKGVAR:?missing data directory}"
 bin="$TRIM_APPDEST/bin/pichost"
 pidfile="$TRIM_PKGVAR/pichost.pid"
-port="${TRIM_SERVICE_PORT:-6893}"
+port="${TRIM_SERVICE_PORT:-6892}"
 umask 077
 mkdir -p "$TRIM_PKGVAR"
 running() {

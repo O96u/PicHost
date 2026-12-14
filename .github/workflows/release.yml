@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - 'v2.*'
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -30,10 +31,13 @@ jobs:
           for workflow in 'ci' 'Go development CI' 'v2 acceptance'; do
             jq -es --arg workflow "$workflow" 'any(.[].workflow_runs[]; .name == $workflow and .conclusion == "success")' "$RUNNER_TEMP/acceptance.json"
           done
-      - name: Validate tag
+      - name: Validate version and tag
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          test "$GITHUB_REF_NAME" = "v$VERSION"
+          [[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+(-(beta|rc)\.[1-9][0-9]{0,2})?$ ]] || exit 1
+          if [[ "$EVENT" == push ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
           grep -Fq "const version = \"$VERSION\"" server/main.go
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint && pnpm typecheck && pnpm test
@@ -45,8 +49,61 @@ jobs:
         with:
           name: linux-binaries
           path: dist-v2/*
-  release:
+          if-no-files-found: error
+  fpk:
     needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-binaries
+          path: dist-v2
+      - name: Verify official fnpack
+        run: |
+          mkdir -p "$RUNNER_TEMP/fnpack-bin"
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 https://static2.fnnas.com/fnpack/fnpack-1.3.3-linux-amd64 -o "$RUNNER_TEMP/fnpack-bin/fnpack"
+          echo '1464d6aa9b995ebecb263c5ec60f0f4a7cbf45e0ce887836755fd65abd647d1e  '"$RUNNER_TEMP/fnpack-bin/fnpack" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
+          echo "$RUNNER_TEMP/fnpack-bin" >> "$GITHUB_PATH"
+      - name: Build developer-signed ordinary FPKs
+        env:
+          DEV_KEY: ${{ secrets.FNPACK_DEVELOPER_KEY }}
+          DEV_CERT: ${{ secrets.FNPACK_DEVELOPER_CERT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$DEV_KEY" && -n "$DEV_CERT" ]] || { echo "::error::Set FNPACK_DEVELOPER_KEY and FNPACK_DEVELOPER_CERT in PicHost"; exit 1; }
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/pichost-signing.XXXXXXXX")
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          printf '%s\n' "$DEV_KEY" > "$signing_dir/developer.key"
+          printf '%s\n' "$DEV_CERT" > "$signing_dir/developer.crt"
+          unset DEV_KEY DEV_CERT
+          export FPK_KEY_FILE="$signing_dir/developer.key" FPK_CERT_FILE="$signing_dir/developer.crt"
+          bash packaging/build-fpk.sh x86_64
+          bash packaging/build-fpk.sh arm64
+          VERSION=$(node -p "require('./package.json').version")
+          cd dist-v2
+          test -s "pichost_${VERSION}_x86_64.fpk"
+          test -s "pichost_${VERSION}_arm64.fpk"
+          sha256sum "pichost_${VERSION}_x86_64.fpk" "pichost_${VERSION}_arm64.fpk" > FPK-SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-fpk
+          path: |
+            dist-v2/pichost_*.fpk
+            dist-v2/FPK-SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+  release:
+    needs: [build, fpk]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -54,6 +111,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux-binaries
+          path: dist-v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-fpk
           path: dist-v2
       - uses: softprops/action-gh-release@v2
         with:

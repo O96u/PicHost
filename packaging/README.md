@@ -10,7 +10,17 @@ Management operations require a manage token. The upload token is insufficient f
 
 ## Release gates
 
-Version in package.json, server/main.go and tag must match. Tag builds run frontend and Go tests, build Linux binaries, create a draft release with checksums; publishing a v2 release triggers multiarch Docker build. No workflow writes latest. fnOS unsigned test packages are built in acceptance CI using official fnpack; signing and real device verification remain manual; signing keys are not stored here. The generated template supplies icons until final branded assets are prepared. Use separate port 6893 and appname pichost-v2. Follow the fnOS official app framework and fnpack documentation: https://developer.fnnas.com/docs/cli/fnpack/ .
+Version in package.json, server/main.go and tag must match. Tag builds run frontend and Go tests, build Linux binaries, create a draft release with checksums; publishing a v2 release triggers multiarch Docker build. No workflow writes latest. fnOS public releases require signed x86_64 and ARM64 native FPKs. Acceptance CI uses unsigned internal packages only. Package ID `pichost`, display name `PicHost图床`, desktop ID `pichost.Application`, default port 6892 (avoid Fonu's 6893). No Docker or root required. The generated template supplies icons until final branded assets are prepared. Follow the official fnpack documentation: https://developer.fnnas.com/docs/cli/fnpack/ .
+
+### Developer signing and preview retention
+
+Set `FNPACK_DEVELOPER_KEY` and `FNPACK_DEVELOPER_CERT` in PicHost Actions secrets (same names as Fonu; repository secrets are not shared automatically). The release workflow checks the key/certificate match and validity, signs both FPKs with official fnpack, and publishes only signed packages. Manual workflow dispatch builds signed artifacts without publishing; a v2 tag creates a draft after acceptance and signing pass. Publish the draft after reviewing the artifacts. Signing keys are never committed. Missing signing material fails the build; unsigned acceptance artifacts are not published.
+
+For local signing set absolute `FPK_KEY_FILE` and `FPK_CERT_FILE`, then run `bash packaging/build-fpk.sh x86_64` or `arm64` after `bash packaging/build-linux.sh`. Internal unsigned builds require explicit `--nosign`.
+
+Beta and RC each retain their newest published version per major/minor line, following Fonu. Stable publication removes previews of that stable core only. Old stable releases and drafts are retained; cleanup happens only after a successful published release with both signed FPKs and checksums.
+
+The registered ID matches v1. Back up v1 data and uninstall the old application before installing v2; do not overwrite or migrate its database. The native Go app uses the separate `TRIM_PKGVAR/data-v2` directory. Docker configuration is unchanged. Real fnOS installation and developer signature trust still require device verification.
 
 ## Local verification
 
