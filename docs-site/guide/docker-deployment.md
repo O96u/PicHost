@@ -1,6 +1,6 @@
 # Docker 部署
 
-适用于 NAS、Linux 和支持 Docker Compose 的环境。旧版数据不兼容，请备份并使用独立数据目录。
+适用于 NAS、Linux 和支持 Docker Compose 的环境。旧版升级请先备份并参阅 [旧版升级指南](./legacy-upgrade.md)，使用独立的新数据目录。
 
 ## 1. 获取源码
 

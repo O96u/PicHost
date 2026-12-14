@@ -1,5 +1,7 @@
 """Build real fixtures using the historical application; disposable Docker volumes only."""
 import json
+import os
+from contextlib import contextmanager
 import subprocess
 import tempfile
 import time
@@ -37,12 +39,27 @@ def remove_container(out):
     subprocess.run(["docker","rm","-f",NAME],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 
+@contextmanager
+def fixture_directory(out):
+    with tempfile.TemporaryDirectory(prefix="pichost-legacy-fixture-") as tmp:
+        root=Path(tmp)
+        try:
+            yield root
+        finally:
+            # Stop the old root-owned fixture before returning its files to the runner.
+            # Scope privileged cleanup to this freshly created temporary directory only.
+            remove_container(out)
+            old=root/"data"
+            if old.exists():
+                subprocess.run(["sudo","chown","-R","--no-dereference",f"{os.getuid()}:{os.getgid()}",str(old)],check=True)
+
+
 def run():
     out=Path("legacy-upgrade-results");out.mkdir(exist_ok=True)
     report={"status":"failed","source_release":"v1.4.5","checks":{}}
     try:
-        with tempfile.TemporaryDirectory(prefix="pichost-legacy-fixture-") as tmp:
-            root=Path(tmp);old=root/"data";old.mkdir(mode=0o755)
+        with fixture_directory(out) as root:
+            old=root/"data";old.mkdir(mode=0o755)
             docker("volume","create",VOLUME);docker("volume","create",IMPORT)
             docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data",OLD)
             a=client();a.cookie=a.session("/api/setup",{"username":"admin","password":PASSWORD})
@@ -92,7 +109,7 @@ def run():
                 require(sha(c.raw("GET",path,cookie="")[0])==digest,"historical archive URL broke")
             report["checks"]["real_old_archive_import"]=True
             report["images_verified"]=len(images)
-            report["status"]="passed"
+        report["status"]="passed"
     finally:
         remove_container(out)
         for volume in (VOLUME,IMPORT):

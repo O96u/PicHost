@@ -1,6 +1,6 @@
 # Docker deployment
 
-Use Docker Compose on a NAS or Linux host. Back up incompatible legacy data and use a dedicated volume.
+Use Docker Compose on a NAS or Linux host. Back up legacy data and follow the [upgrade guide](./legacy-upgrade.md); use a dedicated destination volume.
 
 ## 1. Start
 

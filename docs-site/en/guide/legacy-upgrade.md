@@ -1,6 +1,6 @@
 # Upgrade from an older release
 
-Migration in the development branch must pass automated and real-device acceptance before public release. Back up the entire old data directory and stop the legacy service first. Never run both versions against the same data.
+Legacy migration is available as a preview starting with beta.6; real fnOS upgrades still require device validation. Back up the entire old data directory and stop the legacy service first. Never run both versions against the same data.
 
 ## Docker
 

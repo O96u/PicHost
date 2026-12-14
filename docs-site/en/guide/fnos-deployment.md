@@ -4,7 +4,7 @@ PicHost is a native FPK application running with ordinary application permission
 
 ## 1. Download
 
-Open [GitHub Releases](https://github.com/O96u/PicHost/releases), choose a developer-signed preview package for your architecture: _x86_64.fpk (Intel/AMD) or _arm64.fpk. Use FPK-SHA256SUMS to verify downloads. Back up and follow the [legacy upgrade guide](./legacy-upgrade.md); published previews may not contain migration support.
+Open [GitHub Releases](https://github.com/O96u/PicHost/releases), choose a developer-signed preview package for your architecture: _x86_64.fpk (Intel/AMD) or _arm64.fpk. Use FPK-SHA256SUMS to verify downloads. Back up and follow the [legacy upgrade guide](./legacy-upgrade.md); migration preview is available from beta.6; real-device upgrades remain unverified.
 
 ## 2. Install
 

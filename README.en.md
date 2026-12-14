@@ -2,7 +2,7 @@
 
 Lightweight self-hosted image hosting: Go + SQLite, Nuxt UI embedded into a single binary. Local disk, S3-compatible storage and Telegram.
 
-Current release: v2.0.0-beta.5 (preview). Legacy migration is implemented in development, pending acceptance and release. See the [upgrade guide](docs-site/en/guide/legacy-upgrade.md). See [v1](https://github.com/O96u/PicHost/tree/v1) for legacy documentation and [cloudflare](https://github.com/O96u/PicHost/tree/cloudflare) for the separate Workers implementation.
+Current version: v2.0.0-beta.6 (preview). Legacy migration is supported for known layouts; back up and test on a copy first. Real fnOS upgrades still require device validation. See the [upgrade guide](docs-site/en/guide/legacy-upgrade.md). See [v1](https://github.com/O96u/PicHost/tree/v1) for legacy documentation and [cloudflare](https://github.com/O96u/PicHost/tree/cloudflare) for the separate Workers implementation.
 
 Features include drag/paste/batch uploads, original/WebP/smart processing, tags, gallery, trash, thumbnails, per-user quotas and one scoped API token per account, storage migration, image archives, encrypted site backups, domain separation and Referer filtering.
 

@@ -11,7 +11,7 @@ PicHost图床是原生 FPK 应用，使用普通应用权限，无需 Docker、N
 | Intel / AMD 64 位 | _x86_64.fpk |
 | ARM 64 位 | _arm64.fpk |
 
-可以下载 FPK-SHA256SUMS 核对完整性。旧版升级请先完整备份，参阅 [旧版升级](./legacy-upgrade.md)。当前已发布的测试包尚未包含迁移功能。
+可以下载 FPK-SHA256SUMS 核对完整性。旧版升级请先完整备份，参阅 [旧版升级](./legacy-upgrade.md)。从 beta.6 起提供已知旧版布局的迁移测试功能，实机升级仍待验证。
 
 ## 2. 手动安装
 
