@@ -7,7 +7,10 @@ defineProps<{
 </script>
 
 <template>
-  <header class="mb-0 flex items-start gap-3 border-b border-default pb-6">
+  <header
+    class="mb-4 flex items-start gap-3 border-b border-default pb-4 sm:mb-6 sm:pb-6"
+    data-testid="settings-page-header"
+  >
     <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
       <UIcon
         :name="icon"

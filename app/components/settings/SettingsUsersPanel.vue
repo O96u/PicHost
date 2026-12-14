@@ -120,25 +120,46 @@ onMounted(load)
 
 <template>
   <section class="space-y-4">
-    <div class="flex flex-wrap items-end gap-3 rounded-xl border border-default p-4">
-      <UFormField :label="tr('新用户默认配额（MiB，0 不限）', 'New user quota (MiB, 0 unlimited)')">
-        <UInput
-          v-model.number="quotaDraft"
-          type="number"
-          :min="0"
-          :max="1048576"
-          :disabled="loading || savingQuota"
+    <section
+      class="flex flex-col gap-3 rounded-xl border border-default p-4 sm:flex-row sm:items-center sm:justify-between"
+      data-testid="settings-section"
+    >
+      <div class="min-w-0">
+        <p class="text-sm font-medium">
+          {{ tr('新用户默认配额', 'New user default quota') }}
+        </p>
+        <p class="mt-1 text-xs text-muted">
+          {{ tr('仅适用于新建账号，0 表示不限。', 'Applies to new accounts only. 0 means unlimited.') }}
+        </p>
+      </div>
+      <div class="flex min-w-0 flex-wrap items-center gap-3 sm:shrink-0">
+        <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+          <UInput
+            v-model.number="quotaDraft"
+            type="number"
+            size="sm"
+            :min="0"
+            :max="1048576"
+            :disabled="loading || savingQuota"
+            :aria-label="tr('新用户默认配额（MiB）', 'New user default quota (MiB)')"
+            class="w-28 tabular-nums"
+            data-testid="default-user-quota"
+          />
+          <span class="text-xs text-muted">MiB</span>
+        </div>
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="shrink-0"
+          :loading="savingQuota"
+          :disabled="loading || savingQuota || quotaDraft === defaultQuota || !Number.isInteger(quotaDraft) || quotaDraft < 0 || quotaDraft > 1048576"
+          :label="tr('保存默认配额', 'Save default quota')"
+          data-testid="default-user-quota-save"
+          @click="saveDefaultQuota"
         />
-      </UFormField>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :loading="savingQuota"
-        :disabled="loading || quotaDraft === defaultQuota"
-        :label="tr('保存默认配额', 'Save default quota')"
-        @click="saveDefaultQuota"
-      />
-    </div>
+      </div>
+    </section>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted">
         {{ tr('管理账号、角色、存储配额和访问权限。', 'Manage accounts, roles, storage quotas and access.') }}

@@ -144,7 +144,7 @@ try {
   await page.keyboard.press('Escape')
   await page.getByTestId('trash-dialog').waitFor({ state: 'hidden' })
   assert.ok((await context.request.get(result.items[0].url)).ok())
-  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=basic', '/api/settings'], ['/settings?tab=about', '/api/admin/runtime'], ['/settings?tab=upload', '/api/settings'], ['/settings?tab=maintenance', '/api/settings'], ['/settings?tab=logs', '/api/logs']]) {
+  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=basic', '/api/settings'], ['/settings?tab=about', '/api/admin/runtime'], ['/settings?tab=upload', '/api/settings'], ['/settings?tab=maintenance', '/api/settings'], ['/settings?tab=access', '/api/settings'], ['/settings?tab=logs', '/api/logs']]) {
     console.log('Checking page:', route, endpoint)
     const loaded = page.waitForResponse(r => r.url().includes(endpoint) && r.request().method() === 'GET')
     const navigation = await page.goto(base + route)
@@ -216,6 +216,15 @@ try {
     }
     if (route === '/settings?tab=about') await page.getByText('运行信息', { exact: true }).waitFor()
     if (route === '/settings?tab=upload') await page.getByText('服务端图片处理', { exact: true }).waitFor()
+    if (['/settings?tab=users', '/settings?tab=maintenance', '/settings?tab=access'].includes(route)) {
+      await page.getByTestId('settings-section').first().waitFor()
+      const gap = await page.evaluate(() => {
+        const header = document.querySelector('[data-testid="settings-page-header"]')
+        const section = document.querySelector('[data-testid="settings-section"]')
+        return section.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+      })
+      assert.ok(Math.abs(gap - 24) <= 1, 'settings header gap: ' + route + ' (' + gap + 'px)')
+    }
     if (route === '/settings?tab=maintenance') {
       await page.getByText('回收站保留天数', { exact: true }).waitFor()
       assert.ok(await page.getByRole('button', { name: '保存设置' }).isDisabled())
@@ -261,6 +270,24 @@ try {
     }
     await page.screenshot({ path: 'browser-results/' + route.replace(/[^a-zA-Z0-9]+/g, '-') + '.png', fullPage: true })
   }
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const tab of ['users', 'maintenance', 'access']) {
+      await page.goto(base + '/settings?tab=' + tab)
+      await page.getByTestId('settings-section').first().waitFor()
+      const layout = await page.evaluate(() => {
+        const header = document.querySelector('[data-testid="settings-page-header"]')
+        const section = document.querySelector('[data-testid="settings-section"]')
+        return {
+          gap: section.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+          noOverflow: document.documentElement.scrollWidth <= window.innerWidth + 2
+        }
+      })
+      assert.ok(Math.abs(layout.gap - 16) <= 1, 'mobile settings header gap: ' + tab)
+      assert.ok(layout.noOverflow, 'mobile settings overflow: ' + tab + ' ' + width)
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
   const token = await request('/api/user/api-token/regenerate', { method: 'POST', data: { scope: 'upload' } })
   const anonymous = await browser.newContext()
   assert.equal((await anonymous.request.get(base + '/api/images', { headers: { 'Auth-Token': token.apiUploadToken } })).status(), 401)

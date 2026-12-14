@@ -6,7 +6,10 @@ defineProps<{
 </script>
 
 <template>
-  <section class="overflow-hidden rounded-xl border border-default bg-default">
+  <section
+    class="overflow-hidden rounded-xl border border-default bg-default"
+    data-testid="settings-section"
+  >
     <div class="px-4 py-3">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-sm font-semibold text-highlighted">
