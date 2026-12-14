@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitepress'
-import { withMermaid } from 'vitepress-plugin-mermaid'
 
-const docsBase = 'https://o96u.github.io/PicHost'
+const docsBase = 'https://github.com/O96u/PicHost'
 
 const zhSidebar = [
   {
@@ -18,7 +17,7 @@ const zhSidebar = [
       { text: '环境变量', link: '/guide/configuration' },
       { text: '反向代理', link: '/guide/reverse-proxy' },
       { text: '双域名分离', link: '/guide/domain-separation' },
-      { text: 'Cloudflare / CF 优选', link: '/guide/cloudflare-deployment' }
+      { text: 'Cloudflare R2 / Workers', link: '/guide/cloudflare-deployment' }
     ]
   },
   {
@@ -75,18 +74,11 @@ const enSidebar = [
   }
 ]
 
-export default withMermaid(
-  defineConfig({
+export default defineConfig({
   base: '/PicHost/',
-  title: 'PicHost',
+  title: 'PicHost v2',
   description: '自托管图床文档 · Self-hosted image hosting docs',
   head: [['link', { rel: 'icon', href: '/PicHost/favicon.ico' }]],
-  vite: {
-    optimizeDeps: {
-      // mermaid → fastdom 为 CJS；dev 模式须预构建，否则整站白屏
-      include: ['mermaid', 'fastdom']
-    }
-  },
   locales: {
     root: {
       label: '简体中文',
@@ -136,5 +128,4 @@ export default withMermaid(
       text: '在 GitHub 上编辑此页'
     }
   }
-  })
-)
+})

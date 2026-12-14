@@ -2,10 +2,9 @@ name: docs
 
 on:
   push:
-    branches: [v1]
+    branches: [main]
     paths:
       - 'docs-site/**'
-      - 'docs/screenshots/**'
       - '.github/workflows/docs.yml'
       - 'package.json'
       - 'package-lock.json'
@@ -54,7 +53,7 @@ jobs:
           path: docs-site/.vitepress/dist
 
   deploy:
-    if: github.ref == 'refs/heads/v1'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     permissions:

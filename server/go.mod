@@ -1,4 +1,4 @@
-module github.com/O96u/PicHost/backend
+module github.com/O96u/PicHost/server
 
 go 1.25.0
 

@@ -71,9 +71,7 @@ const {
   startSync,
   retryJob,
   cancelJob,
-  downloadUrl,
-  restoreWatchSession,
-  pollWatchedJob
+  downloadUrl
 } = useBackup()
 
 const syncDraft = ref<SyncDraft | null>(null)
@@ -88,14 +86,10 @@ const syncBusy = computed(() => activeJob.value?.type === 'backend_sync')
 const anyJobBusy = computed(() => Boolean(activeJob.value))
 
 onMounted(async () => {
-  restoreWatchSession()
   try {
     await Promise.all([loadJobs(), loadEstimate()])
   } catch {
-    await pollWatchedJob().catch(() => {})
-  }
-  if (!hasActiveJob()) {
-    await pollWatchedJob().catch(() => {})
+    toast.add({ title: tr('任务加载失败', 'Failed to load jobs'), color: 'error' })
   }
   if (hasActiveJob()) {
     startPolling()

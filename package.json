@@ -30,10 +30,9 @@
     "lint": "eslint .",
     "typecheck": "nuxt typecheck",
     "test": "node --test tests/*.test.mjs",
-    "docs:prepare": "node docs-site/copy-screenshots.mjs",
-    "docs:dev": "npm run docs:prepare && vitepress dev docs-site",
-    "docs:build": "npm run docs:prepare && vitepress build docs-site",
-    "docs:preview": "npm run docs:prepare && vitepress preview docs-site"
+    "docs:dev": "vitepress dev docs-site",
+    "docs:build": "vitepress build docs-site",
+    "docs:preview": "vitepress preview docs-site"
   },
   "dependencies": {
     "@cap.js/wasm": "^0.0.8",
@@ -48,10 +47,8 @@
     "@nuxt/eslint": "^1.16.0",
     "@types/node": "^22.15.0",
     "eslint": "^10.6.0",
-    "mermaid": "^11.17.2",
     "typescript": "^6.0.3",
     "vitepress": "^1.6.4",
-    "vitepress-plugin-mermaid": "^2.0.17",
     "vue-tsc": "^3.3.5"
   },
   "overrides": {
