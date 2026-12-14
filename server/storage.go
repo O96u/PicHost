@@ -59,8 +59,33 @@ func (b backend) validate()error{
 }
 func (a *app) storageList(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
- p,e:=a.policy(u.ID);if e!=nil{internal(w,e);return};def:=a.setting("default_backend","local");if p.Backend!=""{def=p.Backend}
- bs,e:=a.backends();if e!=nil{internal(w,e);return};out:=[]M{};for _,b:=range bs{allowed:=b.Enabled&&(b.ID==def||u.Role=="admin"&&p.Backend=="");out=append(out,M{"id":b.ID,"name":b.Name,"type":b.Type,"uploadAllowed":allowed,"enabled":b.Enabled})};jsonOut(w,200,M{"backends":out,"defaultUploadBackendId":def})
+ // Only read non-secret metadata. Ordinary accounts may see their upload
+ // destination and backends containing their own images (including trash).
+ // Determine scope in the same SQL snapshot as the returned nodes.
+ rows,e:=a.db.QueryContext(r.Context(),`WITH policy AS (
+ SELECT u.role,COALESCE(p.backend_id,'') AS bound,
+ COALESCE(NULLIF(p.backend_id,''),(SELECT value FROM settings WHERE key='default_backend'),'local') AS target
+ FROM users u LEFT JOIN user_policies p ON p.user_id=u.id
+ WHERE u.id=? AND COALESCE(p.disabled,0)=0
+ )
+ SELECT b.id,b.name,b.type,b.enabled,
+ b.enabled=1 AND (b.id=p.target OR (p.role='admin' AND p.bound='')) AS allowed,
+ b.id=p.target AS is_target
+ FROM storage_backends b CROSS JOIN policy p
+ WHERE p.role='admin' OR b.id=p.target OR EXISTS(
+ SELECT 1 FROM images i WHERE i.user_id=? AND i.backend_id=b.id
+ )
+ ORDER BY b.id!='local',b.name,b.id`,u.ID,u.ID);if e!=nil{internal(w,e);return};defer rows.Close()
+ out:=[]M{};def:=""
+ for rows.Next(){var id,name,kind string;var enabled,allowed,target bool
+  if e=rows.Scan(&id,&name,&kind,&enabled,&allowed,&target);e!=nil{internal(w,e);return}
+  if target&&allowed{def=id}
+  // A disabled or superseded destination remains visible only as a
+  // historical/filter option; never advertise it as an upload target.
+  out=append(out,M{"id":id,"name":name,"type":kind,"uploadAllowed":allowed,"enabled":enabled})
+ }
+ if e=rows.Err();e!=nil{internal(w,e);return}
+ jsonOut(w,200,M{"backends":out,"defaultUploadBackendId":def})
 }
 func (a *app) storageInfo(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return}

@@ -18,7 +18,11 @@ async function loadBackends() {
   try {
     const data = await $fetch<{ backends: Array<{ id: string, name: string, uploadAllowed?: boolean }>, defaultUploadBackendId?: string }>('/api/storage-backends')
     backendItems.value = data.backends.filter(b => b.uploadAllowed === true).map(b => ({ label: b.name, value: b.id }))
-    if (!backendItems.value.some(b => b.value === backendId.value)) backendId.value = data.defaultUploadBackendId || ''
+    if (!backendItems.value.some(b => b.value === backendId.value)) {
+      backendId.value = backendItems.value.find(b => b.value === data.defaultUploadBackendId)?.value
+        ?? backendItems.value[0]?.value
+        ?? ''
+    }
   } catch {
     backendItems.value = []
     backendId.value = ''
