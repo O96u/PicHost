@@ -1,0 +1,47 @@
+name: Dependency remediation candidate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dependency-remediation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install -g npm@11.12.1
+      - name: Resolve compatible patches without force
+        run: |
+          cp package-lock.json /tmp/original-lock.json
+          cp package.json /tmp/original-package.json
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          npm audit --json > /tmp/audit-after.json || true
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const r=JSON.parse(fs.readFileSync('/tmp/audit-after.json'))
+          console.log('AUDIT_AFTER',JSON.stringify(r.metadata?.vulnerabilities))
+          for(const [name,v] of Object.entries(r.vulnerabilities||{})) if(['high','critical'].includes(v.severity)) console.log('REMAINING',name,JSON.stringify({range:v.range,via:v.via,fixAvailable:v.fixAvailable}))
+          const before=JSON.parse(fs.readFileSync('/tmp/original-lock.json'))
+          const after=JSON.parse(fs.readFileSync('package-lock.json'))
+          const removed=Object.keys(before.packages).filter(k=>!(k in after.packages))
+          const changed=Object.fromEntries(Object.entries(after.packages).filter(([k,v])=>JSON.stringify(before.packages[k])!==JSON.stringify(v)))
+          const metadata={...after};delete metadata.packages
+          console.log('LOCK_PATCH_BEGIN')
+          console.log(JSON.stringify({removed,changed,metadata,package:JSON.parse(fs.readFileSync('package.json'))}))
+          console.log('LOCK_PATCH_END')
+          JS
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test && npm run build && npm run docs:build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-lock
+          path: |
+            package.json
+            package-lock.json
+            /tmp/audit-after.json
