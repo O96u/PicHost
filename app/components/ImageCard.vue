@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/utils/copyText'
 import type { ImageItem } from '~/types/image'
 import type { CopyFormat } from '~/composables/useUploadPreferences'
 import { buildImageBbcode } from '~/utils/image-display'
@@ -183,19 +184,7 @@ async function copyGalleryUrl() {
   if (copyingUrl.value || !copyImage.value.url) return
   copyingUrl.value = true
   try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(copyImage.value.url)
-    } else {
-      const textarea = document.createElement('textarea')
-      textarea.value = copyImage.value.url
-      textarea.setAttribute('readonly', '')
-      textarea.style.position = 'fixed'
-      textarea.style.left = '-9999px'
-      document.body.appendChild(textarea)
-      textarea.select()
-      document.execCommand('copy')
-      document.body.removeChild(textarea)
-    }
+    await copyText(copyImage.value.url)
     toast.add({ title: t('copy.copiedUrl'), color: 'success' })
   } catch {
     toast.add({ title: t('copy.failedManual'), color: 'error' })

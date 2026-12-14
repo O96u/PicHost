@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/utils/copyText'
 const props = withDefaults(
   defineProps<{
     code: string
@@ -16,7 +17,7 @@ const { t } = useI18n()
 
 async function copyCode() {
   try {
-    await navigator.clipboard.writeText(props.code)
+    await copyText(props.code)
     toast.add({ title: t('copy.curl'), color: 'success' })
   } catch {
     toast.add({ title: t('copy.failed'), color: 'error' })

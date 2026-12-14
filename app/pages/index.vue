@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/utils/copyText'
 import type { ImageItem, ImageTag } from '~/types/image'
 import { buildImageBbcode } from '~/utils/image-display'
 
@@ -87,18 +88,7 @@ function copyFormatLabel() {
 
 async function copyUploadLink(text: string) {
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-    } else {
-      const textarea = document.createElement('textarea')
-      textarea.value = text
-      textarea.style.position = 'fixed'
-      textarea.style.left = '-9999px'
-      document.body.appendChild(textarea)
-      textarea.select()
-      document.execCommand('copy')
-      document.body.removeChild(textarea)
-    }
+    await copyText(text)
     toast.add({ title: t('copy.copiedFormat', { format: copyFormatLabel() }), color: 'success' })
   } catch {
     toast.add({ title: t('copy.failed'), color: 'error' })

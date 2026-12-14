@@ -406,6 +406,7 @@ watch(isAuthenticated, async (authed, prev) => {
           :model-value="newToken"
           data-testid="token-revealed-value"
           readonly
+          @focus="($event.target as HTMLInputElement).select()"
           class="w-full font-mono text-sm"
         />
       </template>
@@ -414,6 +415,7 @@ watch(isAuthenticated, async (authed, prev) => {
           <CopyButton
             :label="t('api.copyToken')"
             :value="newToken"
+            data-testid="token-copy-confirm"
           />
           <UButton
             :label="t('api.saved')"

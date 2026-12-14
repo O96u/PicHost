@@ -45,16 +45,6 @@ function onSearchKeydown(event: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
-  const onGlobalKeydown = (event: KeyboardEvent) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault()
-      document.getElementById('api-endpoint-search')?.focus()
-    }
-  }
-  window.addEventListener('keydown', onGlobalKeydown)
-  onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
-})
 </script>
 
 <template>
@@ -67,16 +57,7 @@ onMounted(() => {
         icon="i-lucide-search"
         size="sm"
         @keydown="onSearchKeydown"
-      >
-        <template #trailing>
-          <UKbd
-            size="sm"
-            class="hidden sm:inline-flex"
-          >
-            ⌘K
-          </UKbd>
-        </template>
-      </UInput>
+      />
     </div>
 
     <nav class="flex-1 overflow-y-auto p-2 sm:p-3">

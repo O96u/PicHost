@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/utils/copyText'
 const props = defineProps<{
   label?: string
   value: string
@@ -18,29 +19,6 @@ const toast = useToast()
 const { t } = useI18n()
 const copying = ref(false)
 
-function copyWithFallback(text: string): boolean {
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.left = '-9999px'
-  textarea.style.top = '0'
-  document.body.appendChild(textarea)
-  textarea.focus()
-  textarea.select()
-  textarea.setSelectionRange(0, text.length)
-
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  } finally {
-    document.body.removeChild(textarea)
-  }
-  return ok
-}
-
 function notifySuccess() {
   toast.add({
     title: props.successTitle ?? (props.label ? t('copy.copiedLabel', { label: props.label }) : t('copy.copied')),
@@ -49,26 +27,15 @@ function notifySuccess() {
   emit('copied')
 }
 
-async function copy() {
+async function copy(event: MouseEvent) {
   if (copying.value || !props.value) return
   copying.value = true
 
   try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(props.value)
-        notifySuccess()
-        return
-      } catch {
-        // 内网 http://IP 等非安全上下文会到这里，继续走回退
-      }
-    }
-
-    if (copyWithFallback(props.value)) {
-      notifySuccess()
-    } else {
-      toast.add({ title: t('copy.failedManual'), color: 'error' })
-    }
+    await copyText(props.value, event.currentTarget instanceof HTMLElement ? event.currentTarget : null)
+    notifySuccess()
+  } catch {
+    toast.add({ title: t('copy.failedManual'), color: 'error' })
   } finally {
     copying.value = false
   }

@@ -40,21 +40,13 @@ function selectTab(id: SettingsTab) {
     </div>
     <div class="hidden border-b border-default p-3 lg:block">
       <UInput
+        id="settings-item-search"
         v-model="searchQuery"
         size="sm"
         :placeholder="t('settings.searchPlaceholder')"
         icon="i-lucide-search"
         class="w-full"
-      >
-        <template #trailing>
-          <UKbd
-            size="sm"
-            class="hidden sm:inline-flex"
-          >
-            ⌘K
-          </UKbd>
-        </template>
-      </UInput>
+      />
     </div>
 
     <nav class="hidden flex-1 space-y-0.5 p-3 lg:block">
