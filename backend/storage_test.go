@@ -1,6 +1,8 @@
 package main
 import (
  "bytes"
+ "context"
+ "os"
  "encoding/json"
  "image"
  "image/png"
@@ -48,6 +50,18 @@ func TestStorageS3(t *testing.T){
  requireCode(t,invoke(h,"PATCH","/api/admin/storage/local",`{"isDefault":true}`,cookie),200)
  requireCode(t,invoke(h,"GET","/"+key,"",nil),200)
  requireCode(t,invoke(h,"DELETE","/api/admin/storage/"+created.ID,"",cookie),400)
+ migrate:=func(from,to string){
+  b:=syncInput{FromBackendID:from,ToBackendID:to,DeleteSource:true}
+  j,e:=a.startJob("backend_sync",syncPayload(b),func(ctx context.Context,id string)error{return a.runSync(ctx,id,b)});if e!=nil{t.Fatal(e)}
+  a.jobWG.Wait();done,e:=a.job(j.ID);if e!=nil||done.Status!="done"{t.Fatalf("migration failed: %+v %v",done,e)}
+  var backendID string;if e=a.db.QueryRow("SELECT backend_id FROM images WHERE key=?",key).Scan(&backendID);e!=nil||backendID!=to{t.Fatalf("incorrect mapping: %s",backendID)}
+  w:=invoke(h,"GET","/"+key,"",nil);requireCode(t,w,200);if !bytes.Equal(w.Body.Bytes(),fixture.Bytes()){t.Fatal("image content changed")}
+ }
+ migrate(created.ID,"local")
+ if _,e:=os.Stat(a.imagePath(key));e!=nil{t.Fatal(e)}
+ mu.Lock();remaining:=len(objects);mu.Unlock();if remaining!=0{t.Fatal("source S3 object not deleted")}
+ migrate("local",created.ID)
+ if _,e:=os.Stat(a.imagePath(key));!os.IsNotExist(e){t.Fatal("source local object not deleted")}
  requireCode(t,invoke(h,"DELETE","/api/images?key="+key,"",cookie),200)
  requireCode(t,invoke(h,"DELETE","/api/admin/storage/"+created.ID,"",cookie),200)
 }
