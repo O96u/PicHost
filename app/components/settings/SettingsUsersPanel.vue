@@ -18,6 +18,7 @@ const busy = ref(false)
 const open = ref(false)
 const selected = ref<Account | null>(null)
 const draft = reactive({ username: '', password: '', role: 'user', quota: 0, disabled: false, backendId: '' })
+const defaultQuota = ref(0)
 const backends = ref<Array<{ label: string, value: string }>>([])
 const tr = (zh: string, en: string) => locale.value === 'zh-CN' ? zh : en
 const { formatFileSize } = useFileSize()
@@ -27,6 +28,8 @@ async function load() {
     accounts.value = data.items
     pages.value = data.totalPages
     page.value = data.page
+    const settings = await $fetch<{ defaultUserQuotaMiB?: number }>('/api/settings')
+    defaultQuota.value = settings.defaultUserQuotaMiB ?? 0
     const storage = await $fetch<{ backends: Array<{ id: string, name: string, enabled: boolean }> }>('/api/admin/storage')
     backends.value = [{ label: tr('默认存储', 'Default storage'), value: '' }, ...storage.backends.filter(b => b.enabled).map(b => ({ label: b.name, value: b.id }))]
   } catch {
@@ -35,7 +38,7 @@ async function load() {
 }
 function edit(account: Account | null) {
   selected.value = account
-  Object.assign(draft, { username: account?.username || '', password: '', role: account?.role || 'user', quota: (account?.quotaBytes || 0) / 1048576, disabled: account?.disabled || false, backendId: account?.backendId || '' })
+  Object.assign(draft, { username: account?.username || '', password: '', role: account?.role || 'user', quota: account ? account.quotaBytes / 1048576 : defaultQuota.value, disabled: account?.disabled || false, backendId: account?.backendId || '' })
   open.value = true
 }
 async function save() {
@@ -75,36 +78,124 @@ onMounted(load)
 
 <template>
   <section class="space-y-4">
-    <UButton icon="i-lucide-plus" :label="tr('创建用户', 'Create user')" @click="edit(null)" />
+    <UButton
+      icon="i-lucide-plus"
+      :label="tr('创建用户', 'Create user')"
+      @click="edit(null)"
+    />
     <div class="divide-y divide-default rounded-xl border border-default">
-      <div v-for="account in accounts" :key="account.id" class="flex flex-wrap items-center gap-3 p-3">
+      <div
+        v-for="account in accounts"
+        :key="account.id"
+        class="flex flex-wrap items-center gap-3 p-3"
+      >
         <div class="min-w-0 flex-1">
-          <p class="font-medium">{{ account.username }} · {{ account.role }}</p>
-          <p class="text-xs text-muted">{{ formatFileSize(account.imageBytes) }} / {{ account.quotaBytes ? formatFileSize(account.quotaBytes) : tr('不限', 'Unlimited') }} · {{ account.imageCount }} {{ tr('张', 'images') }}</p>
+          <p
+            class="font-medium"
+          >
+            {{ account.username }} · {{ account.role }}
+          </p>
+          <p
+            class="text-xs text-muted"
+          >
+            {{ formatFileSize(account.imageBytes) }} / {{ account.quotaBytes ? formatFileSize(account.quotaBytes) : tr('不限', 'Unlimited') }} · {{ account.imageCount }} {{ tr('张', 'images') }}
+          </p>
         </div>
-        <UBadge :color="account.disabled ? 'neutral' : 'success'" variant="subtle">{{ account.disabled ? tr('禁用', 'Disabled') : tr('正常', 'Active') }}</UBadge>
-        <UButton size="xs" variant="ghost" icon="i-lucide-pencil" :disabled="busy" @click="edit(account)" />
-        <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" :disabled="busy || account.imageCount > 0" @click="remove(account)" />
+        <UBadge
+          :color="account.disabled ? 'neutral' : 'success'"
+          variant="subtle"
+        >
+          {{ account.disabled ? tr('禁用', 'Disabled') : tr('正常', 'Active') }}
+        </UBadge>
+        <UButton
+          size="xs"
+          variant="ghost"
+          icon="i-lucide-pencil"
+          :disabled="busy"
+          @click="edit(account)"
+        />
+        <UButton
+          size="xs"
+          variant="ghost"
+          color="error"
+          icon="i-lucide-trash-2"
+          :disabled="busy || account.imageCount > 0"
+          @click="remove(account)"
+        />
       </div>
     </div>
     <div class="flex items-center justify-between">
-      <UButton size="xs" :disabled="page <= 1" @click="movePage(-1)">‹</UButton>
+      <UButton
+        size="xs"
+        :disabled="page <= 1"
+        @click="movePage(-1)"
+      >
+        ‹
+      </UButton>
       <span>{{ page }} / {{ pages }}</span>
-      <UButton size="xs" :disabled="page >= pages" @click="movePage(1)">›</UButton>
+      <UButton
+        size="xs"
+        :disabled="page >= pages"
+        @click="movePage(1)"
+      >
+        ›
+      </UButton>
     </div>
-    <UModal v-model:open="open" :title="selected ? tr('编辑用户', 'Edit user') : tr('创建用户', 'Create user')">
+    <UModal
+      v-model:open="open"
+      :title="selected ? tr('编辑用户', 'Edit user') : tr('创建用户', 'Create user')"
+    >
       <template #body>
         <div class="space-y-3">
-          <UFormField :label="tr('用户名', 'Username')"><UInput v-model="draft.username" :disabled="!!selected" class="w-full" /></UFormField>
-          <UFormField :label="selected ? tr('新密码（留空不修改）', 'New password (optional)') : tr('密码', 'Password')"><UInput v-model="draft.password" type="password" autocomplete="new-password" class="w-full" /></UFormField>
-          <UFormField :label="tr('角色', 'Role')"><USelect v-model="draft.role" :items="['user', 'admin']" class="w-full" /></UFormField>
-          <UFormField :label="tr('配额 MiB（0 不限制）', 'Quota MiB (0 unlimited)')"><UInput v-model.number="draft.quota" type="number" min="0" class="w-full" /></UFormField>
-          <UFormField :label="tr('绑定存储', 'Storage binding')"><USelect v-model="draft.backendId" :items="backends" class="w-full" /></UFormField>
-          <UCheckbox v-model="draft.disabled" :label="tr('禁用账号', 'Disable account')" />
+          <UFormField :label="tr('用户名', 'Username')">
+            <UInput
+              v-model="draft.username"
+              :disabled="!!selected"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField :label="selected ? tr('新密码（留空不修改）', 'New password (optional)') : tr('密码', 'Password')">
+            <UInput
+              v-model="draft.password"
+              type="password"
+              autocomplete="new-password"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField :label="tr('角色', 'Role')">
+            <USelect
+              v-model="draft.role"
+              :items="['user', 'admin']"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField :label="tr('配额 MiB（0 不限制）', 'Quota MiB (0 unlimited)')">
+            <UInput
+              v-model.number="draft.quota"
+              type="number"
+              min="0"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField :label="tr('绑定存储', 'Storage binding')">
+            <USelect
+              v-model="draft.backendId"
+              :items="backends"
+              class="w-full"
+            />
+          </UFormField>
+          <UCheckbox
+            v-model="draft.disabled"
+            :label="tr('禁用账号', 'Disable account')"
+          />
         </div>
       </template>
       <template #footer>
-        <UButton :loading="busy" :label="tr('保存', 'Save')" @click="save" />
+        <UButton
+          :loading="busy"
+          :label="tr('保存', 'Save')"
+          @click="save"
+        />
       </template>
     </UModal>
   </section>

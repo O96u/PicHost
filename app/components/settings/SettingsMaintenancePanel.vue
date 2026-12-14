@@ -44,27 +44,68 @@ onMounted(load)
 </script>
 
 <template>
-  <section v-if="ready" class="space-y-5">
+  <section
+    v-if="ready"
+    class="space-y-5"
+  >
     <UFormField :label="tr('服务端压缩策略', 'Server compression')">
-      <USelect v-model="draft.compressionMode" :items="[{ label: tr('原图', 'Original'), value: 'original' }, { label: 'WebP', value: 'webp' }, { label: tr('智能压缩', 'Smart'), value: 'smart' }]" />
+      <USelect
+        v-model="draft.compressionMode"
+        :items="[{ label: tr('原图', 'Original'), value: 'original' }, { label: 'WebP', value: 'webp' }, { label: tr('智能压缩', 'Smart'), value: 'smart' }]"
+      />
     </UFormField>
     <div class="flex flex-wrap gap-4">
-      <UCheckbox v-model="draft.deduplicateImages" :label="tr('图片去重', 'Deduplicate')" />
-      <UCheckbox v-model="draft.stripEXIF" :label="tr('清理 EXIF', 'Strip EXIF')" />
-      <UCheckbox v-model="draft.trashEnabled" :label="tr('启用回收站', 'Enable trash')" />
+      <UCheckbox
+        v-model="draft.deduplicateImages"
+        :label="tr('图片去重', 'Deduplicate')"
+      />
+      <UCheckbox
+        v-model="draft.stripEXIF"
+        :label="tr('清理 EXIF', 'Strip EXIF')"
+      />
+      <UCheckbox
+        v-model="draft.trashEnabled"
+        :label="tr('启用回收站', 'Enable trash')"
+      />
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
-      <UFormField v-for="field in fields" :key="field.key" :label="field.label">
-        <UInput v-model.number="draft[field.key]" type="number" :min="field.min" :max="field.max" class="w-full" />
+      <UFormField
+        v-for="field in fields"
+        :key="field.key"
+        :label="field.label"
+      >
+        <UInput
+          v-model.number="draft[field.key]"
+          type="number"
+          :min="field.min"
+          :max="field.max"
+          class="w-full"
+        />
       </UFormField>
     </div>
-    <UButton :loading="saving" :label="tr('保存', 'Save')" @click="save" />
-    <div v-if="runtimeInfo" class="rounded-xl border border-default p-4 text-sm">
-      <h3 class="mb-2 font-semibold">{{ tr('运行信息', 'Runtime information') }}</h3>
+    <UButton
+      :loading="saving"
+      :label="tr('保存', 'Save')"
+      @click="save"
+    />
+    <div
+      v-if="runtimeInfo"
+      class="rounded-xl border border-default p-4 text-sm"
+    >
+      <h3
+        class="mb-2 font-semibold"
+      >
+        {{ tr('运行信息', 'Runtime information') }}
+      </h3>
       <p>{{ runtimeInfo.version }} · {{ runtimeInfo.goVersion }} · {{ runtimeInfo.os }}/{{ runtimeInfo.arch }}</p>
       <p>{{ tr('Go 堆内存', 'Go heap') }}: {{ formatFileSize(runtimeInfo.heapBytes) }} · {{ runtimeInfo.goroutines }} goroutines</p>
       <p>{{ tr('运行时间', 'Uptime') }}: {{ Math.floor(runtimeInfo.uptimeSeconds / 60) }} min · SQLite</p>
     </div>
   </section>
-  <p v-else class="text-sm text-muted">{{ tr('该功能需要 Go 后端。', 'This feature requires the Go backend.') }}</p>
+  <p
+    v-else
+    class="text-sm text-muted"
+  >
+    {{ tr('该功能需要 Go 后端。', 'This feature requires the Go backend.') }}
+  </p>
 </template>

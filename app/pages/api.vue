@@ -198,7 +198,10 @@ watch(isAuthenticated, async (authed, prev) => {
               {{ locale === 'zh-CN' ? '令牌已配置，仅创建时显示完整值。' : 'Token configured; the full value is shown only at creation.' }} {{ tokenSettings.tokenPrefix }}…
             </p>
 
-            <div v-if="goTokenMode && tokenSettings?.hasToken" class="flex flex-wrap items-center gap-2 px-5 py-3">
+            <div
+              v-if="goTokenMode && tokenSettings?.hasToken"
+              class="flex flex-wrap items-center gap-2 px-5 py-3"
+            >
               <UButton
                 v-for="option in scopeOptions"
                 :key="option.value"

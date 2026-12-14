@@ -28,9 +28,9 @@ const previewLoading = ref(false)
 const confirmOpen = ref(false)
 
 const conflictItems = computed(() => [
-      { label: t('storage.backup.conflictSkip'), value: 'skip' },
-      { label: t('storage.backup.conflictOverwrite'), value: 'overwrite' }
-    ])
+  { label: t('storage.backup.conflictSkip'), value: 'skip' },
+  { label: t('storage.backup.conflictOverwrite'), value: 'overwrite' }
+])
 
 const selectMenuUi = {
   content: 'min-w-[var(--reka-select-trigger-width)] w-max max-w-[min(100vw-2rem,24rem)]',

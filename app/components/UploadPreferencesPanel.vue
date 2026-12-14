@@ -91,9 +91,20 @@ onMounted(() => {
     </div>
 
     <div class="flex flex-1 flex-col justify-center p-5 sm:p-6">
-      <div v-if="backendItems.length" class="mb-4 flex flex-wrap items-center gap-2">
-        <span class="text-sm">{{ locale === 'zh-CN' ? '上传存储' : 'Upload storage' }}</span>
-        <USelect v-model="backendId" :items="backendItems" size="sm" />
+      <div
+        v-if="backendItems.length"
+        class="mb-4 flex flex-wrap items-center gap-2"
+      >
+        <span
+          class="text-sm"
+        >
+          {{ locale === 'zh-CN' ? '上传存储' : 'Upload storage' }}
+        </span>
+        <USelect
+          v-model="backendId"
+          :items="backendItems"
+          size="sm"
+        />
       </div>
       <div class="grid gap-5 sm:grid-cols-3 sm:gap-6">
         <div class="space-y-4">

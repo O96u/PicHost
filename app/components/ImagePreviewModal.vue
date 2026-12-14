@@ -172,6 +172,7 @@ const dimensionsLabel = computed(() => {
 })
 
 watch(() => props.image?.key, () => {
+  editOpen.value = false
   naturalWidth.value = null
   naturalHeight.value = null
   dimensionsLoaded.value = false
@@ -180,6 +181,7 @@ watch(() => props.image?.key, () => {
 watch(() => props.open, (open) => {
   if (open) {
     embedFormat.value = copyFormat.value
+    editOpen.value = false
   }
 })
 
@@ -420,20 +422,52 @@ function onImageLoad(event: Event) {
             </div>
           </dl>
 
-          <div v-if="image.sha256 !== undefined && allowDelete" class="space-y-3 border-t border-default pt-4">
-            <UButton size="sm" variant="outline" :label="locale === 'zh-CN' ? '编辑图片信息' : 'Edit image details'" @click="beginDetails" />
-            <div v-if="editOpen" class="space-y-3">
+          <div
+            v-if="image.sha256 !== undefined && allowDelete"
+            class="space-y-3 border-t border-default pt-4"
+          >
+            <UButton
+              size="sm"
+              variant="outline"
+              :label="locale === 'zh-CN' ? '编辑图片信息' : 'Edit image details'"
+              @click="beginDetails"
+            />
+            <div
+              v-if="editOpen"
+              class="space-y-3"
+            >
               <UFormField :label="locale === 'zh-CN' ? '显示名称' : 'Display name'">
-                <UInput v-model="detailName" maxlength="255" class="w-full" />
+                <UInput
+                  v-model="detailName"
+                  maxlength="255"
+                  class="w-full"
+                />
               </UFormField>
               <UFormField :label="locale === 'zh-CN' ? '有效期（留空永久）' : 'Expiry (empty for unlimited)'">
-                <input v-model="detailExpiry" type="datetime-local" class="w-full rounded border border-default bg-default p-2" >
+                <input
+                  v-model="detailExpiry"
+                  type="datetime-local"
+                  class="w-full rounded border border-default bg-default p-2"
+                >
               </UFormField>
-              <UButton :loading="detailBusy" :label="locale === 'zh-CN' ? '保存' : 'Save'" @click="saveDetails" />
+              <UButton
+                :loading="detailBusy"
+                :label="locale === 'zh-CN' ? '保存' : 'Save'"
+                @click="saveDetails"
+              />
             </div>
-            <label v-if="image.storage?.type === 'local'" class="block text-xs text-muted">
+            <label
+              v-if="image.storage?.type === 'local'"
+              class="block text-xs text-muted"
+            >
               {{ locale === 'zh-CN' ? '替换原图（同格式）' : 'Replace original (same format)' }}
-              <input type="file" :accept="image.contentType" :disabled="detailBusy" class="mt-1 block w-full" @change="replaceImage" >
+              <input
+                type="file"
+                :accept="image.contentType"
+                :disabled="detailBusy"
+                class="mt-1 block w-full"
+                @change="replaceImage"
+              >
             </label>
           </div>
           <div class="border-t border-default pt-4">

@@ -71,7 +71,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-const allowedTabs = computed(() => (isAdmin.value ? ADMIN_SETTINGS_TABS : USER_SETTINGS_TABS))
+const allowedTabs = computed(() => (isAdmin.value ? ADMIN_SETTINGS_TABS.filter(tab => settings.value?.goFeatures || !['users', 'maintenance'].includes(tab)) : USER_SETTINGS_TABS))
 
 const defaultTab = computed<SettingsTab>(() => (isAdmin.value ? 'basic' : 'tags'))
 

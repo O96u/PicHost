@@ -2,7 +2,7 @@
 import type { ImageItem, ImageTag } from '~/types/image'
 import { buildImageBbcode } from '~/utils/image-display'
 
-const { uploading, progressItems, uploadFiles, retryFile, loadPolicy, policy } = useImageUpload()
+const { uploading, progressItems, uploadFiles, retryFile, loadPolicy, policy, resetUploads } = useImageUpload()
 
 const {
   autoCopyMarkdown,
@@ -15,7 +15,7 @@ const { recordRecent } = useRecentTags()
 
 const { isChecking, isAuthenticated, checkSession, handleAuthError, fetchStatus } = useAuth()
 const toast = useToast()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const sessionItems = ref<ImageItem[]>([])
 const deletingKeys = ref<Set<string>>(new Set())
 const emptySelection = ref(new Set<string>())
@@ -65,6 +65,7 @@ watch(isAuthenticated, async (authed, prev) => {
     await loadPage()
   } else if (!authed) {
     sessionItems.value = []
+    resetUploads()
   }
 })
 
@@ -130,6 +131,7 @@ async function handleUpload(files: File[]) {
 }
 
 async function handleRetry(index: number) {
+  if (!isAuthenticated.value) return
   const result = await retryFile(index)
   if (result?.items.length) sessionItems.value = [...new Map([...result.items, ...sessionItems.value].map(item => [item.key, item])).values()]
 }
@@ -236,8 +238,11 @@ async function confirmBatchTags(tagIds: number[]) {
         @upload="handleUpload"
       />
 
-      <p v-if="policy && policy.freeBytes !== null" class="text-center text-xs text-muted">
-        {{ (policy.freeBytes / 1048576).toFixed(1) }} MiB {{ t('storage.freeSpace') }}
+      <p
+        v-if="policy && policy.freeBytes !== null"
+        class="text-center text-xs text-muted"
+      >
+        {{ (policy.freeBytes / 1048576).toFixed(1) }} MiB {{ locale === 'zh-CN' ? '剩余配额' : 'quota remaining' }}
       </p>
 
       <UploadResult

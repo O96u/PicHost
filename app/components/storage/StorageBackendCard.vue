@@ -103,12 +103,31 @@ function canDelete() {
       </div>
     </div>
 
-    <div v-if="backend.health" class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-      <UBadge :color="backend.health.status === 'healthy' ? 'success' : backend.health.status === 'unhealthy' ? 'error' : 'neutral'" variant="subtle">{{ healthLabel }}</UBadge>
-      <span v-if="backend.health.latencyMs !== null">{{ backend.health.latencyMs }} ms</span>
-      <span v-if="backend.health.checkedAt">{{ new Date(backend.health.checkedAt).toLocaleString(locale) }}</span>
+    <div
+      v-if="backend.health"
+      class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted"
+    >
+      <UBadge
+        :color="backend.health.status === 'healthy' ? 'success' : backend.health.status === 'unhealthy' ? 'error' : 'neutral'"
+        variant="subtle"
+      >
+        {{ healthLabel }}
+      </UBadge>
+      <span
+        v-if="backend.health.latencyMs !== null"
+      >
+        {{ backend.health.latencyMs }} ms
+      </span>
+      <span
+        v-if="backend.health.checkedAt"
+      >
+        {{ new Date(backend.health.checkedAt).toLocaleString(locale) }}
+      </span>
     </div>
-    <p v-if="backend.capacity.warning === 'warning' || backend.capacity.warning === 'critical' || backend.capacity.warning === 'full'" class="mt-2 text-xs text-warning">
+    <p
+      v-if="backend.capacity.warning === 'warning' || backend.capacity.warning === 'critical' || backend.capacity.warning === 'full'"
+      class="mt-2 text-xs text-warning"
+    >
       {{ locale === 'zh-CN' ? '存储容量预警，请检查剩余空间。' : 'Capacity warning: check free space.' }}
     </p>
     <div class="mt-4">
