@@ -280,7 +280,7 @@ const sourceLabel = computed(() => selectedFile.value?.name || selectedPackage.v
           </dl>
 
           <UAlert
-            v-if="conflictMode === 'overwrite'"
+            v-if="!imageOnly && conflictMode === 'overwrite'"
             class="mt-4"
             color="warning"
             variant="subtle"
@@ -301,6 +301,7 @@ const sourceLabel = computed(() => selectedFile.value?.name || selectedPackage.v
               size="sm"
               color="warning"
               :loading="restoreBusy"
+              :disabled="Boolean(preview?.missingOwners)"
               @click="confirmRestore"
             />
           </div>

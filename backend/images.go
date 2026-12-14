@@ -163,8 +163,11 @@ func (a *app) serveImage(w http.ResponseWriter,r *http.Request){
  http.ServeContent(w,r,filepath.Base(key),st.ModTime(),f)
 }
 func (a *app) deleteOne(u *user,key string)(int,string){
- if !imageKey.MatchString(key){return 400,"INVALID_IMAGE_KEY"}
  a.storageMu.Lock();defer a.storageMu.Unlock()
+ return a.deleteOneLocked(u,key)
+}
+func (a *app) deleteOneLocked(u *user,key string)(int,string){
+ if !imageKey.MatchString(key){return 400,"INVALID_IMAGE_KEY"}
  var backendID,ref string
  if e:=a.db.QueryRow("SELECT i.backend_id,COALESCE(o.ref,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&backendID,&ref);e==sql.ErrNoRows{return 404,"IMAGE_NOT_FOUND"}else if e!=nil{return 500,"DELETE_FAILED"}
  b,e:=a.backend(backendID);if e!=nil{return 500,"DELETE_FAILED"}
@@ -197,7 +200,9 @@ func (a *app) delete(w http.ResponseWriter,r *http.Request){
 
 func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
  key:=strings.TrimPrefix(r.URL.Path,"/thumb/");if !imageKey.MatchString(key){http.NotFound(w,r);return}
- var id,ref string;if e:=a.db.QueryRow("SELECT i.backend_id,COALESCE(o.ref,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&id,&ref);e!=nil{http.NotFound(w,r);return}
+ var id,ref,at string;var size int64;if e:=a.db.QueryRow("SELECT i.backend_id,COALESCE(o.ref,''),i.uploaded_at,i.size FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&id,&ref,&at,&size);e!=nil{http.NotFound(w,r);return}
+ cache:=filepath.Join(a.dir,"thumbnails",digest(fmt.Sprintf("%s:%s:%s:%d",key,id,at,size))+".jpg")
+ if serveThumb(w,r,cache){return}
  select{case a.uploadSlots<-struct{}{}:defer func(){<-a.uploadSlots}();default:fail(w,429,"RATE_LIMIT","Image processor busy");return}
  b,e:=a.backend(id);if e!=nil{fail(w,503,"UNAVAILABLE","Storage unavailable");return}
  var input io.ReadCloser
@@ -208,5 +213,7 @@ func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
  img,_,e:=image.Decode(bytes.NewReader(data));if e!=nil{bad(w,"Invalid image");return}
  width,height:=cfg.Width,cfg.Height;if width>480||height>480{if width>=height{height=max(1,height*480/width);width=480}else{width=max(1,width*480/height);height=480}}
  dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Src,nil)
- w.Header().Set("Content-Type","image/jpeg");w.Header().Set("Cache-Control","public, max-age=3600");_ = jpeg.Encode(w,dst,&jpeg.Options{Quality:80})
+ var encoded bytes.Buffer;if e=jpeg.Encode(&encoded,dst,&jpeg.Options{Quality:80});e!=nil{internal(w,e);return}
+ a.saveThumb(cache,encoded.Bytes())
+ w.Header().Set("Content-Type","image/jpeg");w.Header().Set("Cache-Control","public, max-age=3600");http.ServeContent(w,r,"thumbnail.jpg",time.Time{},bytes.NewReader(encoded.Bytes()))
 }

@@ -1,23 +1,27 @@
 package main
 import (
  "net/http"
+ "strconv"
  "strings"
  "time"
 )
 func (a *app) userSettings(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
- jsonOut(w,200,M{"autoDeleteDays":0})
+ if r.Method=="PATCH"{var b struct{AutoDeleteDays *int};if !readJSON(w,r,&b){return};if b.AutoDeleteDays==nil||*b.AutoDeleteDays<0||*b.AutoDeleteDays>3650{bad(w,"Invalid retention days");return};a.storageMu.Lock();e:=a.setRetention(u.ID,*b.AutoDeleteDays);a.storageMu.Unlock();if e!=nil{internal(w,e);return}}
+ jsonOut(w,200,M{"autoDeleteDays":a.retention(u.ID)})
 }
 func (a *app) settings(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,true);if u==nil{return}
  if r.Method=="PATCH"{
   var b map[string]any;if !readJSON(w,r,&b){return}
-  if len(b)!=1{fail(w,501,"NOT_IMPLEMENTED","Only allowRegistration is editable in this development build");return}
-  v,ok:=b["allowRegistration"].(bool);if !ok{fail(w,501,"NOT_IMPLEMENTED","Only allowRegistration is editable in this development build");return}
-  s:="false";if v{s="true"}
-  if _,e:=a.db.Exec("INSERT INTO settings(key,value) VALUES('allow_registration',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",s);e!=nil{internal(w,e);return}
+  for k,v:=range b{switch k{case "allowRegistration":if _,ok:=v.(bool);!ok{bad(w,"Invalid registration setting");return};case "autoDeleteDays":n,ok:=v.(float64);if !ok||n<0||n>3650||n!=float64(int(n)){bad(w,"Invalid retention days");return};default:fail(w,501,"NOT_IMPLEMENTED","Unsupported settings field: "+k);return}}
+  a.storageMu.Lock();defer a.storageMu.Unlock()
+  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
+  if v,ok:=b["allowRegistration"].(bool);ok{if _,e=tx.Exec("INSERT INTO settings(key,value) VALUES('allow_registration',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",strconv.FormatBool(v));e!=nil{internal(w,e);return}}
+  if n,ok:=b["autoDeleteDays"].(float64);ok{if _,e=tx.Exec(retentionSQL,0,int(n),now());e!=nil{internal(w,e);return}}
+  if e=tx.Commit();e!=nil{internal(w,e);return}
  }
- jsonOut(w,200,M{"allowRegistration":a.setting("allow_registration","false")=="true","appVersion":version,"apiUploadToken":"","tokenSource":"none","envTokenOverride":false,"webpQuality":80,"webpQualitySource":"default","allowedRefererHosts":"","refererSource":"default","refererEnvFallback":"","siteBaseUrl":"","imageBaseUrl":"","siteBaseUrlConfigured":"","imageBaseUrlConfigured":"","siteBaseUrlSource":"default","imageBaseUrlSource":"default","effectiveSiteBaseUrl":a.origin(r),"effectiveImageBaseUrl":a.origin(r),"domainSeparation":false,"hideFolderInUrl":false,"storageUseDatePath":true,"autoDeleteDays":0,"loginVerificationMethod":"slider","turnstileSiteKey":"","turnstileSecretKey":"","capApiEndpoint":"","capSecret":"","uploadMaxFileSizeMb":10,"allowedMimeTypes":[]string{"image/jpeg","image/png","image/gif","image/webp"},"preserveOriginalUpload":true,"uploadRateIpMax":60,"uploadRateTokenMax":120,"uploadRateWindowMinutes":15,"loginRateMax":10,"loginRateWindowMinutes":15,"env":M{"webpQuality":80,"refererConfigured":false,"siteBaseUrl":a.origin(r),"imageBaseUrl":a.origin(r),"hideFolderInUrl":false,"appVersion":version}})
+ jsonOut(w,200,M{"allowRegistration":a.setting("allow_registration","false")=="true","appVersion":version,"apiUploadToken":"","tokenSource":"none","envTokenOverride":false,"webpQuality":80,"webpQualitySource":"default","allowedRefererHosts":"","refererSource":"default","refererEnvFallback":"","siteBaseUrl":"","imageBaseUrl":"","siteBaseUrlConfigured":"","imageBaseUrlConfigured":"","siteBaseUrlSource":"default","imageBaseUrlSource":"default","effectiveSiteBaseUrl":a.origin(r),"effectiveImageBaseUrl":a.origin(r),"domainSeparation":false,"hideFolderInUrl":false,"storageUseDatePath":true,"autoDeleteDays":a.retention(0),"loginVerificationMethod":"slider","turnstileSiteKey":"","turnstileSecretKey":"","capApiEndpoint":"","capSecret":"","uploadMaxFileSizeMb":10,"allowedMimeTypes":[]string{"image/jpeg","image/png","image/gif","image/webp"},"preserveOriginalUpload":true,"uploadRateIpMax":60,"uploadRateTokenMax":120,"uploadRateWindowMinutes":15,"loginRateMax":10,"loginRateWindowMinutes":15,"env":M{"webpQuality":80,"refererConfigured":false,"siteBaseUrl":a.origin(r),"imageBaseUrl":a.origin(r),"hideFolderInUrl":false,"appVersion":version}})
 }
 func (a *app) stats(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
