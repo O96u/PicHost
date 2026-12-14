@@ -26,23 +26,15 @@ logs
 # 本地图片存储目录
 data
 
-# Wrangler（main 分支遗留的本地缓存）
-.wrangler
-
 # Cursor 本地规则（不上传，避免进仓库）
 .cursor/
 
 # 本地 Git hooks 模板（仅安装在 .git/hooks/，不进仓库）
 git-hooks/
 
-# 本地维护脚本（assign-image-owner、fpk 打包等，不进仓库）
-scripts/
-dist-fpk/
-
 # VitePress docs site
 docs-site/.vitepress/cache
 docs-site/.vitepress/dist
-docs-site/public/screenshots
 
 # Go runtime data and binaries
 /data-v2/

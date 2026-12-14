@@ -17,9 +17,6 @@ export default defineNuxtConfig({
 
   ssr: false,
 
-  // server/ contains Go sources only; Nitro is used solely for static generation.
-  serverDir: join(rootDir, '.nuxt', 'empty-server'),
-
   devtools: {
     enabled: false
   },

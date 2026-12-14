@@ -10,7 +10,7 @@ Management operations require a manage token. The upload token is insufficient f
 
 ## Release gates
 
-Version in package.json, Go main and tag must match. Tag builds run frontend and Go tests, build Linux binaries, create a draft release with checksums; publishing a v2 release triggers multiarch Docker build. No workflow writes latest. fnOS packages are manually built with official fnpack and require real device verification; signing keys are not stored here. The generated template supplies icons until final branded assets are prepared. Use separate port 6893 and appname pichost-v2. Follow the fnOS official app framework and fnpack documentation: https://developer.fnnas.com/docs/cli/fnpack/ .
+Version in package.json, server/main.go and tag must match. Tag builds run frontend and Go tests, build Linux binaries, create a draft release with checksums; publishing a v2 release triggers multiarch Docker build. No workflow writes latest. fnOS unsigned test packages are built in acceptance CI using official fnpack; signing and real device verification remain manual; signing keys are not stored here. The generated template supplies icons until final branded assets are prepared. Use separate port 6893 and appname pichost-v2. Follow the fnOS official app framework and fnpack documentation: https://developer.fnnas.com/docs/cli/fnpack/ .
 
 ## Local verification
 

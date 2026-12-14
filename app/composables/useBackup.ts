@@ -55,7 +55,7 @@ export function useBackup() {
       return
     }
     if (job.type === 'full_restore' && job.status === 'failed') {
-      activeJobState.value = job
+      activeJobState.value = null
       stopPolling()
       toast.add({
         title: job.error || job.message || t('storage.backup.restoreFailed'),
@@ -130,7 +130,6 @@ export function useBackup() {
       if (!data.activeJob) {
         stopPolling()
         void loadEstimate().catch(() => {})
-
       }
       return data.jobs
     } finally {
