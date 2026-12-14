@@ -165,12 +165,25 @@ try {
     if (route === '/settings?tab=users') {
       await page.getByRole('button', { name: '创建用户', exact: true }).click()
       await page.getByRole('dialog').waitFor()
-      const username = await page.getByTestId('account-username').boundingBox()
-      const role = await page.getByTestId('account-role').boundingBox()
-      const quota = await page.getByTestId('account-quota').boundingBox()
-      const storage = await page.getByTestId('account-storage').boundingBox()
-      assert.ok(username && role && Math.abs(username.y - role.y) <= 2, 'username and role alignment')
-      assert.ok(quota && storage && Math.abs(quota.y - storage.y) <= 2, 'quota and storage alignment')
+      // Measure all controls in one layout frame. Sequential boundingBox calls
+      // can sample different points in the modal's entrance animation.
+      const fields = ['account-username', 'account-role', 'account-quota', 'account-storage']
+      for (const field of fields) await page.getByTestId(field).waitFor({ state: 'visible' })
+      await page.evaluate(() => document.fonts.ready)
+      const alignment = await page.waitForFunction((ids) => {
+        const nodes = ids.map(id => document.querySelector('[data-testid="' + id + '"]'))
+        if (nodes.some(node => !node)) return false
+        const [username, role, quota, storage] = nodes.map(node => node.getBoundingClientRect())
+        if ([username, role, quota, storage].some(rect => rect.width <= 0 || rect.height <= 0)) return false
+        const usernameRole = Math.abs(username.y - role.y)
+        const quotaStorage = Math.abs(quota.y - storage.y)
+        // Keep the original two-pixel tolerance and verify distinct columns.
+        if (usernameRole > 2 || quotaStorage > 2 || role.x <= username.x || storage.x <= quota.x) return false
+        return { usernameRole, quotaStorage }
+      }, fields, { timeout: 10000 })
+      const offsets = await alignment.jsonValue()
+      assert.ok(offsets.usernameRole <= 2, 'username and role alignment')
+      assert.ok(offsets.quotaStorage <= 2, 'quota and storage alignment')
       assert.equal(await page.getByRole('switch', { name: '启用账号' }).getAttribute('aria-checked'), 'true')
       await page.screenshot({ path: 'browser-results/create-user.png', fullPage: true })
       await page.getByRole('button', { name: '取消', exact: true }).click()
