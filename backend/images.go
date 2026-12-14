@@ -32,10 +32,14 @@ type imageRow struct {
 }
 func localStorage()M{return M{"id":"local","name":"Local","type":"local"}}
 func (a *app) item(r *http.Request,i imageRow,tags []M,admin bool)M{
- u:=a.imageOrigin(r)+"/"+i.Key
+ m:=a.itemWithDetails(a.imageOrigin(r),i,tags,admin,nil)
+ return m
+}
+func (a *app) itemWithDetails(origin string,i imageRow,tags []M,admin bool,details M)M{
+ u:=origin+"/"+i.Key
  m:=M{"key":i.Key,"url":u,"originalName":i.Name,"contentType":i.Mime,"size":i.Size,"uploadedAt":i.At,"markdown":"![]("+u+")","html":"<img src=\""+html.EscapeString(u)+"\" alt=\""+html.EscapeString(i.Name)+"\">","storage":M{"id":i.BackendID,"name":i.BackendName,"type":i.BackendType},"uploadSource":i.Source,"tags":tags}
- m["thumbnailUrl"]=a.imageOrigin(r)+"/thumb/"+i.Key
- a.fillImageDetails(i.Key,m)
+ m["thumbnailUrl"]=origin+"/thumb/"+i.Key
+ if details==nil{a.fillImageDetails(i.Key,m)}else{for k,v:=range details{m[k]=v};if hash,ok:=m["sha256"].(string);ok&&len(hash)>=16{m["thumbnailUrl"]=m["thumbnailUrl"].(string)+"?v="+hash[:16]}}
  if i.Mime=="image/svg+xml"{m["thumbnailUrl"]=u}
  if m["deletedAt"]!=nil{m["thumbnailUrl"]=""}
  if admin{m["owner"]=M{"userId":i.UserID,"username":i.Username}}
@@ -115,10 +119,10 @@ func (a *app) storeImageTo(ctx context.Context,f staged,u *user,source string,na
  var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id=?",b.ID).Scan(&used);e!=nil{return i,nil,e}
  if b.Quota.Valid&&(used>b.Quota.Int64||f.size>b.Quota.Int64-used){return i,nil,fmt.Errorf("%w: storage capacity exceeded",errQuota)}
  dest:=a.imagePath(key)
- var ref string;written:=false;committed:=false
- defer func(){if written&&!committed{if b.Type=="local"{_ = os.Remove(dest)}else if e:=b.remove(context.Background(),key,ref);e!=nil{_,_=a.db.Exec("INSERT OR IGNORE INTO pending_remote_deletes(key,backend_id,ref) VALUES(?,?,?)",key,b.ID,ref)}}}()
+ var ref string;written:=false;committed:=false;journaled:=false
+ defer func(){if journaled&&!committed{if e:=a.recoverLocalFile(key);e!=nil{slogImageError(e)}}else if written&&!committed&&b.Type!="local"{if e:=b.remove(context.Background(),key,ref);e!=nil{_,_=a.db.Exec("INSERT OR IGNORE INTO pending_remote_deletes(key,backend_id,ref) VALUES(?,?,?)",key,b.ID,ref)}}}()
  // Remote IO is outside SQLite transactions; storageMu still serializes capacity changes.
- if b.Type=="local"{if e=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return i,nil,e};if e=os.Rename(f.path,dest);e!=nil{return i,nil,e}}else{ref,e=b.put(ctx,key,f);if e!=nil{return i,nil,e}};written=true
+ if b.Type=="local"{if e=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return i,nil,e};if _,e=os.Lstat(dest);!os.IsNotExist(e){return i,nil,errors.New("Image destination already exists")};if e=a.beginLocalJournal(key,"create","create-"+randomToken(16),f.hash);e!=nil{return i,nil,e};journaled=true;if e=os.Link(f.path,dest);e!=nil{return i,nil,e}}else{ref,e=b.put(ctx,key,f);if e!=nil{return i,nil,e}};written=true
  tx,e:=a.db.BeginTx(ctx,nil);if e!=nil{return i,nil,e};defer tx.Rollback()
  if _,e=tx.Exec("INSERT INTO images(key,user_id,original_name,content_type,size,uploaded_at,source,backend_id) VALUES(?,?,?,?,?,?,?,?)",i.Key,i.UserID,i.Name,i.Mime,i.Size,i.At,i.Source,b.ID);e!=nil{return i,nil,e}
  for _,name:=range names{
@@ -128,7 +132,8 @@ func (a *app) storeImageTo(ctx context.Context,f staged,u *user,source string,na
  if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?)",key,f.hash,f.width,f.height);e!=nil{return i,nil,e}
  if e=record(tx,i,"upload");e!=nil{return i,nil,e}
  if b.Type!="local"{if _,e=tx.Exec("INSERT INTO remote_objects(image_key,ref) VALUES(?,?)",key,ref);e!=nil{return i,nil,e}}
- if e=tx.Commit();e!=nil{return i,nil,e};committed=true
+ if journaled{if _,e=tx.Exec("DELETE FROM local_file_journal WHERE image_key=?",key);e!=nil{return i,nil,e}}
+ if e=tx.Commit();e!=nil{return i,nil,e};committed=true;if journaled{_ = os.Remove(f.path)}
  tags,e:=a.tagsForImage(key);return i,tags,e
 }
 func record(tx *sql.Tx,i imageRow,action string)error{
@@ -162,7 +167,8 @@ func (a *app) list(w http.ResponseWriter,r *http.Request){
  data:=[]imageRow{}
  for rows.Next(){var i imageRow;if e=rows.Scan(&i.Key,&i.UserID,&i.Name,&i.Mime,&i.Size,&i.At,&i.Source,&i.Username,&i.BackendID,&i.BackendName,&i.BackendType);e!=nil{rows.Close();internal(w,e);return};data=append(data,i)}
  e=rows.Err();rows.Close();if e!=nil{internal(w,e);return}
- items:=[]M{};for _,i:=range data{tags,e:=a.tagsForImage(i.Key);if e!=nil{internal(w,e);return};items=append(items,a.item(r,i,tags,u.Role=="admin"))}
+ details,tagMap,e:=a.pageMetadata(r.Context(),data);if e!=nil{internal(w,e);return}
+ origin:=a.imageOrigin(r);items:=[]M{};for _,i:=range data{tags:=tagMap[i.Key];if tags==nil{tags=[]M{}};items=append(items,a.itemWithDetails(origin,i,tags,u.Role=="admin",details[i.Key]))}
  jsonOut(w,200,M{"items":items,"total":total,"page":page,"pageSize":limit,"totalPages":pages})
 }
 func (a *app) serveImage(w http.ResponseWriter,r *http.Request){

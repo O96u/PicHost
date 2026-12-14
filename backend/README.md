@@ -1,6 +1,6 @@
 # PicHost v2 backend
 
-Status: beta.1 development, not a production release. Legacy v1 source is on the v1 branch; the Cloudflare branch is separate. Use a separate empty data directory. Never point this development build at a v1 data directory.
+Status: beta.2 development, not a production release. Legacy v1 source is on the v1 branch; the Cloudflare branch is separate. Use a separate empty data directory. Never point this development build at a v1 data directory.
 
 ## Run locally
 
@@ -48,3 +48,5 @@ Image-only overwrite restore is restricted to the same owner, local backend and 
 Orphan quarantine: POST /api/admin/storage/orphans/quarantine with key and confirm=true moves a regular local file to a private quarantine directory only if there is no index, retained copy or pending operation. Never automatically deletes quarantined files. Restore/review quarantined files manually. Failed non-encrypted exports/restores, migration, audit and S3 copy jobs can be retried; encrypted exports require a new password.
 
 Alpha.8 integrates user/quota management, maintenance settings, runtime information, scoped token revocation, per-file browser transfer progress and retry, image details and local replacement, storage health, encrypted export/preview and maintenance reports into the existing Nuxt pages. No top-level navigation changes. Full browser regression is still required.
+
+Beta.2: batch gallery metadata, storage/date indexes, cached thumbnail accounting, local upload creation journal and graceful shutdown wait. Performance results must be measured with the same fixture and machine; no claimed v1 speedup without comparable runs.

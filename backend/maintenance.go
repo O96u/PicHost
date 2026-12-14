@@ -32,8 +32,11 @@ func serveThumb(w http.ResponseWriter,r *http.Request,path string)bool{
 func (a *app) saveThumb(path string,data []byte){
  a.thumbMu.Lock();defer a.thumbMu.Unlock()
  f,e:=os.CreateTemp(filepath.Join(a.dir,"thumbnails"),"tmp-");if e!=nil{return};defer os.Remove(f.Name())
- _,e=f.Write(data);ce:=f.Close();if e==nil{e=ce};if e!=nil{return};if e=os.Rename(f.Name(),path);e!=nil{return}
- a.pruneThumbsLocked()
+ _,e=f.Write(data);ce:=f.Close();if e==nil{e=ce};if e!=nil{return}
+ if !a.thumbReady{a.pruneThumbsLocked()}
+ old,statErr:=os.Stat(path);if e=os.Rename(f.Name(),path);e!=nil{return}
+ if statErr==nil&&old.Mode().IsRegular(){a.thumbBytes-=old.Size()}else{a.thumbCount++};a.thumbBytes+=int64(len(data))
+ if !a.thumbReady||a.thumbBytes>512<<20||a.thumbCount>10000{a.pruneThumbsLocked()}
 }
 func (a *app) pruneThumbsLocked(){
  const maxCache int64=512<<20
@@ -45,7 +48,8 @@ func (a *app) pruneThumbsLocked(){
   items=append(items,item{x.Name(),st.Size(),st.ModTime()});total+=st.Size()
  }
  sort.Slice(items,func(i,j int)bool{return items[i].at.Before(items[j].at)})
- for i,x:=range items{if total<=maxCache&&len(items)-i<=10000{break};if os.Remove(filepath.Join(dir,x.name))==nil{total-=x.size}}
+ count:=len(items);for _,x:=range items{if total<=maxCache&&count<=10000{break};if os.Remove(filepath.Join(dir,x.name))==nil{total-=x.size;count--}}
+ a.thumbBytes=total;a.thumbCount=count;a.thumbReady=true
 }
 func (a *app) maintenance(ctx context.Context){
  tick:=time.NewTicker(5*time.Minute);defer tick.Stop()

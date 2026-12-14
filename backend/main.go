@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-beta.1"
+const version = "2.0.0-beta.2"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -45,6 +45,9 @@ type app struct {
  secretKey []byte
  authSlots chan struct{}
  thumbMu sync.Mutex
+ thumbReady bool
+ thumbCount int
+ thumbBytes int64
  jobMu sync.Mutex
  jobID string
  jobCancel context.CancelFunc
@@ -83,6 +86,8 @@ CREATE INDEX IF NOT EXISTS image_trash_purge ON image_trash(purge_at);
 CREATE TABLE IF NOT EXISTS remote_objects(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,ref TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pending_remote_deletes(key TEXT PRIMARY KEY,backend_id TEXT NOT NULL,ref TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS images_backend ON images(backend_id);
+CREATE INDEX IF NOT EXISTS images_backend_date ON images(backend_id,uploaded_at DESC,key DESC);
+CREATE INDEX IF NOT EXISTS images_owner_backend_date ON images(user_id,backend_id,uploaded_at DESC,key DESC);
 CREATE INDEX IF NOT EXISTS images_owner_date ON images(user_id,uploaded_at DESC,key);
 CREATE INDEX IF NOT EXISTS images_date ON images(uploaded_at DESC,key);
 CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),name TEXT NOT NULL COLLATE NOCASE,color TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(user_id,name));
@@ -263,10 +268,11 @@ func main(){
  port:=os.Getenv("PORT");if port==""{port="6892"}
  s:=&http.Server{Addr:":"+port,Handler:a.handler(),ReadHeaderTimeout:10*time.Second,ReadTimeout:3*time.Minute,WriteTimeout:3*time.Minute,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
  ctx,stop:=signal.NotifyContext(context.Background(),syscall.SIGTERM,os.Interrupt);defer stop()
- go func(){<-ctx.Done();c,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel();_ = s.Shutdown(c)}()
+ shutdownDone:=make(chan struct{})
+ go func(){defer close(shutdownDone);<-ctx.Done();c,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel();if e:=s.Shutdown(c);e!=nil{_ = s.Close()}}()
  maintenanceDone:=make(chan struct{})
  go func(){defer close(maintenanceDone);a.maintenance(ctx)}()
  slog.Info("PicHost","version",version,"port",port)
  if e=s.ListenAndServe();e!=nil&&!errors.Is(e,http.ErrServerClosed){fmt.Fprintln(os.Stderr,e);os.Exit(1)}
- stop();<-maintenanceDone;a.stopJobs()
+ stop();<-shutdownDone;<-maintenanceDone;a.stopJobs()
 }
