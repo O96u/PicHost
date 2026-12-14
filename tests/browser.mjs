@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs'
 
 const require = createRequire(process.env.PLAYWRIGHT_ROOT + '/package.json')
 const { chromium } = require('playwright')
+
 const base = 'http://127.0.0.1:6892'
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'zh-CN' })

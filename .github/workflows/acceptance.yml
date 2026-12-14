@@ -59,7 +59,7 @@ jobs:
           name: native-${{ matrix.arch }}-report
           path: native-report.txt
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -129,7 +129,12 @@ jobs:
       - name: npm audit (build-time dependencies included)
         id: npm
         continue-on-error: true
-        run: npm audit --audit-level=high --json > npm-audit.json
+        run: |
+          set +e
+          npm audit --audit-level=high --json > npm-audit.json
+          code=$?
+          node -e "const r=require('./npm-audit.json'); console.log(JSON.stringify(r.metadata?.vulnerabilities)); for (const [n,v] of Object.entries(r.vulnerabilities||{})) if(['high','critical'].includes(v.severity)) console.log(n,v.severity,JSON.stringify(v.fixAvailable))"
+          exit "$code"
       - name: Go vulnerability scan
         id: govuln
         continue-on-error: true

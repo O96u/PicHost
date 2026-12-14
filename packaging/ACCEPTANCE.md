@@ -12,3 +12,5 @@ Feature freeze: no v1 database upgrade; no new navigation or multi-token feature
 Run local benchmarks: cd backend && go test -mod=readonly -tags nodynamic -run '^$' -bench 'Benchmark(Gallery|Upload|ImageDelivery|WebP)$' -benchmem -benchtime=5x.
 
 Artifacts contain test fixtures/reports and screenshots, not user data.
+
+First acceptance found a crash in the legacy WebP WASM runtime under Go 1.27, four reachable dependency advisories, and Playwright's unsupported Ubuntu 26.04 runner. Dependency refresh and Ubuntu 24.04 browser runner are the corrective actions; do not mark them resolved until rerun succeeds.

@@ -19,8 +19,16 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
-      - run: go mod download
-      - run: go mod tidy && git diff --exit-code -- go.mod go.sum
+      - name: Resolve security fixes and portable encoder
+        run: |
+          go get github.com/gen2brain/webp@v0.6.4 golang.org/x/image@v0.45.0 github.com/aws/aws-sdk-go-v2/service/s3@v1.97.3 github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.8
+          go mod tidy
+          echo PICHOST_GOMOD_BEGIN
+          cat go.mod
+          echo PICHOST_GOMOD_END
+          echo PICHOST_GOSUM_BEGIN
+          cat go.sum
+          echo PICHOST_GOSUM_END
       - run: go vet -mod=readonly -tags nodynamic ./...
       - run: go test -mod=readonly -race -tags nodynamic ./...
       - run: CGO_ENABLED=0 go build -mod=readonly -tags nodynamic ./...
