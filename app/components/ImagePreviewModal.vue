@@ -33,19 +33,33 @@ const routedImage = computed(() => props.image ? routeImage(props.image, preview
 
 const detailName = ref('')
 const detailExpiry = ref('')
+const originalExpiry = ref('')
+const zoomed = ref(false)
+const moreInfo = ref(false)
+const replaceInput = ref<HTMLInputElement | null>(null)
+const { branding } = useSiteBranding()
+const tr = (zh: string, en: string) => locale.value === 'zh-CN' ? zh : en
 const detailBusy = ref(false)
 const editOpen = ref(false)
 function beginDetails() {
   detailName.value = props.image?.displayName || ''
-  const at = props.image?.expiresAt ? new Date(props.image.expiresAt) : null
-  detailExpiry.value = at && Number.isFinite(at.getTime()) ? new Date(at.getTime() - at.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
+  originalExpiry.value = props.image?.expiresAt || ''
+  detailExpiry.value = originalExpiry.value
   editOpen.value = true
 }
 async function saveDetails() {
   if (!props.image) return
   detailBusy.value = true
   try {
-    await $fetch('/api/images/details' as string, { method: 'PATCH', body: { key: props.image.key, displayName: detailName.value, expiresAt: detailExpiry.value ? new Date(detailExpiry.value).toISOString() : '' } })
+    const body: { key: string, displayName: string, expiresAt?: string } = { key: props.image.key, displayName: detailName.value }
+    if (detailExpiry.value !== originalExpiry.value) {
+      if (detailExpiry.value && !(Date.parse(detailExpiry.value) > Date.now())) {
+        toast.add({ title: tr('请选择未来的时间', 'Choose a future time'), color: 'error' })
+        return
+      }
+      body.expiresAt = detailExpiry.value
+    }
+    await $fetch('/api/images/details' as string, { method: 'PATCH', body })
     editOpen.value = false
     emit('changed')
     emit('update:open', false)
@@ -76,7 +90,6 @@ async function replaceImage(event: Event) {
 const naturalWidth = ref<number | null>(null)
 const naturalHeight = ref<number | null>(null)
 const dimensionsLoaded = ref(false)
-const copyingUrl = ref(false)
 const embedFormat = ref<CopyFormat>('url')
 
 const embedFormatItems = computed(() => [
@@ -86,22 +99,16 @@ const embedFormatItems = computed(() => [
   { label: t('copy.bbcode'), value: 'bbcode' as const }
 ])
 
-const uploadedLabel = computed(() => {
-  if (!props.image) return '—'
-  try {
-    const date = new Date(props.image.uploadedAt)
-    const y = date.getFullYear()
-    const m = String(date.getMonth() + 1).padStart(2, '0')
-    const d = String(date.getDate()).padStart(2, '0')
-    const h = String(date.getHours()).padStart(2, '0')
-    const min = String(date.getMinutes()).padStart(2, '0')
-    const s = String(date.getSeconds()).padStart(2, '0')
-    return `${y}/${m}/${d} ${h}:${min}:${s}`
-  } catch {
-    return props.image.uploadedAt
-  }
-})
-
+function formatDate(value: string) {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return '—'
+  return new Intl.DateTimeFormat(locale.value, {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: branding.value.siteTimeZone, hour12: false
+  }).format(date)
+}
+const uploadedLabel = computed(() => props.image ? formatDate(props.image.uploadedAt) : '—')
+const expiryLabel = computed(() => props.image?.expiresAt ? formatDate(props.image.expiresAt) : tr('永久有效', 'Unlimited'))
+const expired = computed(() => Boolean(props.image?.expiresAt && Date.parse(props.image.expiresAt) <= Date.now()))
 const sizeLabel = computed(() => {
   if (!props.image) return '—'
   return t('image.previewSizeDetail', {
@@ -176,6 +183,8 @@ const dimensionsLabel = computed(() => {
 
 watch(() => props.image?.key, () => {
   editOpen.value = false
+  zoomed.value = false
+  moreInfo.value = false
   naturalWidth.value = null
   naturalHeight.value = null
   dimensionsLoaded.value = false
@@ -190,58 +199,14 @@ watch(() => props.open, (open) => {
       void measureRoutes()
     })
     editOpen.value = false
+    zoomed.value = false
+    moreInfo.value = false
   }
 })
 
 function selectEmbedFormat(value: CopyFormat) {
   embedFormat.value = value
   copyFormat.value = value
-}
-
-async function copyText(text: string, successTitle: string) {
-  if (!text) return false
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      toast.add({ title: successTitle, color: 'success' })
-      return true
-    }
-  } catch {
-    // fallback below
-  }
-
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.left = '-9999px'
-  document.body.appendChild(textarea)
-  textarea.select()
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  } finally {
-    document.body.removeChild(textarea)
-  }
-
-  if (ok) {
-    toast.add({ title: successTitle, color: 'success' })
-  } else {
-    toast.add({ title: t('copy.failedManual'), color: 'error' })
-  }
-  return ok
-}
-
-async function copyLink() {
-  if (!props.image?.url || copyingUrl.value) return
-  copyingUrl.value = true
-  try {
-    await copyText(routedImage.value?.url ?? props.image.url, t('copy.copiedUrl'))
-  } finally {
-    copyingUrl.value = false
-  }
 }
 
 function openInNewTab() {
@@ -275,85 +240,187 @@ function onImageLoad(event: Event) {
     :open="open && !!image"
     :title="t('image.previewTitle')"
     :description="t('image.previewSubtitle')"
-    :ui="{ content: 'max-w-5xl' }"
+    :ui="{ content: 'w-[calc(100vw-1.5rem)] max-w-5xl max-h-[92dvh] overflow-hidden', body: 'min-h-0 overflow-y-auto', footer: 'shrink-0' }"
     @update:open="emit('update:open', $event)"
   >
     <template
       v-if="image"
       #body
     >
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
-        <div class="preview-checkerboard flex items-center justify-center overflow-hidden rounded-xl border border-default p-4">
-          <img
-            :src="image.url"
-            :alt="image.originalName"
-            class="max-h-[min(60vh,24rem)] w-full object-contain"
-            @load="onImageLoad"
-          >
-        </div>
-
-        <div class="flex min-w-0 flex-col gap-5">
-          <dl class="divide-y divide-default text-sm">
-            <div class="flex gap-4 py-2.5 first:pt-0">
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewOriginalName') }}
-              </dt>
-              <dd class="min-w-0 flex-1 break-all font-medium">
-                {{ image.originalName }}
-              </dd>
-            </div>
-            <div class="flex gap-4 py-2.5">
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewUploadedAt') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                {{ uploadedLabel }}
-              </dd>
-            </div>
-            <div class="flex gap-4 py-2.5">
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewSize') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                {{ sizeLabel }}
-              </dd>
-            </div>
-            <div class="flex gap-4 py-2.5">
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewDimensions') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                {{ dimensionsLabel }}
-              </dd>
-            </div>
-            <div class="flex gap-4 py-2.5">
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewContentType') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                {{ image.contentType }}
-              </dd>
-            </div>
+      <div
+        class="min-w-0 space-y-5"
+        data-testid="image-details-body"
+      >
+        <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
+          <section class="min-w-0 space-y-2">
             <div
-              v-if="showStorage && image.storage"
-              class="flex gap-4 py-2.5"
+              class="preview-checkerboard flex items-center justify-center overflow-auto rounded-xl border border-default p-3"
+              :class="zoomed ? 'max-h-[45dvh]' : 'h-[min(36dvh,23rem)]'"
             >
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewStorage') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                <span class="inline-flex items-center gap-1.5">
+              <img
+                :src="image.url"
+                :alt="image.originalName"
+                :class="zoomed ? 'max-w-none self-start' : 'size-full object-contain'"
+                @load="onImageLoad"
+              >
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs text-muted">{{ dimensionsLabel }} · {{ formatFileSize(image.size) }}</span>
+              <div class="flex flex-wrap gap-1">
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  :icon="zoomed ? 'i-lucide-zoom-out' : 'i-lucide-zoom-in'"
+                  :label="zoomed ? tr('适应窗口', 'Fit') : tr('原始大小', 'Actual size')"
+                  @click="zoomed = !zoomed"
+                />
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  icon="i-lucide-external-link"
+                  :label="t('image.previewOpen')"
+                  @click="openInNewTab"
+                />
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  icon="i-lucide-download"
+                  :label="t('image.previewDownload')"
+                  @click="downloadOriginal"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section class="min-w-0 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <h3 class="break-all text-base font-semibold text-highlighted">
+                  {{ image.displayName || image.originalName }}
+                </h3>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                  <UBadge
+                    color="neutral"
+                    variant="subtle"
+                    size="xs"
+                  >
+                    {{ image.contentType }}
+                  </UBadge>
+                  <UBadge
+                    v-if="uploadSourceTag"
+                    color="neutral"
+                    variant="subtle"
+                    size="xs"
+                  >
+                    <UIcon
+                      v-if="uploadSourceIcon"
+                      :name="uploadSourceIcon"
+                      class="size-3"
+                    />
+                    {{ uploadSourceTag }}
+                  </UBadge>
+                </div>
+              </div>
+              <UButton
+                v-if="image.sha256 !== undefined && allowDelete && !editOpen"
+                size="sm"
+                variant="outline"
+                icon="i-lucide-square-pen"
+                data-testid="image-details-edit"
+                :label="tr('编辑信息', 'Edit details')"
+                @click="beginDetails"
+              />
+            </div>
+
+            <div
+              v-if="editOpen"
+              class="space-y-3 rounded-lg border border-default bg-muted/30 p-3"
+              data-testid="image-details-editor"
+            >
+              <UFormField :label="tr('显示名称', 'Display name')">
+                <UInput
+                  v-model="detailName"
+                  maxlength="255"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField :label="tr('有效期', 'Expiry')">
+                <AppDateTimePicker v-model="detailExpiry" />
+              </UFormField>
+              <div class="flex justify-end gap-2">
+                <UButton
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :disabled="detailBusy"
+                  :label="tr('取消', 'Cancel')"
+                  @click="editOpen = false"
+                />
+                <UButton
+                  size="sm"
+                  data-testid="image-details-save"
+                  :loading="detailBusy"
+                  :label="tr('保存', 'Save')"
+                  @click="saveDetails"
+                />
+              </div>
+            </div>
+            <dl
+              v-else
+              class="divide-y divide-default text-sm"
+            >
+              <div class="flex gap-3 py-2">
+                <dt class="w-24 shrink-0 text-muted">
+                  {{ t('image.previewUploadedAt') }}
+                </dt>
+                <dd class="min-w-0 flex-1">
+                  {{ uploadedLabel }}
+                </dd>
+              </div>
+              <div class="flex gap-3 py-2">
+                <dt class="w-24 shrink-0 text-muted">
+                  {{ tr('有效期', 'Expiry') }}
+                </dt>
+                <dd
+                  class="min-w-0 flex-1"
+                  :class="expired ? 'text-error' : ''"
+                  data-testid="image-details-expiry"
+                >
+                  {{ expiryLabel }}
+                </dd>
+              </div>
+              <div
+                v-if="showStorage && image.storage"
+                class="flex gap-3 py-2"
+              >
+                <dt class="w-24 shrink-0 text-muted">
+                  {{ t('image.previewStorage') }}
+                </dt>
+                <dd class="flex min-w-0 flex-1 items-center gap-1.5 break-all">
                   <UIcon
                     :name="storageIcon"
-                    class="size-3.5 shrink-0 text-muted"
+                    class="size-4 shrink-0 text-muted"
                   />
                   {{ image.storage.name }}
-                </span>
-              </dd>
-            </div>
+                </dd>
+              </div>
+              <div
+                v-if="image.owner"
+                class="flex gap-3 py-2"
+              >
+                <dt class="w-24 shrink-0 text-muted">
+                  {{ t('image.previewOwner') }}
+                </dt>
+                <dd class="min-w-0 flex-1 break-all">
+                  {{ image.owner.username }}
+                </dd>
+              </div>
             <div
               v-if="showTags"
-              class="flex gap-4 py-2.5"
+              class="flex gap-3 py-2"
             >
               <dt class="w-20 shrink-0 text-muted">
                 {{ t('tags.column') }}
@@ -377,146 +444,96 @@ function onImageLoad(event: Event) {
                 </span>
               </dd>
             </div>
-            <div
-              v-if="uploadSourceTag"
-              class="flex gap-4 py-2.5"
-            >
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewUploadSource') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                <span
-                  v-if="uploadSourceIcon"
-                  class="inline-flex items-center gap-1 rounded-md border border-default px-2 py-0.5 text-xs text-muted"
-                >
-                  <UIcon
-                    :name="uploadSourceIcon"
-                    class="size-3 shrink-0"
-                  />
-                  {{ uploadSourceTag }}
-                </span>
-              </dd>
-            </div>
-            <div
-              v-if="image.owner"
-              class="flex gap-4 py-2.5"
-            >
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewOwner') }}
-              </dt>
-              <dd class="min-w-0 flex-1">
-                {{ image.owner.username }}
-              </dd>
-            </div>
-            <div class="flex gap-4 py-2.5 last:pb-0">
-              <dt class="w-20 shrink-0 text-muted">
-                {{ t('image.previewKey') }}
-              </dt>
-              <dd class="flex min-w-0 flex-1 items-start gap-2">
-                <span class="min-w-0 flex-1 break-all font-mono text-xs text-dimmed">
-                  {{ image.key }}
-                </span>
-                <CopyButton
-                  icon="i-lucide-copy"
-                  icon-only
-                  variant="ghost"
-                  color="neutral"
-                  class="shrink-0"
-                  :label="t('common.copy')"
-                  :value="image.key"
-                  :success-title="t('copy.copied')"
-                />
-              </dd>
-            </div>
-          </dl>
 
-          <div
-            v-if="image.sha256 !== undefined && allowDelete"
-            class="space-y-3 border-t border-default pt-4"
-          >
+            </dl>
             <UButton
+              color="neutral"
+              variant="ghost"
               size="sm"
-              variant="outline"
-              :label="locale === 'zh-CN' ? '编辑图片信息' : 'Edit image details'"
-              @click="beginDetails"
+              :icon="moreInfo ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :label="tr('更多文件信息', 'More file information')"
+              :aria-expanded="moreInfo"
+              @click="moreInfo = !moreInfo"
             />
-            <div
-              v-if="editOpen"
-              class="space-y-3"
+            <dl
+              v-if="moreInfo"
+              class="space-y-2 rounded-lg bg-muted/40 p-3 text-xs"
             >
-              <UFormField :label="locale === 'zh-CN' ? '显示名称' : 'Display name'">
-                <UInput
-                  v-model="detailName"
-                  maxlength="255"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField :label="locale === 'zh-CN' ? '有效期（留空永久）' : 'Expiry (empty for unlimited)'">
-                <input
-                  v-model="detailExpiry"
-                  type="datetime-local"
-                  class="w-full rounded border border-default bg-default p-2"
-                >
-              </UFormField>
-              <UButton
-                :loading="detailBusy"
-                :label="locale === 'zh-CN' ? '保存' : 'Save'"
-                @click="saveDetails"
-              />
-            </div>
-            <label
-              v-if="image.storage?.type === 'local'"
-              class="block text-xs text-muted"
-            >
-              {{ locale === 'zh-CN' ? '替换原图（同格式）' : 'Replace original (same format)' }}
-              <input
-                type="file"
-                :accept="image.contentType"
-                :disabled="detailBusy"
-                class="mt-1 block w-full"
-                @change="replaceImage"
-              >
-            </label>
-          </div>
-          <div class="border-t border-default pt-4">
-            <p class="mb-2.5 text-sm font-medium">
+              <div class="flex gap-3">
+                <dt class="w-24 shrink-0 text-muted">
+                  {{ t('image.previewOriginalName') }}
+                </dt>
+                <dd class="min-w-0 flex-1 break-all">
+                  {{ image.originalName }}
+                </dd>
+              </div>
+              <div class="flex gap-3">
+                <dt class="w-24 shrink-0 text-muted">
+                  {{ t('image.previewSize') }}
+                </dt>
+                <dd>{{ sizeLabel }}</dd>
+              </div>
+              <div class="flex gap-3">
+                <dt class="w-24 shrink-0 text-muted">
+                  {{ t('image.previewKey') }}
+                </dt>
+                <dd class="flex min-w-0 flex-1 items-start gap-2">
+                  <span class="min-w-0 flex-1 break-all font-mono">{{ image.key }}</span>
+                  <CopyButton
+                    icon-only
+                    icon="i-lucide-copy"
+                    color="neutral"
+                    variant="ghost"
+                    :label="t('common.copy')"
+                    :value="image.key"
+                  />
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <section class="min-w-0 space-y-3 rounded-xl border border-default p-3 sm:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold">
               {{ t('image.previewLinks') }}
-            </p>
+            </h3>
             <USelect
               v-if="routes.length"
               v-model="previewCdn"
               :items="cdnOptions"
               size="sm"
-              class="mb-2 w-full"
-              :aria-label="locale === 'zh-CN' ? '图片 CDN' : 'Image CDN'"
+              class="w-full sm:w-56"
+              :aria-label="tr('图片 CDN', 'Image CDN')"
             />
-            <div class="flex gap-1 rounded-lg border border-default bg-default p-0.5">
-              <UButton
-                v-for="item in embedFormatItems"
-                :key="item.value"
-                size="xs"
-                class="flex-1 justify-center"
-                :variant="embedFormat === item.value ? 'solid' : 'ghost'"
-                :color="embedFormat === item.value ? 'primary' : 'neutral'"
-                :label="item.label"
-                @click="selectEmbedFormat(item.value)"
-              />
-            </div>
-            <div class="mt-2 flex items-center gap-2">
-              <UInput
-                :model-value="previewValue"
-                readonly
-                size="sm"
-                class="min-w-0 flex-1 font-mono text-xs"
-              />
-              <CopyButton
-                :label="t('common.copy')"
-                :value="previewValue"
-                :success-title="copySuccessTitle"
-              />
-            </div>
           </div>
-        </div>
+          <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted/50 p-1 sm:grid-cols-4">
+            <UButton
+              v-for="item in embedFormatItems"
+              :key="item.value"
+              size="sm"
+              class="justify-center"
+              :variant="embedFormat === item.value ? 'solid' : 'ghost'"
+              :color="embedFormat === item.value ? 'primary' : 'neutral'"
+              :label="item.label"
+              @click="selectEmbedFormat(item.value)"
+            />
+          </div>
+          <div class="flex min-w-0 items-center gap-2">
+            <UInput
+              :model-value="previewValue"
+              readonly
+              size="sm"
+              class="min-w-0 flex-1 font-mono text-xs"
+              data-testid="image-details-link"
+            />
+            <CopyButton
+              :label="t('common.copy')"
+              :value="previewValue"
+              :success-title="copySuccessTitle"
+            />
+          </div>
+        </section>
       </div>
     </template>
 
@@ -524,31 +541,28 @@ function onImageLoad(event: Event) {
       v-if="image"
       #footer
     >
-      <div class="flex w-full flex-wrap justify-end gap-1.5">
-        <UButton
-          :label="t('image.previewOpen')"
-          icon="i-lucide-external-link"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          @click="openInNewTab"
-        />
-        <UButton
-          :label="t('image.previewDownload')"
-          icon="i-lucide-download"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          @click="downloadOriginal"
-        />
-        <UButton
-          :label="t('image.previewCopyLink')"
-          icon="i-lucide-link"
-          color="primary"
-          size="sm"
-          :loading="copyingUrl"
-          @click="copyLink"
-        />
+      <div class="flex w-full flex-wrap items-center justify-between gap-2">
+        <div>
+          <template v-if="image.sha256 !== undefined && allowDelete && image.storage?.type === 'local'">
+            <input
+              ref="replaceInput"
+              type="file"
+              :accept="image.contentType"
+              class="hidden"
+              :disabled="detailBusy"
+              @change="replaceImage"
+            >
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-refresh-cw"
+              :disabled="detailBusy || editOpen"
+              :label="tr('替换原图', 'Replace original')"
+              @click="replaceInput?.click()"
+            />
+          </template>
+        </div>
         <UButton
           v-if="allowDelete"
           :label="t('common.delete')"
@@ -557,6 +571,7 @@ function onImageLoad(event: Event) {
           variant="outline"
           size="sm"
           :loading="deleting"
+          :disabled="detailBusy || editOpen"
           @click="requestDelete"
         />
       </div>

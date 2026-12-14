@@ -219,6 +219,7 @@ async function copyGalleryUrl() {
         role="button"
         tabindex="0"
         :aria-label="t('image.openPreview')"
+        data-testid="image-open-preview"
         @click="emit('preview')"
         @keydown.enter="emit('preview')"
         @keydown.space.prevent="emit('preview')"
@@ -349,6 +350,7 @@ async function copyGalleryUrl() {
         color="neutral"
         size="sm"
         :aria-label="t('image.openPreview')"
+        data-testid="image-open-preview"
         @click="emit('preview')"
       />
       <UButton
@@ -372,6 +374,7 @@ async function copyGalleryUrl() {
       role="button"
       tabindex="0"
       :aria-label="t('image.openPreview')"
+      data-testid="image-open-preview"
       @click="emit('preview')"
       @keydown.enter="emit('preview')"
       @keydown.space.prevent="emit('preview')"
