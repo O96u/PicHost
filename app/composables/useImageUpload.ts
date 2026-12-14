@@ -81,7 +81,9 @@ export function useImageUpload() {
           if (job.backend) form.append('backendId', job.backend)
           if (job.tags.length) form.append('tagNames', JSON.stringify(job.tags))
           item.status = 'uploading'
-          const response = await send(form, (n) => { item.progress = n })
+          const response = await send(form, (n) => {
+            item.progress = n
+          })
           if (!response.items.length || response.errors.length) throw new Error(response.errors[0]?.error.message || t('upload.uploadFailed'))
           result.items.push(...response.items)
           item.status = 'success'

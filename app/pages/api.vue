@@ -43,11 +43,10 @@ const baseUrl = computed(() => {
 })
 
 const tokenDisplay = computed(() => newToken.value || tokenSettings.value?.apiUploadToken || '')
-const hasToken = computed(() => tokenDisplay.value.length > 0)
 const canRegenerate = computed(() => !loading.value)
 
 const authHeader = computed(() =>
-  hasToken.value ? tokenDisplay.value : 'YOUR-TOKEN'
+  tokenDisplay.value || 'YOUR-TOKEN'
 )
 
 const apiDocs = computed(() =>
@@ -186,6 +185,8 @@ watch(isAuthenticated, async (authed, prev) => {
           <div class="flex min-w-0 flex-1 flex-col bg-default lg:border-r lg:border-default">
             <ApiTokenCard
               :token="tokenDisplay"
+              :configured="tokenSettings?.hasToken"
+              :token-prefix="tokenSettings?.tokenPrefix"
               :loading="loading"
               :regenerating="regenerating"
               :can-regenerate="canRegenerate"

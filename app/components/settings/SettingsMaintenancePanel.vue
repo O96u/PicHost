@@ -97,9 +97,15 @@ onMounted(load)
       >
         {{ tr('运行信息', 'Runtime information') }}
       </h3>
-      <p>{{ runtimeInfo.version }} · {{ runtimeInfo.goVersion }} · {{ runtimeInfo.os }}/{{ runtimeInfo.arch }}</p>
-      <p>{{ tr('Go 堆内存', 'Go heap') }}: {{ formatFileSize(runtimeInfo.heapBytes) }} · {{ runtimeInfo.goroutines }} goroutines</p>
-      <p>{{ tr('运行时间', 'Uptime') }}: {{ Math.floor(runtimeInfo.uptimeSeconds / 60) }} min · SQLite</p>
+      <p>
+        {{ runtimeInfo.version }} · {{ runtimeInfo.goVersion }} · {{ runtimeInfo.os }}/{{ runtimeInfo.arch }}
+      </p>
+      <p>
+        {{ tr('Go 堆内存', 'Go heap') }}: {{ formatFileSize(runtimeInfo.heapBytes) }} · {{ runtimeInfo.goroutines }} goroutines
+      </p>
+      <p>
+        {{ tr('运行时间', 'Uptime') }}: {{ Math.floor(runtimeInfo.uptimeSeconds / 60) }} min · SQLite
+      </p>
     </div>
   </section>
   <p

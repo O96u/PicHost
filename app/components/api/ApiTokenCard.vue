@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const props = defineProps<{
   token: string
+  configured?: boolean
+  tokenPrefix?: string
   loading: boolean
   regenerating: boolean
   canRegenerate: boolean
@@ -23,7 +25,7 @@ function toggleTokenVisible() {
 }
 
 const displayValue = computed(() => {
-  if (!props.token) return t('common.notConfigured')
+  if (!props.token) return props.configured ? `${props.tokenPrefix || ''}…` : t('common.notConfigured')
   if (tokenVisible.value) return props.token
   return '•'.repeat(Math.min(props.token.length, 40))
 })
@@ -76,7 +78,7 @@ async function copyToken() {
       />
 
       <UAlert
-        v-else-if="!token && !loading"
+        v-else-if="!token && !configured && !loading"
         color="info"
         variant="subtle"
         icon="i-lucide-info"
@@ -97,6 +99,7 @@ async function copyToken() {
             variant="outline"
             color="neutral"
             :label="tokenVisible ? t('api.hideToken') : t('api.showToken')"
+            :disabled="!token"
             @click="toggleTokenVisible"
           />
           <UButton

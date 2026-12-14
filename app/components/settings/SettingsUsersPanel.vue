@@ -90,14 +90,10 @@ onMounted(load)
         class="flex flex-wrap items-center gap-3 p-3"
       >
         <div class="min-w-0 flex-1">
-          <p
-            class="font-medium"
-          >
+          <p class="font-medium">
             {{ account.username }} · {{ account.role }}
           </p>
-          <p
-            class="text-xs text-muted"
-          >
+          <p class="text-xs text-muted">
             {{ formatFileSize(account.imageBytes) }} / {{ account.quotaBytes ? formatFileSize(account.quotaBytes) : tr('不限', 'Unlimited') }} · {{ account.imageCount }} {{ tr('张', 'images') }}
           </p>
         </div>
@@ -132,7 +128,9 @@ onMounted(load)
       >
         ‹
       </UButton>
-      <span>{{ page }} / {{ pages }}</span>
+      <span>
+        {{ page }} / {{ pages }}
+      </span>
       <UButton
         size="xs"
         :disabled="page >= pages"
