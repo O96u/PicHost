@@ -45,7 +45,7 @@ func (a *app) stage(part io.Reader,name string)(staged,error){
  if n==0||n>maxFile{return staged{},errors.New("File size exceeds limit or is empty")}
  if _,e=f.Seek(0,io.SeekStart);e!=nil{return staged{},e}
  cfg,format,e:=image.DecodeConfig(f);if e!=nil{return staged{},errors.New("Unsupported or invalid image")}
- if cfg.Width<=0||cfg.Height<=0||int64(cfg.Width)>40_000_000/int64(cfg.Height){return staged{},errors.New("Image dimensions exceed limit")}
+ if cfg.Width<=0||cfg.Height<=0||int64(cfg.Width)>16_000_000/int64(cfg.Height){return staged{},errors.New("Image dimensions exceed limit")}
  mime:=map[string]string{"jpeg":"image/jpeg","png":"image/png","gif":"image/gif","webp":"image/webp"}[format];if mime==""{return staged{},errors.New("Unsupported image")}
  if _,e=f.Seek(0,io.SeekStart);e!=nil{return staged{},e}
  if _,_,e=image.Decode(f);e!=nil{return staged{},errors.New("Invalid image data")}
@@ -204,7 +204,7 @@ func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
  if b.Type=="local"{input,e=os.Open(a.imagePath(key))}else{input,e=b.open(r.Context(),key,ref)}
  if e!=nil{http.NotFound(w,r);return};defer input.Close()
  data,e:=io.ReadAll(io.LimitReader(input,maxFile+1));if e!=nil||int64(len(data))>maxFile{bad(w,"Invalid image");return}
- cfg,_,e:=image.DecodeConfig(bytes.NewReader(data));if e!=nil||cfg.Height<=0||cfg.Width<=0||int64(cfg.Width)>40_000_000/int64(cfg.Height){bad(w,"Invalid image");return}
+ cfg,_,e:=image.DecodeConfig(bytes.NewReader(data));if e!=nil||cfg.Height<=0||cfg.Width<=0||int64(cfg.Width)>16_000_000/int64(cfg.Height){bad(w,"Invalid image");return}
  img,_,e:=image.Decode(bytes.NewReader(data));if e!=nil{bad(w,"Invalid image");return}
  width,height:=cfg.Width,cfg.Height;if width>480||height>480{if width>=height{height=max(1,height*480/width);width=480}else{width=max(1,width*480/height);height=480}}
  dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Src,nil)

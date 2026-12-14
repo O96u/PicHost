@@ -49,9 +49,12 @@ const MAX_PREVIEW_RETRIES = 3
 const PREVIEW_RETRY_DELAYS_MS = [1000, 2000, 4000]
 
 const previewSrc = computed(() => {
-  if (retryCount.value === 0) return props.image.url
-  const separator = props.image.url.includes('?') ? '&' : '?'
-  return `${props.image.url}${separator}retry=${retryCount.value}`
+  const url = retryCount.value === 0
+    ? props.image.thumbnailUrl || props.image.url
+    : props.image.url
+  if (retryCount.value === 0) return url
+  const separator = url.includes('?') ? '&' : '?'
+  return `${url}${separator}retry=${retryCount.value}`
 })
 
 watch(() => props.image.key, () => {

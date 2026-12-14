@@ -25,6 +25,7 @@ export interface ApiErrorResponse {
 export interface ImageItem {
   key: string
   url: string
+  thumbnailUrl?: string
   originalName: string
   contentType: string
   size: number

@@ -1,7 +1,8 @@
 package main
 import (
  "bytes"
- "encoding/base64"
+ "image"
+ "image/png"
  "encoding/json"
  "mime/multipart"
  "net/http"
@@ -25,11 +26,12 @@ func TestCore(t *testing.T){
  requireCode(t,invoke(h,"GET","/api/auth/me","",cookie),200)
  var token string;if e=a.db.QueryRow("SELECT token_hash FROM sessions").Scan(&token);e!=nil||token==cookie.Value||token!=digest(cookie.Value){t.Fatal("session token stored incorrectly")}
  w=invoke(h,"POST","/api/tags",`{"name":"test","color":"#64748b"}`,cookie);requireCode(t,w,200)
- png,e:=base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR3sAAAAASUVORK5CYII=");if e!=nil{t.Fatal(e)}
- var buf bytes.Buffer;mw:=multipart.NewWriter(&buf);p,e:=mw.CreateFormFile("files","test.png");if e!=nil{t.Fatal(e)};_,_=p.Write(png);_ = mw.WriteField("tagNames",`["test"]`);_ = mw.Close()
+ var fixture bytes.Buffer;if e=png.Encode(&fixture,image.NewRGBA(image.Rect(0,0,8,8)));e!=nil{t.Fatal(e)}
+ var buf bytes.Buffer;mw:=multipart.NewWriter(&buf);p,e:=mw.CreateFormFile("files","test.png");if e!=nil{t.Fatal(e)};_,_=p.Write(fixture.Bytes());_ = mw.WriteField("tagNames",`["test"]`);_ = mw.Close()
  req:=httptest.NewRequest("POST","/api/images/upload",&buf);req.Header.Set("Content-Type",mw.FormDataContentType());req.AddCookie(cookie);w=httptest.NewRecorder();h.ServeHTTP(w,req);requireCode(t,w,200)
  var result struct{Items []struct{Key string;Tags []M}};if e=json.Unmarshal(w.Body.Bytes(),&result);e!=nil||len(result.Items)!=1||len(result.Items[0].Tags)!=1{t.Fatalf("upload response: %s",w.Body.String())};key:=result.Items[0].Key
  requireCode(t,invoke(h,"GET","/"+key,"",nil),200)
+ requireCode(t,invoke(h,"GET","/thumb/"+key,"",nil),200)
  requireCode(t,invoke(h,"GET","/api/images?limit=30","",cookie),200)
  hash,e:=passwordHash("other-password");if e!=nil{t.Fatal(e)};res,e:=a.db.Exec("INSERT INTO users(username,password_hash,role) VALUES(?,?,'user')","other",hash);if e!=nil{t.Fatal(e)};id,_:=res.LastInsertId()
  session:=httptest.NewRecorder();if e=a.createSession(session,httptest.NewRequest("GET","/",nil),&user{ID:id,Username:"other",Role:"user"});e!=nil{t.Fatal(e)};other:=session.Result().Cookies()[0]

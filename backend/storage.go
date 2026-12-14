@@ -49,7 +49,7 @@ func (b backend) validate()error{
  case "local":if !b.Enabled||b.Mode!="proxy"{return errors.New("Local storage must remain enabled in proxy mode")}
  case "s3":
   if !validHTTP(b.Config.Endpoint)||b.Config.Bucket==""||b.Config.Region==""||b.Secret.AccessKeyID==""||b.Secret.SecretAccessKey==""{return errors.New("Incomplete S3 configuration")}
-  if strings.Contains(b.Config.Prefix,"..")||strings.Contains(b.Config.Prefix,"\\"){return errors.New("Invalid prefix")}
+  if strings.Contains(b.Config.Prefix,"..")||strings.ContainsAny(b.Config.Prefix,"\\?#\r\n"){return errors.New("Invalid prefix")}
  case "telegram":
   if b.Config.ChatID==""||b.Secret.BotToken==""||b.Mode!="proxy"||b.Config.APIProxyURL!=""&&!validHTTP(b.Config.APIProxyURL){return errors.New("Invalid Telegram configuration")}
   if strings.ContainsAny(b.Secret.BotToken,"/\\?# \r\n"){return errors.New("Invalid bot token")}
@@ -123,7 +123,7 @@ func (b backend) open(ctx context.Context,key,ref string)(io.ReadCloser,error){
  out,e:=b.s3client().GetObject(ctx,&s3.GetObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{return nil,e};return out.Body,nil
 }
 func (b backend) serve(w http.ResponseWriter,r *http.Request,key,mime,ref string){
- if b.Mode=="public"&&b.Type=="s3"{http.Redirect(w,r,b.PublicURL+"/"+b.objectKey(key),302);return}
+ if b.Mode=="public"&&b.Type=="s3"{u,e:=url.Parse(b.PublicURL);if e!=nil{fail(w,502,"UNAVAILABLE","Invalid public URL");return};u.Path=strings.TrimRight(u.Path,"/")+"/"+b.objectKey(key);u.RawPath="";http.Redirect(w,r,u.String(),302);return}
  if b.Type=="s3"{
   c:=b.s3client()
   if r.Method=="HEAD"{out,e:=c.HeadObject(r.Context(),&s3.HeadObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))});if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};w.Header().Set("Content-Type",mime);if out.ContentLength!=nil{w.Header().Set("Content-Length",strconv.FormatInt(*out.ContentLength,10))};return}
