@@ -1,6 +1,6 @@
 # PicHost v2
 
-Go 单二进制图床，嵌入 Nuxt UI，支持本地、S3 兼容存储及 Telegram。当前 main 为 v2.0.0-beta.1 开发分支，尚未正式发布。
+Go 单二进制图床，嵌入 Nuxt UI，支持本地、S3 兼容存储及 Telegram。当前 main 为 v2.0.0-beta.2 开发分支，尚未正式发布。
 
 **v2 必须全新安装，不支持直接升级 v1 数据库或恢复 v1 备份。** v1 源码与原版文档保留在 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，Cloudflare 版本独立维护。原有 v1 Docker latest 不会被测试版覆盖。
 
@@ -14,7 +14,7 @@ docker compose up -d --build
 
 ## 开发与构建
 
-Node.js 22 / npm 11，Go 1.23（当前构建基线）。
+Node.js 22 / npm 11，Go 1.27.5（当前构建基线）。
 
 ```sh
 npm ci

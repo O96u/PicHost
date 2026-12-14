@@ -97,7 +97,8 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
   if e=r.Context().Err();e!=nil{return}
   processed,e:=a.processUpload(f);if e!=nil{uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Image processing failed"}});continue};if processed.path!=f.path{defer os.Remove(processed.path)}
   if processed.size>limit{uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"FILE_TOO_LARGE","message":"Processed file exceeds upload limit"}});continue}
-  i,tags,e:=a.storeImageTo(r.Context(),processed,u,source,tagNames,backendID);if e!=nil{slogImageError(e);code,msg:="UPLOAD_FAILED","Storage failed";if errors.Is(e,errQuota){code="QUOTA_EXCEEDED";msg=e.Error()}else if errors.Is(e,errStorageDenied){code="FORBIDDEN";msg=e.Error()};uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":code,"message":msg}});continue}
+  authorize:=func()bool{var active *user;if source=="api"{raw:=strings.TrimSpace(r.Header.Get("Auth-Token"));if easy||raw==""{raw=token};active=a.token(raw,true)}else{active=a.current(r)};return active!=nil&&active.ID==u.ID&&active.Role==u.Role}
+  i,tags,e:=a.storeImageChecked(r.Context(),processed,u,source,tagNames,backendID,authorize);if e!=nil{slogImageError(e);code,msg:="UPLOAD_FAILED","Storage failed";if errors.Is(e,errQuota){code="QUOTA_EXCEEDED";msg=e.Error()}else if errors.Is(e,errStorageDenied){code="FORBIDDEN";msg=e.Error()};uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":code,"message":msg}});continue}
   items=append(items,a.item(r,i,tags,u.Role=="admin"))
  }
  if easy{if len(items)==0{replyErr(400,"UPLOAD_FAILED","Image rejected");return};i:=items[0];jsonOut(w,200,M{"result":"success","code":200,"url":i["url"],"srcName":i["originalName"],"thumb":i["url"],"del":""});return}
@@ -107,11 +108,13 @@ func slogImageError(e error){fmt.Fprintln(os.Stderr,"image operation:",e)}
 func (a *app) storeImage(ctx context.Context,f staged,u *user,source string,names []string)(imageRow,[]M,error){
  return a.storeImageTo(ctx,f,u,source,names,"")
 }
-func (a *app) storeImageTo(ctx context.Context,f staged,u *user,source string,names []string,requested string)(imageRow,[]M,error){
+func (a *app) storeImageTo(ctx context.Context,f staged,u *user,source string,names []string,requested string)(imageRow,[]M,error){return a.storeImageChecked(ctx,f,u,source,names,requested,nil)}
+func (a *app) storeImageChecked(ctx context.Context,f staged,u *user,source string,names []string,requested string,authorize func()bool)(imageRow,[]M,error){
  ext:=imageExtension(f.mime)
  key:="images/"+time.Now().UTC().Format("2006/01")+"/"+randomToken(16)+"."+ext
  i:=imageRow{Key:key,UserID:u.ID,Name:f.name,Mime:f.mime,Size:f.size,At:now(),Source:source,Username:u.Username}
  a.storageMu.Lock();defer a.storageMu.Unlock()
+ if e:=ctx.Err();e!=nil{return i,nil,e};if authorize!=nil&&!authorize(){return i,nil,errStorageDenied}
  b,e:=a.uploadBackend(u,requested);if e!=nil{return i,nil,e}
  i.BackendID=b.ID;i.BackendName=b.Name;i.BackendType=b.Type
  if f.hash!=""&&a.setting("deduplicateImages","true")=="true"{existing,found,e:=a.findDuplicate(ctx,u,b,f.hash,names);if e!=nil{return i,nil,e};if found{tags,e:=a.tagsForImage(existing.Key);return existing,tags,e}}

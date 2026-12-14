@@ -5,7 +5,7 @@ RUN npm install -g npm@11.12.1
 COPY . .
 RUN npm ci && npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS backend
 ARG TARGETOS
 ARG TARGETARCH
 ENV GOTOOLCHAIN=local
