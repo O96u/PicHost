@@ -51,7 +51,11 @@ func(a *app) cdnPurgeAPI(w http.ResponseWriter,r *http.Request){
    if e:=validatePurgeConfig(c);e!=nil{bad(w,e.Error());return};all[b.Origin]=c
   }
   value:="";if len(all)>0{raw,_:=json.Marshal(all);sealed,e:=a.seal("setting:cdnPurgeConfig",string(raw));if e!=nil{internal(w,e);return};value=sealed}
-  if _,e:=a.db.Exec(settingSQL,"cdnPurgeConfig",value);e!=nil{internal(w,e);return}
+  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
+  if _,e=tx.Exec(settingSQL,"cdnPurgeConfig",value);e!=nil{internal(w,e);return}
+  if _,e=tx.Exec("DELETE FROM cdn_purge_accepted WHERE origin=?",b.Origin);e!=nil{internal(w,e);return}
+  if len(all)==0{if _,e=tx.Exec("DELETE FROM cdn_purge_queue");e!=nil{internal(w,e);return}}
+  if e=tx.Commit();e!=nil{internal(w,e);return}
  }
  all:=a.cdnPurgeConfigs();for origin,c:=range all{if !a.savedCDN(origin){delete(all,origin);continue};c.Secret="";all[origin]=c}
  var pending,failed int
@@ -94,7 +98,8 @@ func purgeCDN(ctx context.Context,client *http.Client,c cdnPurgeConfig,urls []st
  return nil
 }
 type purgeEntry struct{path,generation string;attempts int}
-func(a *app) processCDNPurges(ctx context.Context){
+func(a *app) processCDNPurges(ctx context.Context){a.processCDNPurgesWithClient(ctx,cdnHTTP)}
+func(a *app) processCDNPurgesWithClient(ctx context.Context,client *http.Client){
  all:=a.cdnPurgeConfigs();routes:=map[string]cdnPurgeConfig{}
  for _,route:=range a.cdnRoutes(){if c,ok:=all[route.Origin];ok{routes[route.Origin]=c}}
  rows,e:=a.db.QueryContext(ctx,"SELECT path,generation,attempts FROM cdn_purge_queue WHERE next_at<=? ORDER BY next_at,path LIMIT 20",time.Now().Unix());if e!=nil{return}
@@ -102,8 +107,20 @@ func(a *app) processCDNPurges(ctx context.Context){
  if len(entries)==0{return}
  ok:=len(routes)>0
  for origin,c:=range routes{
-  if ctx.Err()!=nil{return};urls:=[]string{};for _,v:=range entries{urls=append(urls,origin+v.path)}
-  if purgeCDN(ctx,cdnHTTP,c,urls)!=nil{ok=false}
+  if ctx.Err()!=nil{return}
+  urls:=[]string{};batch:=[]purgeEntry{}
+  for _,v:=range entries{
+   var accepted int
+   if e=a.db.QueryRowContext(ctx,"SELECT COUNT(*) FROM cdn_purge_accepted WHERE path=? AND generation=? AND origin=?",v.path,v.generation,origin).Scan(&accepted);e!=nil{ok=false;continue}
+   if accepted==0{urls=append(urls,origin+v.path);batch=append(batch,v)}
+  }
+  if len(urls)==0{continue}
+  if purgeCDN(ctx,client,c,urls)!=nil{ok=false;continue}
+  // Record only the generation actually sent; a concurrent image mutation
+  // must remain queued even after the provider accepts an older generation.
+  for _,v:=range batch{
+   if _,e=a.db.Exec("INSERT OR IGNORE INTO cdn_purge_accepted(path,generation,origin) SELECT path,generation,? FROM cdn_purge_queue WHERE path=? AND generation=?",origin,v.path,v.generation);e!=nil{ok=false}
+  }
  }
  for _,v:=range entries{
   if ctx.Err()!=nil{return}

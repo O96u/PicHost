@@ -24,3 +24,27 @@ func TestCDNPurgeQueue(t *testing.T){
  if _,e=a.db.Exec("UPDATE image_details SET sha256=? WHERE image_key=?",strings.Repeat("b",64),key);e!=nil{t.Fatal(e)}
  var n int;if e=a.db.QueryRow("SELECT COUNT(*) FROM cdn_purge_queue").Scan(&n);e!=nil||n!=3{t.Fatalf("queue count %d: %v",n,e)}
 }
+
+func TestCDNPurgeRetryPerRoute(t *testing.T){
+ a,e:=newApp(t.TempDir());if e!=nil{t.Fatal(e)};defer a.db.Close()
+ routes:=[]cdnRoute{{Name:"A",Origin:"https://a.example",Enabled:true},{Name:"B",Origin:"https://b.example",Enabled:true}}
+ if e=a.applyConfig(M{"siteBaseUrl":"https://admin.example","imageBaseUrl":"https://img.example","domainSeparation":true,"cdnRoutes":routes});e!=nil{t.Fatal(e)}
+ raw,_:=json.Marshal(map[string]cdnPurgeConfig{"https://a.example":{Provider:"webhook",Endpoint:"https://a-hook.example/purge",Secret:"secret-a"},"https://b.example":{Provider:"webhook",Endpoint:"https://b-hook.example/purge",Secret:"secret-b"}})
+ sealed,e:=a.seal("setting:cdnPurgeConfig",string(raw));if e!=nil{t.Fatal(e)};if _,e=a.db.Exec(settingSQL,"cdnPurgeConfig",sealed);e!=nil{t.Fatal(e)}
+ if _,e=a.db.Exec("INSERT INTO cdn_purge_queue(path,generation) VALUES('/images/2026/01/abc.png','first')");e!=nil{t.Fatal(e)}
+ calls:=map[string]int{};client:=&http.Client{Transport:cdnRoundTrip(func(r *http.Request)(*http.Response,error){
+  calls[r.URL.Host]++;status:=200;body:=`{"success":true}`
+  if r.URL.Host=="b-hook.example"&&calls[r.URL.Host]==1{status=429;body=`{"success":false}`}
+  return &http.Response{StatusCode:status,Body:io.NopCloser(strings.NewReader(body)),Header:make(http.Header)},nil
+ })}
+ a.processCDNPurgesWithClient(context.Background(),client)
+ var n,attempts int;if e=a.db.QueryRow("SELECT COUNT(*),MAX(attempts) FROM cdn_purge_queue").Scan(&n,&attempts);e!=nil||n!=1||attempts!=1{t.Fatal("failed queue entry lost")}
+ if _,e=a.db.Exec("UPDATE cdn_purge_queue SET next_at=0");e!=nil{t.Fatal(e)}
+ a.processCDNPurgesWithClient(context.Background(),client)
+ if calls["a-hook.example"]!=1||calls["b-hook.example"]!=2{t.Fatalf("unexpected repeat purge: %v",calls)}
+ if e=a.db.QueryRow("SELECT COUNT(*) FROM cdn_purge_queue").Scan(&n);e!=nil||n!=0{t.Fatal("successful queue not cleared")}
+ if e=a.applyConfig(M{"cdnRoutes":routes[:1]});e!=nil{t.Fatal(e)}
+ if _,ok:=a.cdnPurgeConfigs()["https://b.example"];ok{t.Fatal("removed route retained credentials")}
+ if e=a.applyConfig(M{"cdnRoutes":[]cdnRoute{}});e!=nil{t.Fatal(e)}
+ if a.secretSetting("cdnPurgeConfig")!=""{t.Fatal("last credential not removed")}
+}

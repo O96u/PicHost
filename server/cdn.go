@@ -1,12 +1,12 @@
 package main
-import("encoding/json";"errors";"net/http";"strings";"unicode/utf8")
+import("encoding/json";"errors";"net";"net/http";"strings";"unicode/utf8")
 type cdnRoute struct{Name string `json:"name"`;Origin string `json:"origin"`;Enabled bool `json:"enabled"`}
 func(a *app) cdnRoutes()[]cdnRoute{out:=[]cdnRoute{};if json.Unmarshal([]byte(a.setting("cdnRoutes","[]")),&out)!=nil||out==nil{return []cdnRoute{}};return out}
 func normalizeCDNRoutes(v any)([]cdnRoute,error){
  raw,e:=json.Marshal(v);if e!=nil||len(raw)>32768{return nil,errors.New("Invalid CDN routes")}
  var out []cdnRoute;if json.Unmarshal(raw,&out)!=nil||out==nil||len(out)>24{return nil,errors.New("Invalid CDN routes (maximum 24)")}
  for i:=range out{r:=&out[i];r.Name=strings.TrimSpace(r.Name);r.Origin=strings.TrimRight(strings.TrimSpace(r.Origin),"/");u,e:=originURL(r.Origin)
- if e!=nil||u.Scheme!="https"||!validHostname(u.Hostname())||r.Name==""||utf8.RuneCountInString(r.Name)>64||strings.ContainsAny(r.Name,"\r\n\t"){return nil,errors.New("Invalid CDN route name or HTTPS origin")}
+ if e!=nil||!validCDNHTTPS(r.Origin,false)||net.ParseIP(u.Hostname())!=nil||!strings.Contains(u.Hostname(),".")||strings.HasSuffix(strings.ToLower(u.Hostname()),".local")||r.Name==""||utf8.RuneCountInString(r.Name)>64||strings.ContainsAny(r.Name,"\r\n\t"){return nil,errors.New("Invalid CDN route name or HTTPS origin")}
  r.Origin="https://"+strings.ToLower(u.Host)}
  return out,nil
 }

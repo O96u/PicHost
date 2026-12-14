@@ -97,7 +97,21 @@ func(a *app) applyConfigChecked(b M,authorize func()bool)error{
   origins:=[]string{site,img};for _,route:=range routes{origins=append(origins,route.Origin)}
   bs,e:=a.backends();if e!=nil{return e};for _,backend:=range bs{if backend.Mode=="public"&&publicHostConflict(backend.PublicURL,origins...){return errors.New("PicHost domain conflicts with a storage public URL")}}
  }
+ // Removing a route also removes its saved credential. Re-adding a hostname
+ // must never silently reactivate an old API token.
+ removed:=[]string{}
+ if _,changed:=changes["cdnRoutes"];changed{
+  keep:=map[string]bool{};for _,route:=range routes{keep[route.Origin]=true}
+  all:=a.cdnPurgeConfigs()
+  for origin:=range all{if !keep[origin]{delete(all,origin);removed=append(removed,origin)}}
+  if len(removed)>0{
+   changes["cdnPurgeConfig"]=""
+   if len(all)>0{raw,e:=json.Marshal(all);if e!=nil{return e};sealed,e:=a.seal("setting:cdnPurgeConfig",string(raw));if e!=nil{return e};changes["cdnPurgeConfig"]=sealed}
+  }
+ }
  tx,e:=a.db.Begin();if e!=nil{return e};defer tx.Rollback()
+ for _,origin:=range removed{if _,e=tx.Exec("DELETE FROM cdn_purge_accepted WHERE origin=?",origin);e!=nil{return e}}
+ if v,ok:=changes["cdnPurgeConfig"];ok&&v==""{if _,e=tx.Exec("DELETE FROM cdn_purge_queue");e!=nil{return e}}
  for k,v:=range changes{if _,e=tx.Exec(settingSQL,k,v);e!=nil{return e}}
  if retention>=0{if _,e=tx.Exec(retentionSQL,0,retention,now());e!=nil{return e}}
  return tx.Commit()

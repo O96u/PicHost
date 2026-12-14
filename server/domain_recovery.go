@@ -28,6 +28,11 @@ func recoverConfig(dir string,login bool)error{
  tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
  changes:=map[string]string{"siteBaseUrl":"","imageBaseUrl":"","domainSeparation":"false","cdnRoutes":"[]","cdnPurgeConfig":""};if login{changes=map[string]string{"loginVerificationMethod":"slider"}}
  for k,v:=range changes{if _,e=tx.Exec(settingSQL,k,v);e!=nil{return e}}
+ if !login{
+  // Old databases may not yet have the optional queue table.
+  var exists int;if e=tx.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='cdn_purge_queue'").Scan(&exists);e!=nil{return e}
+  if exists!=0{if _,e=tx.Exec("DELETE FROM cdn_purge_queue");e!=nil{return e}}
+ }
  if e=tx.Commit();e!=nil{return e}
  if login{fmt.Println("Login verification reset to slider. Saved provider credentials retained.");return nil}
  fmt.Println("Domain separation disabled and saved domain URLs cleared. Review optional SITE_BASE_URL before restarting.")

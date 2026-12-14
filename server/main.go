@@ -101,6 +101,10 @@ CREATE TABLE IF NOT EXISTS backup_reports(job_id TEXT PRIMARY KEY,report TEXT NO
 CREATE TABLE IF NOT EXISTS retained_copies(image_key TEXT NOT NULL,backend_id TEXT NOT NULL,ref TEXT NOT NULL,sha256 TEXT NOT NULL,size INTEGER NOT NULL,PRIMARY KEY(image_key,backend_id));
 CREATE TABLE IF NOT EXISTS backup_jobs(id TEXT PRIMARY KEY,type TEXT NOT NULL,status TEXT NOT NULL,progress INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',payload TEXT NOT NULL DEFAULT '{}',archive TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,finished_at TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS cdn_purge_queue(path TEXT PRIMARY KEY,generation TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS cdn_purge_accepted(path TEXT NOT NULL REFERENCES cdn_purge_queue(path) ON DELETE CASCADE,generation TEXT NOT NULL,origin TEXT NOT NULL,PRIMARY KEY(path,generation,origin));
+CREATE TRIGGER IF NOT EXISTS cdn_purge_reset AFTER UPDATE OF generation ON cdn_purge_queue WHEN OLD.generation!=NEW.generation BEGIN
+ DELETE FROM cdn_purge_accepted WHERE path=NEW.path;
+END;
 CREATE TRIGGER IF NOT EXISTS cdn_purge_delete BEFORE DELETE ON images WHEN EXISTS(SELECT 1 FROM settings WHERE key='cdnPurgeConfig' AND value!='') BEGIN
  INSERT INTO cdn_purge_queue(path,generation) VALUES('/'||OLD.key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
  INSERT INTO cdn_purge_queue(path,generation) VALUES('/thumb/'||OLD.key,lower(hex(randomblob(16)))) ON CONFLICT(path) DO UPDATE SET generation=excluded.generation,attempts=0,next_at=0;
@@ -258,7 +262,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/folders",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"folders":[]string{"images"}})}})
  m.HandleFunc("GET /api/storage-backends",a.storageList)
  m.HandleFunc("GET /api/image-cdn-routes",a.cdnRoutesAPI)
- m.HandleFunc("GET "+cdnProbePath,a.cdnProbe)
+ m.HandleFunc("GET /_pichost/cdn-probe",a.cdnProbe)
  m.HandleFunc("POST /api/admin/cdn-check",a.cdnCheckAPI)
  m.HandleFunc("GET /api/admin/cdn-purge",a.cdnPurgeAPI)
  m.HandleFunc("PATCH /api/admin/cdn-purge",a.cdnPurgeAPI)
