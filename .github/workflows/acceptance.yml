@@ -217,7 +217,7 @@ jobs:
           export TRIM_APPDEST="$root/app" TRIM_PKGVAR="$root/var" TRIM_SERVICE_PORT=16893
           mkdir -p "$TRIM_APPDEST/bin" "$TRIM_PKGVAR"
           tar -xzf "$(find dist-v2 -name '*linux-amd64.tar.gz' -print -quit)" -C "$TRIM_APPDEST/bin" pichost
-          trap 'bash packaging/fnos/main stop || true; rm -rf "$root"' EXIT
+          trap 'cat "$TRIM_PKGVAR/pichost.log" 2>/dev/null || true; bash packaging/fnos/main stop || true; rm -rf "$root"' EXIT
           bash packaging/fnos/main start
           bash packaging/fnos/main status
           curl -fsS http://127.0.0.1:16893/api/health

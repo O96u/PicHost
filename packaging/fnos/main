@@ -20,13 +20,20 @@ case "${1:-}" in
     rm -f "$pidfile"
     export DATA_DIR="$TRIM_PKGVAR/data-v2" PORT="$port"
     nohup "$bin" >>"$TRIM_PKGVAR/pichost.log" 2>&1 </dev/null &
-    echo "$!" > "$pidfile"
+    launched=$!
+    echo "$launched" > "$pidfile"
+    # nohup may still be exec'ing the server on the first iteration.
     for i in 1 2 3 4 5 6 7 8 9 10; do
-      running || exit 1
-      if wget -q -O /dev/null "http://127.0.0.1:$port/api/health"; then exit 0; fi
+      if ! kill -0 "$launched" 2>/dev/null; then
+        rm -f "$pidfile"
+        echo "PicHost exited before becoming healthy; see $TRIM_PKGVAR/pichost.log" >&2
+        exit 1
+      fi
+      if running && wget -q -O /dev/null "http://127.0.0.1:$port/api/health"; then exit 0; fi
       sleep 1
     done
     if running; then kill -TERM "$pid"; fi
+    echo "PicHost did not become healthy; see $TRIM_PKGVAR/pichost.log" >&2
     exit 1;;
   stop)
     if running; then
