@@ -221,9 +221,10 @@ func (a *app) delete(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,true,false,false);if u==nil{return}
  var b struct{Key string;Keys []string}
  if r.URL.Query().Get("key")!=""{b.Key=r.URL.Query().Get("key")}else if !readJSON(w,r,&b){return}
- if r.Method=="DELETE"{status,code:=a.removeImage(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true});return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,true,false,false);if u==nil{return}
+ if r.Method=="DELETE"{status,code:=a.removeImageLocked(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true});return}
  if len(b.Keys)==0||len(b.Keys)>100{bad(w,"Invalid batch");return}
- deleted:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.removeImage(u,key);if status==200{deleted=append(deleted,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
+ deleted:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.removeImageLocked(u,key);if status==200{deleted=append(deleted,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
  status:=200;if len(deleted)==0&&len(failed)>0{status=400};jsonOut(w,status,M{"success":len(failed)==0,"deleted":deleted,"failed":failed})
 }
 

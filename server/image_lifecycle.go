@@ -43,7 +43,7 @@ func(a *app) trashAPI(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,true,false,false);if u==nil{return}
  var b struct{Key string;Keys []string};if r.URL.Query().Get("key")!=""{b.Key=r.URL.Query().Get("key")}else if !readJSON(w,r,&b){return}
  if b.Key!=""{b.Keys=append(b.Keys,b.Key)};if len(b.Keys)==0||len(b.Keys)>100{bad(w,"Invalid batch");return}
- a.storageMu.Lock();defer a.storageMu.Unlock()
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,true,false,false);if u==nil{return}
  done:=[]string{};failed:=[]M{}
  for _,key:=range b.Keys{
   status,code:=a.trashOne(u,key,r.Method=="DELETE");if status==200{done=append(done,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Trash operation failed"}})}
@@ -75,7 +75,7 @@ func(a *app) detailsAPI(w http.ResponseWriter,r *http.Request){
  if !imageKey.MatchString(b.Key)||b.DisplayName==nil&&b.ExpiresAt==nil{bad(w,"Invalid image details");return}
  if b.DisplayName!=nil{v:=strings.TrimSpace(*b.DisplayName);if len([]rune(v))>255||strings.ContainsAny(v,"\r\n\x00"){bad(w,"Invalid display name");return};b.DisplayName=&v}
  if b.ExpiresAt!=nil&&*b.ExpiresAt!=""{at,e:=time.Parse(time.RFC3339,*b.ExpiresAt);if e!=nil||!at.After(time.Now()){bad(w,"Expiry must be in the future");return};v:=at.UTC().Format(time.RFC3339Nano);b.ExpiresAt=&v}
- a.storageMu.Lock();defer a.storageMu.Unlock()
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,true,false,false);if u==nil{return}
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  var owner int64;if e=tx.QueryRow("SELECT user_id FROM images WHERE key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=images.key)",b.Key).Scan(&owner);e==sql.ErrNoRows{fail(w,404,"IMAGE_NOT_FOUND","Image not found");return}else if e!=nil{internal(w,e);return}
  if u.Role!="admin"&&u.ID!=owner{fail(w,403,"FORBIDDEN","Image access denied");return}
@@ -97,12 +97,16 @@ func(a *app) replaceAPI(w http.ResponseWriter,r *http.Request){
  if _,e=mr.NextPart();e!=io.EOF{bad(w,"Only one file allowed");return}
  if f.size>limit||!a.mimeAllowed(f.mime){bad(w,"Upload policy rejected image");return}
  if a.setting("stripEXIF","false")=="true"{raw,e:=os.ReadFile(f.path);if e!=nil{internal(w,e);return};clean,e:=stripExif(raw,f.mime);if e!=nil{bad(w,"Image metadata cleanup failed");return};if e=os.WriteFile(f.path,clean,0600);e!=nil{internal(w,e);return};f.hash=hashBytes(clean);f.size=int64(len(clean))}
- if e=a.replaceLocal(r.Context(),u,key,f);e!=nil{if errors.Is(e,errImageAccessDenied){fail(w,403,"FORBIDDEN",e.Error())}else{bad(w,e.Error())};return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,true,false,false);if u==nil{return}
+ if e=a.replaceLocalLocked(r.Context(),u,key,f);e!=nil{if errors.Is(e,errImageAccessDenied){fail(w,403,"FORBIDDEN",e.Error())}else{bad(w,e.Error())};return}
  m:=M{"success":true,"key":key};a.fillImageDetails(key,m);jsonOut(w,200,m)
 }
 // Same-format local replacement only; keep the public URL and owner stable.
 func(a *app) replaceLocal(ctx context.Context,u *user,key string,f staged)error{
  a.storageMu.Lock();defer a.storageMu.Unlock()
+ return a.replaceLocalLocked(ctx,u,key,f)
+}
+func(a *app) replaceLocalLocked(ctx context.Context,u *user,key string,f staged)error{
  var owner,oldSize int64;var mime,id string
  if e:=a.db.QueryRow("SELECT user_id,size,content_type,backend_id FROM images WHERE key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=images.key)",key).Scan(&owner,&oldSize,&mime,&id);e!=nil{return errors.New("Image not found")}
  if u.Role!="admin"&&u.ID!=owner{return errImageAccessDenied}

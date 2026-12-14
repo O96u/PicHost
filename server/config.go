@@ -42,7 +42,9 @@ func normalizedMimes(v any)(string,error){
  out:=[]string{};seen:=map[string]bool{};for _,m:=range raw{m=strings.TrimSpace(m);if m==""{continue};ok:=false;for _,v:=range strings.Split(defaultMimes,","){if m==v{ok=true;break}};if !ok{return "",errors.New("Unsupported image MIME: "+m)};if !seen[m]{out=append(out,m);seen[m]=true}}
  if len(out)==0{return "",errors.New("At least one image format required")};return strings.Join(out,","),nil
 }
-func(a *app) applyConfig(b M)error{
+func(a *app) applyConfig(b M)error{return a.applyConfigChecked(b,nil)}
+var errConfigAuthorization=errors.New("Settings authorization revoked")
+func(a *app) applyConfigChecked(b M,authorize func()bool)error{
  a.configMu.Lock();defer a.configMu.Unlock()
  // Validate every field first; no partial settings changes.
  changes:=map[string]string{};retention:=-1
@@ -86,6 +88,7 @@ func(a *app) applyConfig(b M)error{
  if method=="turnstile"&&(tsSite==""||tsSecret==""){return errors.New("Turnstile site key and secret required")}
  if method=="cap"&&(capEndpoint==""||capSecret==""){return errors.New("Cap endpoint and secret required")}
  a.storageMu.Lock();defer a.storageMu.Unlock()
+ if authorize!=nil&&!authorize(){return errConfigAuthorization}
  if site!=a.setting("siteBaseUrl","")||img!=a.setting("imageBaseUrl",""){
   bs,e:=a.backends();if e!=nil{return e};for _,backend:=range bs{if backend.Mode=="public"&&publicHostConflict(backend.PublicURL,site,img){return errors.New("PicHost domain conflicts with a storage public URL")}}
  }

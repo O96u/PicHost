@@ -24,8 +24,9 @@ func (a *app) tags(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
  if r.Method=="GET"{rows,e:=a.db.Query("SELECT t.id,t.name,t.color,t.created_at,(SELECT COUNT(*) FROM image_tags WHERE tag_id=t.id) FROM tags t WHERE t.user_id=? ORDER BY t.name",u.ID);if e!=nil{internal(w,e);return};items,e:=tagScan(rows);if e!=nil{internal(w,e);return};jsonOut(w,200,M{"items":items});return}
  id,_:=strconv.ParseInt(r.PathValue("id"),10,64)
- if r.Method=="DELETE"{res,e:=a.db.Exec("DELETE FROM tags WHERE id=? AND user_id=?",id,u.ID);if e!=nil{internal(w,e);return};if n,_:=res.RowsAffected();n!=1{fail(w,404,"INVALID_REQUEST","Tag not found");return};jsonOut(w,200,M{"success":true});return}
+ if r.Method=="DELETE"{a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,false);if u==nil{return};res,e:=a.db.Exec("DELETE FROM tags WHERE id=? AND user_id=?",id,u.ID);if e!=nil{internal(w,e);return};if n,_:=res.RowsAffected();n!=1{fail(w,404,"INVALID_REQUEST","Tag not found");return};jsonOut(w,200,M{"success":true});return}
  var b tagBody;if !readJSON(w,r,&b){return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,false);if u==nil{return}
  name,color:="","#64748b"
  if r.Method=="PATCH"{t,e:=a.getTag(id,u.ID);if e!=nil{fail(w,404,"INVALID_REQUEST","Tag not found");return};name=t["name"].(string);color=t["color"].(string)}
  if b.Name!=nil{name=strings.TrimSpace(*b.Name)}
@@ -37,6 +38,7 @@ func (a *app) tags(w http.ResponseWriter,r *http.Request){
 func (a *app) merge(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return};var b tagBody;if !readJSON(w,r,&b){return}
  if b.TargetID<=0||len(b.SourceIDs)==0||len(b.SourceIDs)>100{bad(w,"Invalid merge");return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,false);if u==nil{return}
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  var owner int64
  if e=tx.QueryRow("SELECT user_id FROM tags WHERE id=?",b.TargetID).Scan(&owner);e!=nil||owner!=u.ID{bad(w,"Target tag unavailable");return}
@@ -53,6 +55,7 @@ func (a *app) imageTags(w http.ResponseWriter,r *http.Request){
  batch:=r.URL.Path=="/api/images/batch-tags";keys:=b.Keys;if !batch{keys=[]string{b.Key}}
  ids:=b.TagIDs;if r.Method=="DELETE"{ids=[]int64{b.TagID}}
  if len(keys)==0||len(keys)>100||len(ids)>100||len(ids)==0&&r.Method!="PATCH"{bad(w,"Invalid batch");return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,false);if u==nil{return}
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  for _,id:=range ids{var owner int64;if e=tx.QueryRow("SELECT user_id FROM tags WHERE id=?",id).Scan(&owner);e!=nil||owner!=u.ID{fail(w,403,"FORBIDDEN","Tag unavailable");return}}
  for _,key:=range keys{

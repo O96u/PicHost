@@ -51,6 +51,7 @@ func (a *app) account(w http.ResponseWriter,r *http.Request,b authBody,setup boo
  if !a.authWork(w){return};defer func(){<-a.authSlots}()
  if setup{a.configMu.Lock();defer a.configMu.Unlock();if e:=validateDomains(b.SiteBaseURL,b.ImageBaseURL,b.DomainSeparation);e!=nil{bad(w,e.Error());return}}
  hash,e:=passwordHash(b.Password);if e!=nil{internal(w,e);return}
+ a.storageMu.Lock();defer a.storageMu.Unlock()
  tx,e:=a.db.BeginTx(r.Context(),nil);if e!=nil{internal(w,e);return};defer tx.Rollback()
  var count int
  if e=tx.QueryRow("SELECT COUNT(*) FROM users").Scan(&count);e!=nil{internal(w,e);return}
@@ -86,11 +87,12 @@ func (a *app) login(w http.ResponseWriter,r *http.Request){
  var u user;var hash string
  e:=a.db.QueryRow("SELECT id,username,role,password_hash FROM users WHERE username=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",strings.TrimSpace(b.Username)).Scan(&u.ID,&u.Username,&u.Role,&hash)
  if e==sql.ErrNoRows||!verifyPassword(b.Password,hash){fail(w,401,"UNAUTHORIZED","Invalid credentials");return};if e!=nil{internal(w,e);return}
- a.storageMu.Lock();defer a.storageMu.Unlock();var fresh string;if e=a.db.QueryRow("SELECT password_hash FROM users WHERE id=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",u.ID).Scan(&fresh);e!=nil||fresh!=hash{fail(w,401,"UNAUTHORIZED","Credentials changed");return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();var fresh string;if e=a.db.QueryRow("SELECT password_hash,role FROM users WHERE id=? AND username=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",u.ID,u.Username).Scan(&fresh,&u.Role);e!=nil||fresh!=hash{fail(w,401,"UNAUTHORIZED","Credentials changed");return}
  if legacyPasswordPattern.MatchString(hash){updated,err:=passwordHash(b.Password);if err!=nil{internal(w,err);return};if _,err=a.db.Exec("UPDATE users SET password_hash=? WHERE id=? AND password_hash=?",updated,u.ID,hash);err!=nil{internal(w,err);return}}
  if e=a.createSession(w,r,&u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
 }
 func (a *app) logout(w http.ResponseWriter,r *http.Request){
+ a.storageMu.Lock();defer a.storageMu.Unlock()
  if c,e:=r.Cookie(sessionCookie);e==nil{if _,e=a.db.Exec("DELETE FROM sessions WHERE token_hash=?",digest(c.Value));e!=nil{internal(w,e);return}}
  http.SetCookie(w,&http.Cookie{Name:sessionCookie,Path:"/",MaxAge:-1,HttpOnly:true,SameSite:http.SameSiteLaxMode});jsonOut(w,200,M{"success":true})
 }
@@ -133,7 +135,7 @@ func (a *app) tokenInfo(w http.ResponseWriter,r *http.Request){
 func (a *app) regenerate(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
  scope:="upload";if r.ContentLength!=0{var b struct{Scope string};if !readJSON(w,r,&b){return};if b.Scope!=""{scope=b.Scope}};if scope!="upload"&&scope!="manage"{bad(w,"Invalid token scope");return}
- a.storageMu.Lock();defer a.storageMu.Unlock();if a.current(r)==nil{fail(w,401,"UNAUTHORIZED","Session revoked");return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
  raw:=randomToken(32);tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("DELETE FROM tokens WHERE user_id=?",u.ID);e!=nil{internal(w,e);return}
  if _,e=tx.Exec("INSERT INTO tokens(user_id,token_hash,prefix,scope,created_at) VALUES(?,?,?,?,?)",u.ID,digest(raw),raw[:8],scope,now());e!=nil{internal(w,e);return}

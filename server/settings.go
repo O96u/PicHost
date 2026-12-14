@@ -7,12 +7,12 @@ import (
 )
 func (a *app) userSettings(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
- if r.Method=="PATCH"{var b struct{AutoDeleteDays *int};if !readJSON(w,r,&b){return};if b.AutoDeleteDays==nil||*b.AutoDeleteDays<0||*b.AutoDeleteDays>3650{bad(w,"Invalid retention days");return};a.storageMu.Lock();e:=a.setRetention(u.ID,*b.AutoDeleteDays);a.storageMu.Unlock();if e!=nil{internal(w,e);return}}
+ if r.Method=="PATCH"{var b struct{AutoDeleteDays *int};if !readJSON(w,r,&b){return};if b.AutoDeleteDays==nil||*b.AutoDeleteDays<0||*b.AutoDeleteDays>3650{bad(w,"Invalid retention days");return};a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,false);if u==nil{return};e:=a.setRetention(u.ID,*b.AutoDeleteDays);if e!=nil{internal(w,e);return}}
  jsonOut(w,200,M{"autoDeleteDays":a.retention(u.ID)})
 }
 func (a *app) settings(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,true);if u==nil{return}
- if r.Method=="PATCH"{var b M;if !readJSON(w,r,&b){return};if e:=a.applyConfig(b);e!=nil{bad(w,e.Error());return}}
+ if r.Method=="PATCH"{var b M;if !readJSON(w,r,&b){return};if e:=a.applyConfigChecked(b,func()bool{return a.require(w,r,false,false,true)!=nil});e!=nil{if e!=errConfigAuthorization{bad(w,e.Error())};return}}
  result:=M{"allowRegistration":a.setting("allow_registration","false")=="true","appVersion":version,"apiUploadToken":"","tokenSource":"none","envTokenOverride":false,"webpQuality":80,"webpQualitySource":"default","allowedRefererHosts":"","refererSource":"default","refererEnvFallback":"","siteBaseUrl":"","imageBaseUrl":"","siteBaseUrlConfigured":"","imageBaseUrlConfigured":"","siteBaseUrlSource":"default","imageBaseUrlSource":"default","effectiveSiteBaseUrl":a.origin(r),"effectiveImageBaseUrl":a.origin(r),"domainSeparation":false,"hideFolderInUrl":false,"storageUseDatePath":true,"autoDeleteDays":a.retention(0),"loginVerificationMethod":"slider","turnstileSiteKey":"","turnstileSecretKey":"","capApiEndpoint":"","capSecret":"","uploadMaxFileSizeMb":10,"allowedMimeTypes":[]string{"image/jpeg","image/png","image/gif","image/webp"},"preserveOriginalUpload":true,"uploadRateIpMax":60,"uploadRateTokenMax":120,"uploadRateWindowMinutes":15,"loginRateMax":10,"loginRateWindowMinutes":15,"env":M{"webpQuality":80,"refererConfigured":false,"siteBaseUrl":a.origin(r),"imageBaseUrl":a.origin(r),"hideFolderInUrl":false,"appVersion":version}}
  a.fillConfig(r,result);jsonOut(w,200,result)
 }

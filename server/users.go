@@ -49,6 +49,7 @@ func(a *app) usersAPI(w http.ResponseWriter,r *http.Request){
 }
 func(a *app) clearLogs(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
+ a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,false);if u==nil{return}
  var res sql.Result;var e error
  if u.Role=="admin"{res,e=a.db.Exec("DELETE FROM activity_logs")}else{res,e=a.db.Exec("DELETE FROM activity_logs WHERE user_id=?",u.ID)}
  if e!=nil{internal(w,e);return};n,_:=res.RowsAffected();jsonOut(w,200,M{"success":true,"deleted":n})
