@@ -179,6 +179,7 @@ interface ReleaseCheckResponse {
   latestVersion: string | null
   updateAvailable: boolean
   releaseUrl: string | null
+  checkFailed?: boolean
 }
 
 const releaseCheck = ref<ReleaseCheckResponse | null>(null)
@@ -398,6 +399,7 @@ async function loadSettings() {
 
 async function checkLatestRelease(options: { notify?: boolean, refresh?: boolean } = {}) {
   const { notify = false, refresh = false } = options
+  if (checkingRelease.value) return
   checkingRelease.value = true
   try {
     releaseCheck.value = await $fetch<ReleaseCheckResponse>('/api/version/latest', {
@@ -421,7 +423,7 @@ async function checkLatestRelease(options: { notify?: boolean, refresh?: boolean
     }
     toast.add({ title: t('settings.upToDate'), color: 'success' })
   } catch {
-    releaseCheck.value = null
+    releaseCheck.value = { currentVersion: '', latestVersion: null, releaseUrl: null, updateAvailable: false, checkFailed: true }
     if (notify) {
       toast.add({ title: t('settings.checkUpdateFailed'), color: 'error' })
     }
@@ -602,6 +604,7 @@ watch(isAdmin, () => {
                         :latest-version="releaseCheck?.latestVersion ?? null"
                         :release-url="releaseCheck?.releaseUrl ?? null"
                         :checking="checkingRelease"
+                        :check-failed="!!releaseCheck?.checkFailed"
                         @check-update="checkLatestRelease({ notify: true, refresh: true })"
                       />
                     </SettingsGroup>

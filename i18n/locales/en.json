@@ -401,6 +401,7 @@
     "viewReleases": "View releases",
     "updateAvailable": "Update available: {version}",
     "upToDate": "You are on the latest version",
+    "updateNotChecked": "Latest version not confirmed",
     "checkUpdateFailed": "Failed to check for updates. Please try again later",
     "unsavedChanges": "Unsaved changes",
     "manageToken": "Manage token",

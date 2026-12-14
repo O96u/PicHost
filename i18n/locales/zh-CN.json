@@ -401,6 +401,7 @@
     "viewReleases": "查看发行版",
     "updateAvailable": "有新版本 {version}",
     "upToDate": "已是最新版本",
+    "updateNotChecked": "尚未确认最新版本",
     "checkUpdateFailed": "检查更新失败，请稍后重试",
     "unsavedChanges": "有未保存的更改",
     "manageToken": "管理 Token",

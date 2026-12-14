@@ -138,6 +138,14 @@ jobs:
           code=$?
           cat pnpm-audit.json
           exit "$code"
+      - name: Full dependency advisory report (diagnostic)
+        if: always()
+        run: |
+          set +e
+          pnpm audit --audit-level low --json > pnpm-audit-all.json
+          code=$?
+          cat pnpm-audit-all.json
+          echo "Full audit exit code: $code (strict high/critical gate remains separate)"
       - name: Go vulnerability scan
         id: govuln
         continue-on-error: true
@@ -152,6 +160,7 @@ jobs:
           name: security-reports
           path: |
             pnpm-audit.json
+            pnpm-audit-all.json
             go-vuln.txt
       - name: Security gate
         if: always()

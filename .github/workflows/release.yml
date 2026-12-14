@@ -3,9 +3,16 @@ on:
   push:
     tags:
       - 'v2.*'
-    branches: [v2]
-    paths: ['docs/releases/v2.0.0-beta.5.md']
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Publish the current Beta/RC after exact-commit acceptance and signing
+        type: boolean
+        default: false
+        required: true
+concurrency:
+  group: pichost-release
+  cancel-in-progress: false
 permissions:
   contents: read
   actions: read
@@ -46,11 +53,15 @@ jobs:
         id: version
         env:
           EVENT: ${{ github.event_name }}
+          PUBLISH_PREVIEW: ${{ inputs.publish_preview || false }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
           [[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+(-(beta|rc)\.[1-9][0-9]{0,2})?$ ]] || exit 1
           if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
-          if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == branch ]]; then test "$GITHUB_REF_NAME" = v2; test "$VERSION" = 2.0.0-beta.5; fi
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/v2
+            if [[ "$PUBLISH_PREVIEW" == true ]]; then [[ "$VERSION" =~ -(beta|rc)\.[0-9]+$ ]]; fi
+          fi
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           grep -Fq "const version = \"$VERSION\"" server/main.go
           python3 packaging/fnos/manifest-changelog.py "docs/releases/v$VERSION.md" --required >/dev/null
@@ -119,7 +130,7 @@ jobs:
           retention-days: 3
   release:
     needs: [build, fpk]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.publish_preview == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -155,12 +166,11 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::Release already exists; refusing overwrite"; exit 1; fi
           if [[ "$GITHUB_REF_TYPE" == branch ]]; then
-            test "$TAG" = v2.0.0-beta.5
+            [[ "$TAG" =~ ^v2\.[0-9]+\.[0-9]+-(beta|rc)\.[1-9][0-9]{0,2}$ ]]
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
             test -s "docs/releases/$TAG.md"
             gh release create "$TAG" dist-v2/* --target "$GITHUB_SHA" --title "$TAG" --notes-file "docs/releases/$TAG.md" --prerelease --draft --latest=false
             gh release edit "$TAG" --draft=false --latest=false
-            python3 .github/scripts/prune_prereleases.py
           else
             flags=(--draft --latest=false --verify-tag)
             if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
@@ -169,9 +179,24 @@ jobs:
           fi
   docker-preview:
     needs: [build, release]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview == true && github.ref == 'refs/heads/v2'
     uses: ./.github/workflows/docker-publish.yml
     with:
       tag: ${{ needs.build.outputs.tag }}
       prerelease: true
     secrets: inherit
+  retain-preview:
+    needs: [build, release, docker-preview]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Retain newest preview after image publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: python3 .github/scripts/prune_prereleases.py

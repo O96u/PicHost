@@ -5,6 +5,7 @@ defineProps<{
   latestVersion: string | null
   releaseUrl: string | null
   checking: boolean
+  checkFailed: boolean
 }>()
 
 const emit = defineEmits<{
@@ -37,12 +38,15 @@ const { t } = useI18n()
         {{ t('settings.updateAvailable', { version: `v${latestVersion}` }) }}
       </UBadge>
       <UBadge
-        v-else
+        v-else-if="latestVersion && !checkFailed"
         color="success"
         variant="subtle"
         size="sm"
       >
         {{ t('settings.upToDate') }}
+      </UBadge>
+      <UBadge v-else color="neutral" variant="subtle" size="sm">
+        {{ t(checkFailed ? 'settings.checkUpdateFailed' : 'settings.updateNotChecked') }}
       </UBadge>
       <UButton
         :label="t('settings.checkUpdate')"

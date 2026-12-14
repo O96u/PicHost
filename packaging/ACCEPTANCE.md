@@ -81,3 +81,21 @@ P0-2: commit f657f5a passed full acceptance 49225313701, frontend CI 49225313699
 ## fnOS P0 follow-up
 
 P0-3: full acceptance 49226082489, CI 49226082446, Go CI 49226082485 and signed artifacts 49226082551 passed. The original icon assets were restored from the checksum-pinned v1.4.5 FPK in run 49226663935. New package lifecycle code adds port-only install/config wizards, web administrator initialization, v2-only upgrade guard and retention, and explicit guarded v2-data removal. No root variant or external shared directory cleanup. Review new CI and signed artifacts; real fnOS install, configuration, upgrade, uninstall/retention, app-center rendering, signature trust and store submission remain pending real devices/developer portal. No minimum fnOS version is claimed without device evidence.
+
+## Default branch and release readiness
+
+Default branch is now `v2`; former main and temporary branches have been removed by the owner. Commit b447012 passed frontend CI 49228938714, Go CI 49228938781, complete acceptance 49228938764, docs 49228938711 and developer-signed FPKs 49228938706. Both architectures and the administrator installation wizard are covered by automated tests. Security job 151448021005 reported no critical/high pnpm findings, two moderate findings, and zero reachable Go vulnerabilities (20 findings in required modules without an identified reachable call). The high-level audit omits lower-severity advisory details; the follow-up workflow emits a separate full report without waiving the strict gate. Manual fnOS/device, live cloud/client, and store verification remain outstanding.
+
+Same-host synthetic comparison run 49228938716 (b447012):
+
+| Metric | Legacy | Current |
+| --- | --- | --- |
+| idle_process_memory | 113880 kB | 15720 kB |
+| after_workload_process_memory | 181632 kB | 71784 kB |
+| upload_median_ms | 30.66 | 10.58 |
+| download_median_ms | 32.03 | 4.85 |
+| download_p95_ms | 47.16 | 8.19 |
+| downloads_per_sec | 233.36 | 1485 |
+| docker_stats | 109.5MiB / 15.61GiB | 59.04MiB / 15.61GiB |
+
+Short synthetic workload; rerun on the final candidate. Not sustained-load evidence.
