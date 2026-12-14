@@ -113,7 +113,6 @@ async function createFromQuery() {
     creating.value = false
   }
 }
-
 </script>
 
 <template>
