@@ -15,11 +15,11 @@ COPY --from=frontend /src/.output/public/ ./web/
 RUN go mod download && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -tags nodynamic -trimpath -ldflags="-s -w" -o /pichost .
 
 FROM alpine:3.21
-RUN apk add --no-cache ca-certificates && addgroup -S -g 10001 pichost && adduser -S -u 10001 -G pichost pichost && mkdir -p /data && chown pichost:pichost /data
+RUN apk add --no-cache ca-certificates && mkdir -p /data
 COPY --from=server /pichost /usr/local/bin/pichost
 WORKDIR /
 ENV PORT=6892
-USER 10001:10001
+USER 0:0
 EXPOSE 6892
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O /dev/null "http://127.0.0.1:$PORT/api/health" || exit 1

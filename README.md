@@ -14,11 +14,11 @@
 ## Docker 部署
 
 ```sh
-test -d data || sudo install -d -m 0750 -o 10001 -g 10001 data
+mkdir -p data
 docker compose up -d --build
 ```
 
-打开 http://127.0.0.1:6893；全新安装创建管理员，旧版迁移后使用原账号登录。默认挂载 `./data:/data`，升级继续沿用原映射，无需设置 DATA_DIR；Web 显示启动及迁移阶段。容器用户 UID/GID 10001，端口仅绑定回环地址。局域网访问需主动调整端口映射。初始化前勿暴露公网。
+打开 http://127.0.0.1:6893；全新安装创建管理员，旧版迁移后使用原账号登录。默认挂载 `./data:/data`，升级继续沿用原映射，无需设置 DATA_DIR；Web 显示启动及迁移阶段。Docker 默认恢复旧版 UID/GID 0:0，沿用旧目录权限，不递归修改所有权。Compose 保留 no-new-privileges，移除其他 Linux capabilities，仅保留 DAC_OVERRIDE 兼容旧目录。不要启用特权模式或挂载 Docker socket。端口仅绑定回环地址。局域网访问需主动调整端口映射。初始化前勿暴露公网。
 
 ## 开发与打包
 

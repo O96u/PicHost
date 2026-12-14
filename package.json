@@ -34,6 +34,7 @@
   "dependencies": {
     "@cap.js/wasm": "^0.0.8",
     "@iconify-json/lucide": "^1.2.114",
+    "@internationalized/date": "3.12.4",
     "@nuxt/ui": "4.13.2",
     "@nuxtjs/i18n": "^10.6.0",
     "cap-widget": "^0.1.58",

@@ -92,7 +92,23 @@ try {
     assert.equal((await loaded).status(), 200, endpoint)
     if (route === '/settings?tab=basic') await page.getByText('运行信息', { exact: true }).waitFor()
     if (route === '/settings?tab=upload') await page.getByText('服务端图片处理', { exact: true }).waitFor()
-    if (route === '/settings?tab=maintenance') await page.getByText('回收站保留天数', { exact: true }).waitFor()
+    if (route === '/settings?tab=maintenance') {
+      await page.getByText('回收站保留天数', { exact: true }).waitFor()
+      assert.ok(await page.getByRole('button', { name: '保存设置' }).isDisabled())
+    }
+    if (route === '/settings?tab=users') {
+      await page.getByRole('button', { name: '创建用户', exact: true }).click()
+      await page.getByRole('dialog').waitFor()
+      const username = await page.getByTestId('account-username').boundingBox()
+      const role = await page.getByTestId('account-role').boundingBox()
+      const quota = await page.getByTestId('account-quota').boundingBox()
+      const storage = await page.getByTestId('account-storage').boundingBox()
+      assert.ok(username && role && Math.abs(username.y - role.y) <= 2, 'username and role alignment')
+      assert.ok(quota && storage && Math.abs(quota.y - storage.y) <= 2, 'quota and storage alignment')
+      assert.equal(await page.getByRole('switch', { name: '启用账号' }).getAttribute('aria-checked'), 'true')
+      await page.screenshot({ path: 'browser-results/create-user.png', fullPage: true })
+      await page.getByRole('button', { name: '取消', exact: true }).click()
+    }
     await page.screenshot({ path: 'browser-results/' + route.replace(/[^a-zA-Z0-9]+/g, '-') + '.png', fullPage: true })
   }
   const token = await request('/api/user/api-token/regenerate', { method: 'POST', data: { scope: 'upload' } })

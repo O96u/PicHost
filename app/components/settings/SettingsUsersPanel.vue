@@ -267,13 +267,14 @@ onMounted(load)
           <div class="grid gap-4 sm:grid-cols-2">
             <UFormField
               :label="tr('用户名', 'Username')"
-              :description="tr('3–32 位字母、数字或下划线', '3–32 letters, digits or underscores')"
+              :help="tr('3–32 位字母、数字或下划线', '3–32 letters, digits or underscores')"
               required
             >
               <UInput
                 v-model="draft.username"
                 :disabled="!!selected"
                 autocomplete="username"
+                data-testid="account-username"
                 class="w-full"
               />
             </UFormField>
@@ -282,13 +283,14 @@ onMounted(load)
                 v-model="draft.role"
                 :items="[{ label: tr('普通用户', 'User'), value: 'user' }, { label: tr('管理员', 'Administrator'), value: 'admin' }]"
                 :disabled="ownAccount"
+                data-testid="account-role"
                 class="w-full"
               />
             </UFormField>
           </div>
           <UFormField
             :label="selected ? tr('新密码（留空不修改）', 'New password (optional)') : tr('密码', 'Password')"
-            :description="tr('至少 8 字节，最多 256 字节', '8–256 bytes')"
+            :help="tr('至少 8 字节，最多 256 字节', '8–256 bytes')"
             :required="!selected"
           >
             <UInput
@@ -316,10 +318,11 @@ onMounted(load)
             <div class="grid gap-4 sm:grid-cols-2">
               <UFormField
                 :label="tr('存储配额（MiB）', 'Quota (MiB)')"
-                :description="tr('0 表示不限', '0 means unlimited')"
+                :help="tr('0 表示不限', '0 means unlimited')"
               >
                 <UInput
                   v-model.number="draft.quota"
+                  data-testid="account-quota"
                   type="number"
                   min="0"
                   class="w-full"
@@ -328,17 +331,28 @@ onMounted(load)
               <UFormField :label="tr('绑定存储', 'Storage binding')">
                 <USelect
                   v-model="draft.backendId"
+                  data-testid="account-storage"
                   :items="backends"
                   class="w-full"
                 />
               </UFormField>
             </div>
-            <UCheckbox
-              v-model="draft.disabled"
-              :disabled="ownAccount"
-              :label="tr('禁用账号', 'Disable account')"
-              :description="tr('禁用后无法登录及使用 API', 'Prevents sign-in and API access')"
-            />
+            <div class="flex items-center justify-between gap-4 rounded-lg border border-default px-3 py-3">
+              <div>
+                <p class="text-sm font-medium">
+                  {{ tr('账号状态', 'Account status') }}
+                </p>
+                <p class="mt-1 text-xs text-muted">
+                  {{ draft.disabled ? tr('已禁用，无法登录或使用 API', 'Disabled: sign-in and API access blocked') : tr('正常，允许登录及使用 API', 'Active: sign-in and API access allowed') }}
+                </p>
+              </div>
+              <USwitch
+                :model-value="!draft.disabled"
+                :disabled="ownAccount || busy"
+                :aria-label="tr('启用账号', 'Enable account')"
+                @update:model-value="draft.disabled = !$event"
+              />
+            </div>
           </div>
         </form>
       </template>

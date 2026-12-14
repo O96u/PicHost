@@ -46,13 +46,13 @@ jobs:
       - name: Native Docker build and smoke
         run: |
           docker build -t pichost-acceptance .
-          docker run -d --name pichost-acceptance -p 127.0.0.1:6893:6892 pichost-acceptance
+          docker run -d --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges --name pichost-acceptance -p 127.0.0.1:6893:6892 pichost-acceptance
           trap 'docker logs pichost-acceptance; docker rm -f pichost-acceptance' EXIT
           for i in $(seq 1 40); do curl -fsS http://127.0.0.1:6893/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:6893/api/health
           curl -fsS http://127.0.0.1:6893/ > /tmp/pichost-index.html
           grep -q '_nuxt' /tmp/pichost-index.html
-          test "$(docker exec pichost-acceptance id -u)" = 10001
+          test "$(docker exec pichost-acceptance id -u)" = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

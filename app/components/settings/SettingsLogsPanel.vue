@@ -158,7 +158,7 @@ function statusDotClass(status: LogStatus) {
 
 function formatIp(value: string | null) {
   if (!value || value === '-') return '—'
-  return value
+  return /^::ffff:(\d{1,3}\.){3}\d{1,3}$/i.test(value) ? value.slice(7) : value
 }
 
 function formatSize(action: LogAction, size: number) {
@@ -259,18 +259,7 @@ onMounted(() => {
 
 <template>
   <div class="min-w-0">
-    <div class="mb-3 flex justify-end">
-      <UButton
-        color="error"
-        variant="outline"
-        size="sm"
-        icon="i-lucide-trash-2"
-        :loading="clearing"
-        :label="locale === 'zh-CN' ? '清空日志' : 'Clear logs'"
-        @click="clearLogs"
-      />
-    </div>
-    <div class="mb-6 flex items-start justify-between gap-4">
+    <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <span
@@ -285,16 +274,28 @@ onMounted(() => {
           {{ isAdmin ? t('settings.pageSubtitleLogs') : t('logs.pageSubtitle') }}
         </p>
       </div>
-      <UButton
-        icon="i-lucide-refresh-cw"
-        variant="outline"
-        color="neutral"
-        size="sm"
-        :label="t('common.refresh')"
-        :loading="loading"
-        class="shrink-0"
-        @click="loadLogs"
-      />
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          icon="i-lucide-refresh-cw"
+          variant="outline"
+          color="neutral"
+          size="sm"
+          :label="t('common.refresh')"
+          :loading="loading"
+          :disabled="clearing"
+          @click="loadLogs"
+        />
+        <UButton
+          color="error"
+          variant="outline"
+          size="sm"
+          icon="i-lucide-trash-2"
+          :loading="clearing"
+          :disabled="loading || !listData?.total"
+          :label="locale === 'zh-CN' ? '清空日志' : 'Clear logs'"
+          @click="clearLogs"
+        />
+      </div>
     </div>
 
     <form
@@ -303,25 +304,25 @@ onMounted(() => {
     >
       <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <UInput
-            v-model="dateFrom"
-            type="date"
-            size="sm"
-            class="min-w-0 w-full sm:w-36"
-            :aria-label="t('logs.dateFrom')"
-            :disabled="loading"
-            @change="applyFilters"
-          />
-          <span class="hidden text-xs text-muted sm:inline">{{ t('logs.dateRangeSeparator') }}</span>
-          <UInput
-            v-model="dateTo"
-            type="date"
-            size="sm"
-            class="min-w-0 w-full sm:w-36"
-            :aria-label="t('logs.dateTo')"
-            :disabled="loading"
-            @change="applyFilters"
-          />
+          <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
+            <LogDatePicker
+              v-model="dateFrom"
+              :label="t('logs.dateFrom')"
+              :max="dateTo || undefined"
+              :disabled="loading"
+              @update:model-value="applyFilters"
+            />
+          </div>
+          <span class="text-xs text-muted">{{ t('logs.dateRangeSeparator') }}</span>
+          <div class="min-w-0 flex-1 sm:w-36 sm:flex-none">
+            <LogDatePicker
+              v-model="dateTo"
+              :label="t('logs.dateTo')"
+              :min="dateFrom || undefined"
+              :disabled="loading"
+              @update:model-value="applyFilters"
+            />
+          </div>
         </div>
 
         <div class="flex min-w-0 flex-wrap items-center gap-2 xl:justify-end">

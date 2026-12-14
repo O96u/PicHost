@@ -90,24 +90,35 @@ onMounted(() => {
       />
     </div>
 
-    <div class="flex flex-1 flex-col justify-center p-5 sm:p-6">
+    <div class="flex flex-1 flex-col gap-5 p-5 sm:p-6">
       <div
         v-if="backendItems.length"
-        class="mb-4 flex flex-wrap items-center gap-2"
+        class="flex flex-col gap-3 rounded-lg border border-default bg-default/60 p-4 sm:flex-row sm:items-center sm:justify-between"
       >
-        <span
-          class="text-sm"
-        >
-          {{ locale === 'zh-CN' ? '上传存储' : 'Upload storage' }}
-        </span>
+        <div class="flex min-w-0 items-start gap-3">
+          <UIcon
+            name="i-lucide-hard-drive"
+            class="mt-0.5 size-5 shrink-0 text-primary"
+          />
+          <div>
+            <p class="text-sm font-semibold">
+              {{ locale === 'zh-CN' ? '上传存储' : 'Upload storage' }}
+            </p>
+            <p class="mt-1 text-xs text-muted">
+              {{ locale === 'zh-CN' ? '选择新上传图片的目标存储，不影响已有图片。' : 'Choose the destination for new uploads. Existing images are unchanged.' }}
+            </p>
+          </div>
+        </div>
         <USelect
           v-model="backendId"
           :items="backendItems"
+          :aria-label="locale === 'zh-CN' ? '上传存储' : 'Upload storage'"
+          class="w-full sm:w-52"
           size="sm"
         />
       </div>
-      <div class="grid gap-5 sm:grid-cols-3 sm:gap-6">
-        <div class="space-y-4">
+      <div class="grid gap-4 lg:grid-cols-3">
+        <div class="min-w-0 space-y-4 rounded-lg border border-default bg-default/60 p-4">
           <h3 class="text-sm font-semibold">
             {{ t('preferences.processing') }}
           </h3>
@@ -144,7 +155,7 @@ onMounted(() => {
                     max="3650"
                     size="xs"
                     class="w-14 tabular-nums"
-                    :class="userAutoDeleteEnabled ? '' : 'pointer-events-none opacity-40'"
+                    :disabled="!userAutoDeleteEnabled"
                   />
                   <span>{{ t('preferences.autoDeleteSuffix') }}</span>
                 </span>
@@ -165,7 +176,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="space-y-4">
+        <div class="min-w-0 space-y-4 rounded-lg border border-default bg-default/60 p-4">
           <h3 class="text-sm font-semibold">
             {{ t('preferences.webpQuality') }}
           </h3>
@@ -181,12 +192,14 @@ onMounted(() => {
             min="1"
             max="100"
             :value="clientWebpQuality"
-            class="h-2 w-full cursor-pointer appearance-none rounded-full bg-default accent-primary"
+            :disabled="!compressEnabled"
+            :aria-label="t('preferences.webpQuality')"
+            class="disabled:cursor-not-allowed disabled:opacity-50 h-2 w-full cursor-pointer appearance-none rounded-full bg-default accent-primary"
             @input="onClientQualityInput"
           >
         </div>
 
-        <div class="space-y-4">
+        <div class="min-w-0 space-y-4 rounded-lg border border-default bg-default/60 p-4">
           <h3 class="text-sm font-semibold">
             {{ t('preferences.convenience') }}
           </h3>
@@ -203,7 +216,7 @@ onMounted(() => {
             </span>
           </label>
           <div
-            class="ml-7 flex gap-1 rounded-lg border border-default p-0.5"
+            class="grid grid-cols-2 gap-1 rounded-lg border border-default p-1 xl:grid-cols-4"
             :class="autoCopyMarkdown ? '' : 'pointer-events-none opacity-40'"
           >
             <UButton
@@ -214,6 +227,7 @@ onMounted(() => {
               :variant="copyFormat === item.value ? 'solid' : 'ghost'"
               :color="copyFormat === item.value ? 'primary' : 'neutral'"
               :label="item.label"
+              :disabled="!autoCopyMarkdown"
               @click="setCopyFormat(item.value)"
             />
           </div>

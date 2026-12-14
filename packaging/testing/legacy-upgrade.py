@@ -79,10 +79,13 @@ def run():
             require(len(archive)>0,"old backup empty")
             archive_path=root/"old.phost.tar.gz";archive_path.write_bytes(archive)
             docker("stop",NAME);remove_container(out)
-            # The old container ran as root. Grant fixture-only read access, never
-            # change permissions of real user data in the application.
-            subprocess.run(["sudo","chmod","-R","a+rX",str(old)],check=True)
-            before=sha((old/"pichost.db").read_bytes())
+            # Simulate a private legacy NAS directory without granting the new
+            # service UID or broadening permissions. Only the test runner reads
+            # the original via sudo; the application must preserve ownership.
+            subprocess.run(["sudo","chown","0:0",str(old)],check=True)
+            subprocess.run(["sudo","chmod","0700",str(old)],check=True)
+            before=subprocess.check_output(["sudo","sha256sum",str(old/"pichost.db")],text=True).split()[0]
+            original_stat=subprocess.check_output(["sudo","stat","-c","%u:%g:%a",str(old),str(old/"pichost.db")],text=True)
             report["checks"]["real_old_fixture"]=True
             docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/legacy:ro","-v",f"{VOLUME}:/data","-e","LEGACY_DATA_DIR=/legacy",NEW)
             b=client()
@@ -104,7 +107,7 @@ def run():
             docker("restart",NAME);b=client();b.cookie=b.login()
             require(b.api("GET","/api/images/count")["total"]==len(images)+2,"restart repeated migration")
             docker("stop",NAME);remove_container(out)
-            require(sha((old/"pichost.db").read_bytes())==before,"source database modified")
+            require(subprocess.check_output(["sudo","sha256sum",str(old/"pichost.db")],text=True).split()[0]==before,"source database modified")
             report["checks"]["repeat_start_and_source_preserved"]=True
             docker("run","--rm","-v",f"{archive_path}:/legacy.phost.tar.gz:ro","-v",f"{IMPORT}:/data",NEW,
                    "import-legacy","/legacy.phost.tar.gz","/data/imported")
@@ -115,18 +118,20 @@ def run():
                 require(sha(c.raw("GET",path,cookie="")[0])==digest,"historical archive URL broke")
             report["checks"]["real_old_archive_import"]=True
             docker("stop",NAME);remove_container(out)
-            # Reuse the original /data mount after granting fixture-only access.
-            subprocess.run(["sudo","chown","-R","10001:10001",str(old)],check=True)
+            # Upgrade the same original mount without chown or permission relaxation.
             docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data",NEW)
+            require(docker("exec",NAME,"id","-u")=="0","legacy UID not preserved")
             d=client();d.cookie=d.login()
             require(d.api("GET","/api/images/count")["total"]==len(images),"same-mount migration count mismatch")
             for path,digest in images.items():
                 require(sha(d.raw("GET",path,cookie="")[0])==digest,"same-mount legacy URL broke")
             docker("restart",NAME);d=client();d.cookie=d.login()
             require(d.api("GET","/api/images/count")["total"]==len(images),"same-mount restart lost data")
-            require(sha((old/"pichost.db").read_bytes())==before,"same-mount migration modified source")
+            require(subprocess.check_output(["sudo","sha256sum",str(old/"pichost.db")],text=True).split()[0]==before,"same-mount migration modified source")
             require(d.api("GET","/api/startup")["stage"]=="ready","startup status did not reach ready")
+            require(subprocess.check_output(["sudo","stat","-c","%u:%g:%a",str(old),str(old/"pichost.db")],text=True)==original_stat,"source ownership or permissions changed")
             report["checks"]["same_data_mount_migration_and_restart"]=True
+            report["checks"]["legacy_permissions_preserved"]=True
             docker("stop",NAME);remove_container(out)
             broken=root/"broken";broken.mkdir(mode=0o755)
             (broken/"pichost.db").write_bytes(b"not sqlite")
