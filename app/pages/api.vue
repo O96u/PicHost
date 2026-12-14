@@ -183,6 +183,7 @@ async function confirmRegenerate() {
     showResult(response.apiUploadToken, false)
     await loadTokenSettings()
   } catch (error: unknown) {
+    if (epoch !== secretEpoch || revision !== sessionRevision.value) return
     handleAuthError(error)
     if (isAuthenticated.value) {
       toast.add({ title: t('api.regenerateFailed'), color: 'error' })
