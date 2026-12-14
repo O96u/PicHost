@@ -9,8 +9,7 @@ Features include drag/paste/batch uploads, original/WebP/smart processing, tags,
 ## Docker
 
 ```sh
-mkdir -p data
-sudo chown 10001:10001 data  # new empty directory only
+test -d data || sudo install -d -m 0750 -o 10001 -g 10001 data
 docker compose up -d --build
 ```
 

@@ -106,9 +106,10 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue((self.external/"image").exists())
 
     def test_mount_guard_and_config_write_failure(self):
-        with patch.object(lifecycle,"check_mounts",side_effect=ValueError("mounted")):
+        with patch.object(lifecycle,"check_mounts",side_effect=ValueError("mounted")) as guard:
             with self.assertRaises(ValueError):
                 lifecycle.purge(self.var,self.etc,self.target,self.root,allow_test=True)
+        self.assertIn(self.data.parent, guard.call_args.args[0])
         self.assertTrue((self.data/"image").exists())
         with patch.object(lifecycle,"free_port"):
             original = self.ui.read_bytes()

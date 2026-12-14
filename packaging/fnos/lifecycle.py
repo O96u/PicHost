@@ -236,7 +236,9 @@ def purge(var, etc, target, app_root=Path("/var/apps/pichost"), allow_test=False
     for p in files:
         if p.is_symlink() or (p.exists() and not p.is_file()):
             raise ValueError("私有文件异常，拒绝删除")
-    check_mounts((data, *files))
+    # Do not delete a nested data directory on a separately mounted parent.
+    roots = (data.parent, data, *files) if data.parent == var / "data" else (data, *files)
+    check_mounts(roots)
     if not shutil.rmtree.avoids_symlink_attacks:
         raise ValueError("当前 Python 不支持安全目录删除")
     # Preflight predictable permission failures before destructive operations.
@@ -245,7 +247,9 @@ def purge(var, etc, target, app_root=Path("/var/apps/pichost"), allow_test=False
             if not os.access(directory, os.R_OK | os.W_OK | os.X_OK):
                 raise ValueError("数据目录权限不足")
             subdirs[:] = [n for n in subdirs if not (Path(directory) / n).is_symlink()]
-    for p in (var, etc):
+    for p in (var, etc, data.parent):
+        if not p.exists():
+            continue
         if not os.access(p, os.W_OK | os.X_OK):
             raise ValueError("应用目录权限不足")
     if data.exists():

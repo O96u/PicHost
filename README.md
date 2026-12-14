@@ -14,8 +14,7 @@
 ## Docker 部署
 
 ```sh
-mkdir -p data
-sudo chown 10001:10001 data  # 仅全新空目录；已有数据先检查权限和备份
+test -d data || sudo install -d -m 0750 -o 10001 -g 10001 data
 docker compose up -d --build
 ```
 

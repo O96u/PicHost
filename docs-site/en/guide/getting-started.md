@@ -1,6 +1,6 @@
 # Quick start
 
-Choose a deployment method. Node.js is not required at runtime. Back up incompatible legacy databases and use a dedicated data directory.
+Choose a deployment method. Node.js is not required at runtime. Back up legacy data and follow the [upgrade guide](./legacy-upgrade.md).
 
 | Method | Platform | Installation |
 | --- | --- | --- |
