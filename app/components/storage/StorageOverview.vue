@@ -47,12 +47,12 @@ const totalFreeBytes = computed(() => {
 
 const usagePercent = computed(() => {
   if (!totalCapacityBytes.value) return null
-  return Math.min(Math.round((totalUsedBytes.value / totalCapacityBytes.value) * 1000) / 10, 100)
+  return Math.round((totalUsedBytes.value / totalCapacityBytes.value) * 1000) / 10
 })
 
 const usageBarWidth = computed(() => {
   if (usagePercent.value == null) return 0
-  return Math.max(usagePercent.value, totalUsedBytes.value > 0 ? 4 : 0)
+  return Math.min(usagePercent.value, 100)
 })
 
 const distributionItems = computed(() => {

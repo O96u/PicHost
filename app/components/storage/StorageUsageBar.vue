@@ -16,16 +16,18 @@ const hasBar = computed(() =>
   props.capacity.totalBytes != null && props.capacity.totalBytes > 0
 )
 
-const displayPercent = computed(() => props.capacity.percent ?? 0)
+const displayPercent = computed(() => {
+  const percent = props.capacity.percent
+  return percent != null && Number.isFinite(percent) ? Math.max(0, percent) : null
+})
 
 const overQuota = computed(() =>
-  props.capacity.source === 'quota' && displayPercent.value > 100
+  props.capacity.source === 'quota' && (displayPercent.value ?? 0) > 100
 )
 
 const barWidth = computed(() => {
-  if (!hasBar.value) return 0
-  const percent = Math.min(displayPercent.value, 100)
-  return Math.max(percent, displayUsedBytes.value > 0 ? 4 : 0)
+  if (!hasBar.value || displayPercent.value == null) return 0
+  return Math.min(displayPercent.value, 100)
 })
 
 function formatOptional(bytes: number | null): string {
@@ -69,7 +71,7 @@ function formatOptional(bytes: number | null): string {
           {{ $t('storage.usageRate') }}
         </p>
         <p class="mt-1 text-sm font-semibold tabular-nums">
-          {{ hasBar ? `${displayPercent}%` : '—' }}
+          {{ hasBar && displayPercent != null ? `${displayPercent.toFixed(1)}%` : '—' }}
         </p>
       </div>
     </div>
