@@ -75,7 +75,7 @@ watch(password, (value) => {
       <UButton
         type="button"
         icon="i-lucide-lock"
-        size="md"
+        size="sm"
         class="w-full justify-center sm:w-auto"
         :loading="operation === 'export'"
         :disabled="disabled || !validPassword"
@@ -106,7 +106,7 @@ watch(password, (value) => {
           icon="i-lucide-shield-check"
           color="neutral"
           variant="outline"
-          size="md"
+          size="sm"
           class="w-full justify-center sm:w-auto"
           :loading="operation === 'verify'"
           :disabled="disabled || !validArchive || !validPassword"

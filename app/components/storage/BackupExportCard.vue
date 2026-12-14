@@ -132,6 +132,7 @@ const { formatFileSize } = useFileSize()
         :label="t('storage.backup.exportAction')"
         icon="i-lucide-download"
         size="sm"
+        data-testid="image-backup-start"
         :loading="busy"
         :disabled="disabled || busy"
         @click="emit('export')"

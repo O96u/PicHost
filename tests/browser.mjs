@@ -92,6 +92,17 @@ try {
     assert.equal((await loaded).status(), 200, endpoint)
     if (route === '/storage') {
       await page.getByTestId('encrypted-backup-card').waitFor()
+      const backupButtonIds = ['image-backup-start', 'encrypted-backup-create', 'encrypted-backup-verify', 'remote-backup-copy', 'backup-audit', 'backup-database-check']
+      // Compare the actual rendered text size and control height, not just props.
+      const sizes = await Promise.all(backupButtonIds.map(async (id) => {
+        const button = page.getByTestId(id)
+        await button.waitFor()
+        return button.evaluate(el => ({ font: getComputedStyle(el).fontSize, height: el.getBoundingClientRect().height }))
+      }))
+      for (const size of sizes.slice(1)) {
+        assert.equal(size.font, sizes[0].font, 'backup action font size')
+        assert.ok(Math.abs(size.height - sizes[0].height) <= 1, 'backup action height')
+      }
       const desktopFirst = await page.getByTestId('encrypted-backup-card').boundingBox()
       const desktopSecond = await page.getByTestId('remote-backup-card').boundingBox()
       assert.ok(desktopFirst && desktopSecond && desktopSecond.x >= desktopFirst.x + desktopFirst.width - 1, 'desktop backup cards should be side by side')
