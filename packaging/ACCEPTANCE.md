@@ -63,3 +63,9 @@ Record the exact candidate commit, architecture, application/client version, tes
 | Final release | rerun same-host v1/v2 comparison on final candidate, review automated CI and audit, verify artifact checksums | Pending final candidate |
 
 For real-provider and device reports use pass/fail/blocked, not an inferred success based on MinIO or Linux CI. An RC is not a production release; retain isolated deployment, no v1 database migration and no Docker latest promotion until final acceptance.
+
+## Documentation security remediation
+
+On the pnpm migration commit f1b50e1, all six non-security acceptance jobs passed (run 49220930117): native AMD64/ARM64 including Docker, browser, MinIO, benchmarks and unsigned FPK with Linux lifecycle simulation. Go reported zero reachable vulnerabilities; pnpm reported 1 high, 9 moderate and 1 low finding. The VitePress 1.6.4 dependency brought in an obsolete Vite version (GHSA-587h-7wmj-h5pm).
+
+Pinned VitePress 2.0.0-alpha.21 after candidate run 49221176648 passed frozen install, lint, typecheck, frontend tests, SPA generation, both documentation builds, embedded Go compilation, Chromium regression, and strict pnpm audit (0 critical, 0 high, 2 moderate, 0 low). Adopted the candidate's generated lock, not a hand-edited lock. This is a prerelease documentation tool only; it is not a runtime dependency. Review the two remaining moderate findings and re-run full main-branch acceptance before tagging. Manual device/provider/client gates remain pending.
