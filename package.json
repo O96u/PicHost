@@ -2,7 +2,7 @@
   "name": "pichost",
   "version": "2.0.0-beta.7",
   "description": "Self-hosted image hosting with a Go backend and embedded Nuxt UI.",
-  "homepage": "https://github.com/O96u/PicHost#readme",
+  "homepage": "https://muxui.com/projects/pichost",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/O96u/PicHost.git"
@@ -29,10 +29,7 @@
     "postinstall": "nuxt prepare",
     "lint": "eslint .",
     "typecheck": "nuxt typecheck",
-    "test": "node --test tests/*.test.mjs",
-    "docs:dev": "vitepress dev docs-site",
-    "docs:build": "vitepress build docs-site",
-    "docs:preview": "vitepress preview docs-site"
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@cap.js/wasm": "^0.0.8",
@@ -48,7 +45,6 @@
     "@types/node": "^22.15.0",
     "eslint": "^10.6.0",
     "typescript": "^6.0.3",
-    "vitepress": "2.0.0-alpha.21",
     "vue-tsc": "^3.3.5"
   }
 }

@@ -140,11 +140,7 @@ const showSaveBar = computed(() =>
 
 const checkingRelease = ref(false)
 
-const domainSeparationDocUrl = computed(() =>
-  locale.value === 'en'
-    ? 'https://o96u.github.io/PicHost/en/guide/domain-separation'
-    : 'https://o96u.github.io/PicHost/guide/domain-separation'
-)
+const domainSeparationDocUrl = 'https://muxui.com/projects/pichost'
 
 const settings = ref<SettingsResponse | null>(null)
 const savingServer = ref(false)

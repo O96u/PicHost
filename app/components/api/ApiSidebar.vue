@@ -10,13 +10,9 @@ const emit = defineEmits<{
   select: [id: string]
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const search = ref('')
-const docsUrl = computed(() =>
-  locale.value === 'en'
-    ? 'https://o96u.github.io/PicHost/en/guide/api.html'
-    : 'https://o96u.github.io/PicHost/guide/api.html'
-)
+const docsUrl = 'https://muxui.com/projects/pichost'
 
 const categories: { key: ApiDocCategory, labelKey: string }[] = [
   { key: 'image', labelKey: 'api.categories.image' },

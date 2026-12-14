@@ -1,6 +1,6 @@
 {
   "description": "Lightweight self-hosted image hosting — Docker, multi-user, gallery & API, local disk or S3-compatible storage.",
-  "homepage": "https://o96u.github.io/PicHost/",
+  "homepage": "https://muxui.com/projects/pichost",
   "topics": [
     "docker",
     "image-hosting",

@@ -9,11 +9,7 @@ const { setup, fetchStatus } = useAuth()
 const toast = useToast()
 const { t, locale } = useI18n()
 
-const domainSeparationDocUrl = computed(() =>
-  locale.value === 'en'
-    ? 'https://o96u.github.io/PicHost/en/guide/domain-separation'
-    : 'https://o96u.github.io/PicHost/guide/domain-separation'
-)
+const domainSeparationDocUrl = 'https://muxui.com/projects/pichost'
 
 const username = ref('')
 const password = ref('')

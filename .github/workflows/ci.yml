@@ -48,5 +48,3 @@ jobs:
       - name: Generate SPA
         run: pnpm build
 
-      - name: Build docs
-        run: pnpm docs:build
