@@ -70,6 +70,7 @@ CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
 CREATE TABLE IF NOT EXISTS tokens(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT UNIQUE NOT NULL, prefix TEXT NOT NULL,scope TEXT NOT NULL CHECK(scope IN ('upload','manage')),created_at TEXT NOT NULL);
 DELETE FROM tokens WHERE id NOT IN (SELECT MAX(id) FROM tokens GROUP BY user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS tokens_one_per_user ON tokens(user_id);
+CREATE TABLE IF NOT EXISTS token_secrets(token_hash TEXT PRIMARY KEY REFERENCES tokens(token_hash) ON DELETE CASCADE,ciphertext TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS storage_backends(id TEXT PRIMARY KEY,name TEXT NOT NULL,type TEXT NOT NULL,config TEXT NOT NULL,secret TEXT NOT NULL,quota INTEGER,enabled INTEGER NOT NULL DEFAULT 1,serving_mode TEXT NOT NULL DEFAULT 'proxy',public_url TEXT NOT NULL DEFAULT '');
 INSERT OR IGNORE INTO storage_backends(id,name,type,config,secret) VALUES('local','Local','local','{}','{}');
@@ -139,7 +140,7 @@ func newApp(dir string) (*app,error) {
  db.SetMaxOpenConns(1)
  if _,err=db.Exec(schema);err!=nil{db.Close();return nil,err}
  if err=os.Chmod(filepath.Join(dir,"pichost-v2.db"),0600);err!=nil{db.Close();return nil,err}
- if _,e:=os.Stat(filepath.Join(dir,"secret.key"));os.IsNotExist(e){var n int;if err=db.QueryRow("SELECT (SELECT COUNT(*) FROM storage_backends WHERE secret LIKE 'enc:v1:%')+(SELECT COUNT(*) FROM settings WHERE key IN ('turnstileSecretKey','capSecret','cdnPurgeConfig') AND value LIKE 'enc:v1:%')").Scan(&n);err!=nil||n>0{db.Close();return nil,errors.New("Encryption key missing; restore secret.key before starting")}}
+ if _,e:=os.Stat(filepath.Join(dir,"secret.key"));os.IsNotExist(e){var n int;if err=db.QueryRow("SELECT (SELECT COUNT(*) FROM token_secrets)+(SELECT COUNT(*) FROM storage_backends WHERE secret LIKE 'enc:v1:%')+(SELECT COUNT(*) FROM settings WHERE key IN ('turnstileSecretKey','capSecret','cdnPurgeConfig') AND value LIKE 'enc:v1:%')").Scan(&n);err!=nil||n>0{db.Close();return nil,errors.New("Encryption key missing; restore secret.key before starting")}}
  key,err:=loadSecretKey(dir);if err!=nil{db.Close();return nil,err}
  proxies,err:=parseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS"));if err!=nil{db.Close();return nil,err}
  if os.Getenv("TRUST_PROXY")=="true"&&len(proxies)==0{slog.Warn("TRUST_PROXY ignored; configure TRUSTED_PROXY_CIDRS explicitly")}
@@ -245,6 +246,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/user/upload-policy",a.uploadPolicyAPI)
  m.HandleFunc("GET /api/admin/runtime",a.runtimeAPI)
  m.HandleFunc("GET /api/version/latest",a.versionAPI)
+ m.HandleFunc("POST /api/user/api-token/reveal",a.revealToken)
  m.HandleFunc("POST /api/user/api-token/regenerate",a.regenerate)
  m.HandleFunc("POST /api/settings/api-token/regenerate",a.regenerate)
  m.HandleFunc("GET /api/images",a.list)

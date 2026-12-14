@@ -32,3 +32,7 @@ For a login verification lockout, back up data and restrict public access before
 ### Client pre-compression
 
 Disabled by default. Preserve resolution unless a width limit is chosen. Review size and dimension changes before upload. Lossless-first converts only to smaller, verified lossless WebP when the browser supports it; otherwise it retains the original. Metadata may be removed. Server compression takes precedence.
+
+### API token retrieval
+
+One token per account. Newly generated tokens are authenticated by hash and stored with AES-GCM encryption for password-protected retrieval. Only the prefix is shown by default; the revealed value is hidden after 60 seconds. Existing hash-only tokens remain valid but cannot be retrieved; regenerate once if retrieval is needed and update existing clients. Revocation, password changes, account disabling and role changes still invalidate tokens. Encrypted site restoration does not restore sessions or tokens. Keep the original data directory and secret.key safe.

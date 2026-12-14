@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{
-  token: string
+  recoverable?: boolean
   configured?: boolean
   tokenPrefix?: string
   loading: boolean
@@ -10,35 +10,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   regenerate: []
+  reveal: []
 }>()
 
 const { t } = useI18n()
-const toast = useToast()
-const tokenVisible = ref(false)
-const copying = ref(false)
-
-function toggleTokenVisible() {
-  tokenVisible.value = !tokenVisible.value
-}
-
-const displayValue = computed(() => {
-  if (!props.token) return props.configured ? `${props.tokenPrefix || ''}…` : t('common.notConfigured')
-  if (tokenVisible.value) return props.token
-  return '•'.repeat(Math.min(props.token.length, 40))
-})
-
-async function copyToken() {
-  if (!props.token || copying.value) return
-  copying.value = true
-  try {
-    await navigator.clipboard.writeText(props.token)
-    toast.add({ title: t('copy.copied'), color: 'success' })
-  } catch {
-    toast.add({ title: t('copy.failed'), color: 'error' })
-  } finally {
-    copying.value = false
-  }
-}
+const displayValue = computed(() => props.configured ? `${props.tokenPrefix || ''}…` : t('common.notConfigured'))
 </script>
 
 <template>
@@ -55,7 +31,7 @@ async function copyToken() {
 
     <div class="space-y-4 p-5 sm:p-6">
       <UAlert
-        v-if="!token && !configured && !loading"
+        v-if="!configured && !loading"
         color="info"
         variant="subtle"
         icon="i-lucide-info"
@@ -75,18 +51,19 @@ async function copyToken() {
             size="sm"
             variant="outline"
             color="neutral"
-            :label="tokenVisible ? t('api.hideToken') : t('api.showToken')"
-            :disabled="!token"
-            @click="toggleTokenVisible"
+            :label="t('api.showToken')"
+            :disabled="!recoverable || loading"
+            data-testid="token-reveal-open"
+            @click="emit('reveal')"
           />
           <UButton
             size="sm"
             variant="outline"
             color="neutral"
             :label="t('common.copy')"
-            :loading="copying"
-            :disabled="!token"
-            @click="copyToken"
+            :disabled="!recoverable || loading"
+            data-testid="token-copy-open"
+            @click="emit('reveal')"
           />
           <UButton
             icon="i-lucide-refresh-cw"
@@ -106,7 +83,7 @@ async function copyToken() {
       >
         {{ t('api.tokenHeader') }}
         <code class="font-mono">Auth-Token: &lt;token&gt;</code>
-        <template v-if="token">
+        <template v-if="configured">
           · {{ t('api.tokenInvalidate') }}
         </template>
       </p>

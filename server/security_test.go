@@ -65,3 +65,43 @@ func TestExternalVerification(t *testing.T){
  if e=a.applyConfig(M{"loginVerificationMethod":"turnstile","turnstileSiteKey":"site-key","turnstileSecretKey":"test"});e!=nil{t.Fatal(e)}
  if a.verifyLogin(req,authBody{TurnstileToken:"test-token"}){t.Fatal("accepted wrong turnstile hostname")}
 }
+
+func TestRecoverableToken(t *testing.T){
+ dir:=t.TempDir();a,e:=newApp(dir);if e!=nil{t.Fatal(e)};defer func(){a.db.Close()}()
+ h:=a.handler();w:=invoke(h,"POST","/api/setup",`{"username":"admin","password":"test-password"}`,nil);requireCode(t,w,200);c:=w.Result().Cookies()[0]
+ w=invoke(h,"POST","/api/user/api-token/regenerate",`{"scope":"upload"}`,c);requireCode(t,w,200)
+ var token struct{APIUploadToken string};if e=json.Unmarshal(w.Body.Bytes(),&token);e!=nil||token.APIUploadToken==""{t.Fatal("missing token")}
+ raw:=token.APIUploadToken;var ciphertext string
+ if e=a.db.QueryRow("SELECT ciphertext FROM token_secrets WHERE token_hash=?",digest(raw)).Scan(&ciphertext);e!=nil||!strings.HasPrefix(ciphertext,"enc:v1:")||strings.Contains(ciphertext,raw){t.Fatal("token not encrypted")}
+ w=invoke(h,"GET","/api/user/api-token","",c);requireCode(t,w,200);if strings.Contains(w.Body.String(),raw)||!strings.Contains(w.Body.String(),`"recoverable":true`){t.Fatal("unsafe token metadata")}
+ reveal:=func(cookie *http.Cookie,password string)*httptest.ResponseRecorder{return invoke(h,"POST","/api/user/api-token/reveal",`{"password":"`+password+`"}`,cookie)}
+ requireCode(t,reveal(nil,"test-password"),401)
+ req:=httptest.NewRequest("POST","/api/user/api-token/reveal",strings.NewReader(`{"password":"test-password"}`));req.Header.Set("Auth-Token",raw);req.Header.Set("Content-Type","application/json");w=httptest.NewRecorder();h.ServeHTTP(w,req);requireCode(t,w,401)
+ requireCode(t,reveal(c,"wrong-password"),403)
+ w=reveal(c,"test-password");requireCode(t,w,200);if !strings.Contains(w.Body.String(),raw)||w.Header().Get("Cache-Control")!="no-store"{t.Fatal("token reveal failed")}
+ var n int;if e=a.db.QueryRow("SELECT COUNT(*) FROM activity_logs WHERE original_name='API Token revealed'").Scan(&n);e!=nil||n!=1{t.Fatal("missing reveal audit")}
+ if e=a.db.QueryRow("SELECT COUNT(*) FROM activity_logs WHERE original_name LIKE ? OR key LIKE ?","%"+raw+"%","%"+raw+"%").Scan(&n);e!=nil||n!=0{t.Fatal("token in audit")}
+ // A second account never gets the first account's token.
+ requireCode(t,invoke(h,"POST","/api/admin/users",`{"username":"person","password":"other-password","role":"user"}`,c),200)
+ u:=&user{ID:2,Username:"person",Role:"user"};other:=httptest.NewRecorder();if e=a.createSession(other,httptest.NewRequest("GET","http://example.com/",nil),u);e!=nil{t.Fatal(e)}
+ requireCode(t,reveal(other.Result().Cookies()[0],"other-password"),404)
+ // Restart preserves the ciphertext and legacy hash-only tokens still authenticate.
+ a.db.Close();a,e=newApp(dir);if e!=nil{t.Fatal(e)};h=a.handler()
+ requireCode(t,reveal(c,"test-password"),200)
+ if _,e=a.db.Exec("DELETE FROM token_secrets WHERE token_hash=?",digest(raw));e!=nil{t.Fatal(e)}
+ if a.token(raw,true)==nil{t.Fatal("legacy token stopped authenticating")}
+ requireCode(t,reveal(c,"test-password"),409)
+ w=invoke(h,"POST","/api/user/api-token/regenerate",`{"scope":"manage"}`,c);requireCode(t,w,200)
+ if a.token(raw,true)!=nil{t.Fatal("old token remains active")};if e=json.Unmarshal(w.Body.Bytes(),&token);e!=nil{t.Fatal(e)}
+ requireCode(t,reveal(c,"test-password"),200)
+ requireCode(t,invoke(h,"DELETE","/api/user/api-token","",c),200)
+ if e=a.db.QueryRow("SELECT COUNT(*) FROM token_secrets").Scan(&n);e!=nil||n!=0{t.Fatal("revoked ciphertext retained")}
+ requireCode(t,reveal(c,"test-password"),404)
+}
+func TestTokenEncryptionKeyRequired(t *testing.T){
+ dir:=t.TempDir();a,e:=newApp(dir);if e!=nil{t.Fatal(e)}
+ w:=invoke(a.handler(),"POST","/api/setup",`{"username":"admin","password":"test-password"}`,nil);requireCode(t,w,200)
+ requireCode(t,invoke(a.handler(),"POST","/api/user/api-token/regenerate",`{"scope":"upload"}`,w.Result().Cookies()[0]),200)
+ a.db.Close();if e=os.Remove(filepath.Join(dir,"secret.key"));e!=nil{t.Fatal(e)}
+ if b,e:=newApp(dir);e==nil{b.db.Close();t.Fatal("missing token encryption key accepted")}
+}

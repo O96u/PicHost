@@ -129,15 +129,50 @@ func (a *app) confirm(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) tokenInfo(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
- var prefix,scope string;_ = a.db.QueryRow("SELECT prefix,scope FROM tokens WHERE user_id=? ORDER BY id DESC LIMIT 1",u.ID).Scan(&prefix,&scope)
- jsonOut(w,200,M{"apiUploadToken":"","tokenPrefix":prefix,"tokenScope":scope,"hasToken":prefix!="","tokenSource":"db","envTokenOverride":false,"env":M{"webpQuality":80,"refererConfigured":a.setting("allowedRefererHosts","")!="","siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}})
+ var prefix,scope string;var recoverable bool;e:=a.db.QueryRow("SELECT t.prefix,t.scope,EXISTS(SELECT 1 FROM token_secrets s WHERE s.token_hash=t.token_hash) FROM tokens t WHERE t.user_id=?",u.ID).Scan(&prefix,&scope,&recoverable);if e!=nil&&e!=sql.ErrNoRows{internal(w,e);return}
+ jsonOut(w,200,M{"apiUploadToken":"","tokenPrefix":prefix,"tokenScope":scope,"hasToken":prefix!="","recoverable":recoverable,"tokenSource":"db","envTokenOverride":false,"env":M{"webpQuality":80,"refererConfigured":a.setting("allowedRefererHosts","")!="","siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}})
 }
 func (a *app) regenerate(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
  scope:="upload";if r.ContentLength!=0{var b struct{Scope string};if !readJSON(w,r,&b){return};if b.Scope!=""{scope=b.Scope}};if scope!="upload"&&scope!="manage"{bad(w,"Invalid token scope");return}
  a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
- raw:=randomToken(32);tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
+ raw:=randomToken(32);hash:=digest(raw);ciphertext,e:=a.seal(tokenSecretLabel(u.ID,hash),raw);if e!=nil{internal(w,e);return};tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("DELETE FROM tokens WHERE user_id=?",u.ID);e!=nil{internal(w,e);return}
- if _,e=tx.Exec("INSERT INTO tokens(user_id,token_hash,prefix,scope,created_at) VALUES(?,?,?,?,?)",u.ID,digest(raw),raw[:8],scope,now());e!=nil{internal(w,e);return}
+ if _,e=tx.Exec("INSERT INTO tokens(user_id,token_hash,prefix,scope,created_at) VALUES(?,?,?,?,?)",u.ID,hash,raw[:8],scope,now());e!=nil{internal(w,e);return}
+ if _,e=tx.Exec("INSERT INTO token_secrets(token_hash,ciphertext) VALUES(?,?)",hash,ciphertext);e!=nil{internal(w,e);return}
  if e=tx.Commit();e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"apiUploadToken":raw,"token":raw,"tokenScope":scope,"tokenPrefix":raw[:8],"tokenSource":"db"})
+}
+
+func tokenSecretLabel(userID int64,hash string)string{return fmt.Sprintf("api-token:%d:%s",userID,hash)}
+
+// Only an authenticated browser session may reveal its own token, after
+// password verification. The API authentication path continues using hashes.
+func(a *app) revealToken(w http.ResponseWriter,r *http.Request){
+ u:=a.require(w,r,false,false,false);if u==nil{return}
+ if !a.authRate(w,r,"token-reveal"){return}
+ if !a.rate(fmt.Sprintf("token-reveal-user:%d",u.ID),a.intSetting("loginRateMax",10),time.Duration(a.intSetting("loginRateWindowMinutes",15))*time.Minute){fail(w,429,"RATE_LIMIT","Too many attempts");return}
+ var b struct{Password string};if !readJSON(w,r,&b){return}
+ if !a.authWork(w){return};defer func(){<-a.authSlots}()
+ var passwordHash string
+ if e:=a.db.QueryRow("SELECT password_hash FROM users WHERE id=?",u.ID).Scan(&passwordHash);e!=nil{fail(w,401,"UNAUTHORIZED","Session revoked");return}
+ valid:=verifyPassword(b.Password,passwordHash)
+ // Recheck under the same lock used by revocation, password changes and
+ // administrator policy mutations. Never reveal after session invalidation.
+ a.storageMu.Lock();defer a.storageMu.Unlock()
+ fresh:=a.current(r);if fresh==nil||fresh.ID!=u.ID{fail(w,401,"UNAUTHORIZED","Session revoked");return}
+ var currentHash string
+ if e:=a.db.QueryRow("SELECT password_hash FROM users WHERE id=?",u.ID).Scan(&currentHash);e!=nil||currentHash!=passwordHash{fail(w,401,"UNAUTHORIZED","Credentials changed");return}
+ if !valid{
+  _,e:=a.db.Exec("INSERT INTO activity_logs(user_id,action,key,original_name,size,content_type,source,created_at) VALUES(?,'settings','','API Token verification failed',0,'','web',?)",u.ID,now())
+  if e!=nil{internal(w,e);return}
+  fail(w,403,"INVALID_PASSWORD","Incorrect password");return
+ }
+ var hash,prefix,scope,ciphertext string
+ e:=a.db.QueryRow("SELECT t.token_hash,t.prefix,t.scope,COALESCE(s.ciphertext,'') FROM tokens t LEFT JOIN token_secrets s ON s.token_hash=t.token_hash WHERE t.user_id=?",u.ID).Scan(&hash,&prefix,&scope,&ciphertext)
+ if e==sql.ErrNoRows{fail(w,404,"TOKEN_NOT_CONFIGURED","Token not configured");return};if e!=nil{internal(w,e);return}
+ if ciphertext==""{fail(w,409,"TOKEN_NOT_RECOVERABLE","Existing token must be regenerated once");return}
+ raw,e:=a.unseal(tokenSecretLabel(u.ID,hash),ciphertext)
+ if e!=nil||len(raw)!=64||digest(raw)!=hash||!strings.HasPrefix(raw,prefix){fail(w,500,"TOKEN_UNAVAILABLE","Token could not be decrypted");return}
+ if _,e=a.db.Exec("INSERT INTO activity_logs(user_id,action,key,original_name,size,content_type,source,created_at) VALUES(?,'settings','','API Token revealed',0,'','web',?)",u.ID,now());e!=nil{internal(w,e);return}
+ jsonOut(w,200,M{"success":true,"apiUploadToken":raw,"tokenScope":scope})
 }
