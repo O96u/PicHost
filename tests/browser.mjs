@@ -93,6 +93,14 @@ try {
   await page.getByText('browser-test.png', { exact: true }).first().waitFor()
   await page.goto(base + '/gallery')
   await page.getByText('browser-test.png', { exact: true }).first().waitFor()
+  const cardActions = page.getByTestId('gallery-card-actions').first()
+  await cardActions.waitFor()
+  const actionButtons = cardActions.getByRole('button')
+  assert.equal(await actionButtons.count(), 3)
+  for (const button of await actionButtons.all()) {
+    await button.hover()
+    assert.equal(await button.evaluate(el => getComputedStyle(el).cursor), 'pointer', 'gallery action cursor')
+  }
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await page.getByTestId('image-open-preview').filter({ visible: true }).first().click()

@@ -309,6 +309,7 @@ const metaBadgeClass = 'inline-flex max-w-full items-center gap-1 rounded-md bor
                   variant="ghost"
                   color="neutral"
                   size="xs"
+                  class="cursor-pointer disabled:cursor-not-allowed aria-disabled:cursor-not-allowed"
                   :aria-label="t('image.openPreview')"
                   @click="emit('preview', image)"
                 />
@@ -318,6 +319,7 @@ const metaBadgeClass = 'inline-flex max-w-full items-center gap-1 rounded-md bor
                   variant="ghost"
                   color="neutral"
                   size="xs"
+                  class="cursor-pointer disabled:cursor-not-allowed aria-disabled:cursor-not-allowed"
                   :aria-label="t('common.delete')"
                   @click="emit('delete', image)"
                 />

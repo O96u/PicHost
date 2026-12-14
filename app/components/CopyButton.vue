@@ -84,6 +84,7 @@ async function copy() {
     :disabled="!value"
     :label="iconOnly ? undefined : label"
     :icon="icon"
+    class="cursor-pointer disabled:cursor-not-allowed aria-disabled:cursor-not-allowed"
     :class="block ? 'flex-1 justify-center' : undefined"
     :aria-label="iconOnly ? label : undefined"
     :title="iconOnly ? label : undefined"

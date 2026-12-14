@@ -336,12 +336,16 @@ async function copyGalleryUrl() {
       </div>
     </div>
 
-    <div class="flex items-center justify-around border-t border-default px-2 py-2 text-muted">
+    <div
+      class="flex items-center justify-around border-t border-default px-2 py-2 text-muted"
+      data-testid="gallery-card-actions"
+    >
       <UButton
         icon="i-lucide-link"
         variant="ghost"
         color="neutral"
         size="sm"
+        class="cursor-pointer disabled:cursor-not-allowed aria-disabled:cursor-not-allowed"
         :loading="copyingUrl"
         :aria-label="t('common.copy')"
         @click="copyGalleryUrl"
@@ -351,6 +355,7 @@ async function copyGalleryUrl() {
         variant="ghost"
         color="neutral"
         size="sm"
+        class="cursor-pointer disabled:cursor-not-allowed aria-disabled:cursor-not-allowed"
         :aria-label="t('image.openPreview')"
         data-testid="image-open-preview"
         @click="emit('preview')"
@@ -361,6 +366,7 @@ async function copyGalleryUrl() {
         variant="ghost"
         color="neutral"
         size="sm"
+        class="cursor-pointer disabled:cursor-not-allowed aria-disabled:cursor-not-allowed"
         :aria-label="t('common.delete')"
         @click="emit('delete')"
       />
