@@ -18,7 +18,6 @@ jobs:
         channel: [latest, next]
     env:
       VITEPRESS_CHANNEL: ${{ matrix.channel }}
-      PLAYWRIGHT_ROOT: ${{ runner.temp }}/browser-tools
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -55,10 +54,12 @@ jobs:
           CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -o "$RUNNER_TEMP/pichost" .
       - name: Install isolated browser tooling
         run: |
+          export PLAYWRIGHT_ROOT="$RUNNER_TEMP/browser-tools"
           npm install --prefix "$PLAYWRIGHT_ROOT" --no-audit --no-fund playwright@1.56.1
           "$PLAYWRIGHT_ROOT/node_modules/.bin/playwright" install --with-deps chromium
       - name: Browser regression
         run: |
+          export PLAYWRIGHT_ROOT="$RUNNER_TEMP/browser-tools"
           mkdir -p browser-results
           DATA_DIR="$RUNNER_TEMP/browser-data" PORT=6892 "$RUNNER_TEMP/pichost" >browser-results/server.log 2>&1 &
           pid=$!
