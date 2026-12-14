@@ -40,7 +40,7 @@ func TestCore(t *testing.T){
  requireCode(t,invoke(h,"GET","/"+key,"",nil),404)
  requireCode(t,invoke(h,"POST","/api/auth/logout","",cookie),200)
  requireCode(t,invoke(h,"GET","/api/auth/me","",cookie),401)
- requireCode(t,invoke(h,"GET","/api/admin/backup/jobs","",nil),501)
+ requireCode(t,invoke(h,"GET","/api/admin/backup/jobs","",nil),401)
 }
 func TestRejectV1(t *testing.T){
  dir:=t.TempDir();if e:=os.WriteFile(filepath.Join(dir,"pichost.db"),[]byte("old"),0600);e!=nil{t.Fatal(e)}

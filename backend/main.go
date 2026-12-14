@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.2"
+const version = "2.0.0-alpha.3"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -41,6 +41,10 @@ type app struct {
  dir string
  mu sync.Mutex
  storageMu sync.Mutex
+ jobMu sync.Mutex
+ jobID string
+ jobCancel context.CancelFunc
+ jobWG sync.WaitGroup
  limits map[string]window
  captchas map[string]challenge
  uploadSlots chan struct{}
@@ -72,12 +76,15 @@ CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL 
 CREATE TABLE IF NOT EXISTS image_tags(image_key TEXT NOT NULL REFERENCES images(key) ON DELETE CASCADE,tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,PRIMARY KEY(image_key,tag_id));
 CREATE INDEX IF NOT EXISTS image_tags_tag ON image_tags(tag_id,image_key);
 CREATE TABLE IF NOT EXISTS activity_logs(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,key TEXT NOT NULL,original_name TEXT NOT NULL,size INTEGER NOT NULL,content_type TEXT NOT NULL,source TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS backup_jobs(id TEXT PRIMARY KEY,type TEXT NOT NULL,status TEXT NOT NULL,progress INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',payload TEXT NOT NULL DEFAULT '{}',archive TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,finished_at TEXT NOT NULL DEFAULT '');
+UPDATE backup_jobs SET status='failed',error='Interrupted by restart',finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE status IN ('pending','running');
 CREATE INDEX IF NOT EXISTS activity_user_date ON activity_logs(user_id,created_at DESC);
 `
 
 func newApp(dir string) (*app,error) {
  if _,err:=os.Stat(filepath.Join(dir,"pichost.db")); err==nil { return nil,errors.New("v1 database detected; use a separate v2 data directory") } else if !os.IsNotExist(err) { return nil,err }
  if err:=os.MkdirAll(filepath.Join(dir,"images"),0700);err!=nil{return nil,err}
+ if err:=os.MkdirAll(filepath.Join(dir,"backups"),0700);err!=nil{return nil,err}
  if err:=os.MkdirAll(filepath.Join(dir,"staging"),0700);err!=nil{return nil,err}
  db,err:=sql.Open("sqlite",filepath.Join(dir,"pichost-v2.db"));if err!=nil{return nil,err}
  db.SetMaxOpenConns(1)
@@ -176,6 +183,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("PATCH /api/admin/storage/{id}",a.storageChange)
  m.HandleFunc("DELETE /api/admin/storage/{id}",a.storageChange)
  m.HandleFunc("POST /api/admin/storage/{id}/test",a.storageTest)
+ a.jobRoutes(m)
  m.HandleFunc("GET /api/tags",a.tags)
  m.HandleFunc("POST /api/tags",a.tags)
  m.HandleFunc("PATCH /api/tags/{id}",a.tags)
@@ -215,4 +223,5 @@ func main(){
  go func(){<-ctx.Done();c,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel();_ = s.Shutdown(c)}()
  slog.Info("PicHost Go development server","version",version,"port",port)
  if e=s.ListenAndServe();e!=nil&&!errors.Is(e,http.ErrServerClosed){fmt.Fprintln(os.Stderr,e);os.Exit(1)}
+ a.stopJobs()
 }
