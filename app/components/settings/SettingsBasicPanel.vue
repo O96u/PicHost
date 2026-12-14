@@ -30,7 +30,7 @@ const changes = computed(() => {
   return Object.fromEntries(fields.filter(key => next[key] !== previous[key]).map(key => [key, next[key]]))
 })
 const dirty = computed(() => Object.keys(changes.value).length > 0)
-const valid = computed(() => !!draft.value?.siteName.trim() && !!draft.value?.siteTimeZone.trim())
+const valid = computed(() => !!draft.value?.siteName.trim() && Array.from(draft.value.siteName.trim()).length <= 120 && Array.from(draft.value.siteDescription).length <= 300 && !!draft.value.siteTimeZone.trim())
 const languageOptions = computed(() => [
   { label: tr('跟随浏览器', 'Follow browser'), value: 'browser' },
   { label: '简体中文', value: 'zh-CN' },

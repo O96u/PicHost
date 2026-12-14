@@ -20,9 +20,9 @@ const fields = computed(() => [
   { key: 'storageHealthIntervalMinutes', label: tr('健康检查间隔', 'Health check interval'), min: 5, max: 1440 }
 ] as const)
 const groups = computed(() => [
-  { title: tr('回收站', 'Trash'), hint: tr('控制已删除图片的恢复窗口。', 'Control how long deleted images remain recoverable.'), keys: ['trashRetentionDays'] },
+  { title: tr('回收站', 'Trash'), hint: tr('保留天数仅影响新删除图片；关闭回收站不会清空已有图片。', 'Retention changes apply to new deletions; disabling trash does not empty it.'), keys: ['trashRetentionDays'] },
   { title: tr('操作日志', 'Activity logs'), hint: tr('超过保留期限的日志会自动清理。', 'Logs older than the retention period are automatically removed.'), keys: ['logRetentionDays'] },
-  { title: tr('定时备份', 'Scheduled backups'), hint: tr('定时备份图片与索引，不包含加密整站备份。', 'Scheduled image and index backups, not encrypted full-site backups.'), keys: ['backupIntervalHours', 'backupKeepCount', 'backupKeepDays'] },
+  { title: tr('定时备份', 'Scheduled backups'), hint: tr('定时备份图片与索引，不含整站配置；0 小时关闭，失败后最迟 15 分钟重试（受调度周期影响）。', 'Scheduled image and index backups, not encrypted full-site backups.'), keys: ['backupIntervalHours', 'backupKeepCount', 'backupKeepDays'] },
   { title: tr('存储健康检查', 'Storage health'), hint: tr('定期检测已配置的存储连接状态。', 'Periodically check configured storage connections.'), keys: ['storageHealthIntervalMinutes'] }
 ])
 async function load() {
@@ -54,7 +54,7 @@ async function save() {
   if (!dirty.value || saving.value) return
   saving.value = true
   try {
-    await $fetch('/api/settings', { method: 'PATCH', body: { ...draft } })
+    await $fetch('/api/settings', { method: 'PATCH', body: Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== saved.value?.[key as keyof typeof draft])) })
     toast.add({ title: tr('保存成功', 'Saved'), color: 'success' })
     await load()
   } catch {

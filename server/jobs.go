@@ -53,6 +53,8 @@ func (a *app) stopJobs(){a.jobMu.Lock();if a.jobCancel!=nil{a.jobCancel()};a.job
 func (a *app) progress(id string,n,total int,msg string)error{_,e:=a.db.Exec("UPDATE backup_jobs SET progress=?,total=?,message=? WHERE id=?",n,total,msg,id);return e}
 func (a *app) jobRoutes(m *http.ServeMux){
  m.HandleFunc("GET /api/admin/backup/estimate",a.backupEstimate)
+ m.HandleFunc("GET /api/admin/backup/packages/{name}",a.packageDownload)
+ m.HandleFunc("DELETE /api/admin/backup/packages/{name}",a.packageDelete)
  m.HandleFunc("POST /api/admin/backup/export",a.backupExport)
  m.HandleFunc("POST /api/admin/backup/site-export",a.siteExportAPI)
  m.HandleFunc("POST /api/admin/backup/site-preview",a.sitePreviewAPI)
@@ -101,7 +103,7 @@ func (a *app) jobDownload(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) estimate() (M,error){
  var count,bytes int64;e:=a.db.QueryRow("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images WHERE NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=images.key)").Scan(&count,&bytes)
- return M{"imageCount":count,"imageBytes":bytes,"databaseBytes":0,"totalBytes":bytes,"scope":"images-and-index"},e
+ return M{"imageCount":count,"imageBytes":bytes,"databaseBytes":0,"totalBytes":bytes,"scope":"images-and-index","maxImageCount":archiveEntries,"maxImageBytes":archiveLimit},e
 }
 func (a *app) backupEstimate(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};est,e:=a.estimate();if e!=nil{internal(w,e);return}
@@ -111,5 +113,27 @@ func (a *app) backupEstimate(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) backupExport(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};est,e:=a.estimate();if e!=nil{internal(w,e);return}
+ if est["imageCount"].(int64)>archiveEntries||est["imageBytes"].(int64)>archiveLimit{bad(w,"Image backup exceeds 100000 images or 20 GiB");return}
  j,e:=a.startJob("full_export",M{"scope":"images-and-index"},a.exportArchive);if e!=nil{jobErr(w,e);return};jsonOut(w,200,M{"job":j.response(),"estimate":est})
+}
+
+// Package management is independent of job history. Never accept arbitrary paths.
+func(a *app) packageDownload(w http.ResponseWriter,r *http.Request){
+ if a.require(w,r,false,false,true)==nil{return}
+ name:=r.PathValue("name");if !archivePattern.MatchString(name){bad(w,"Invalid backup name");return}
+ path:=filepath.Join(a.dir,"backups",name);st,e:=os.Lstat(path);if e!=nil||!st.Mode().IsRegular(){fail(w,404,"NOT_FOUND","Archive unavailable");return}
+ f,e:=os.Open(path);if e!=nil{fail(w,404,"NOT_FOUND","Archive unavailable");return};defer f.Close()
+ w.Header().Set("Content-Type","application/octet-stream");w.Header().Set("Content-Disposition",fmt.Sprintf("attachment; filename=%q",name));w.Header().Set("Cache-Control","no-store")
+ _=http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2*time.Hour));http.ServeContent(w,r,name,st.ModTime(),f)
+}
+func(a *app) packageDelete(w http.ResponseWriter,r *http.Request){
+ if a.require(w,r,false,false,true)==nil{return}
+ name:=r.PathValue("name");if !archivePattern.MatchString(name){bad(w,"Invalid backup name");return}
+ // Acquire in the same order as job scheduling; no deletion while a job is active.
+ a.jobMu.Lock();defer a.jobMu.Unlock()
+ if a.jobID!=""||!a.storageMu.TryLock(){jobErr(w,errJobBusy);return};defer a.storageMu.Unlock()
+ path:=filepath.Join(a.dir,"backups",name);st,e:=os.Lstat(path);if e!=nil||!st.Mode().IsRegular(){fail(w,404,"NOT_FOUND","Archive unavailable");return}
+ if e=os.Remove(path);e!=nil{internal(w,e);return}
+ if _,e=a.db.Exec("UPDATE backup_jobs SET archive='' WHERE archive=?",name);e!=nil{internal(w,e);return}
+ jsonOut(w,200,M{"success":true})
 }

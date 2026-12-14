@@ -2,6 +2,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 export function useAppearanceMenus() {
   const colorMode = useColorMode()
+  const { branding } = useSiteBranding()
   const { locale, locales, setLocale, t } = useI18n()
 
   const themeIcon = computed(() => {
@@ -10,6 +11,7 @@ export function useAppearanceMenus() {
   })
 
   const localeMenuItems = computed<DropdownMenuItem[][]>(() => [[
+    { label: locale.value === 'zh-CN' ? '使用站点默认语言' : 'Use site default', icon: 'i-lucide-rotate-ccw', onSelect: () => { void resetLocale() } },
     ...locales.value.map(loc => ({
       label: t(`locale.${loc.code}`),
       icon: 'i-lucide-languages',
@@ -24,6 +26,7 @@ export function useAppearanceMenus() {
   ]])
 
   const themeMenuItems = computed<DropdownMenuItem[][]>(() => [[
+    { label: locale.value === 'zh-CN' ? '使用站点默认主题' : 'Use site default', icon: 'i-lucide-rotate-ccw', onSelect: resetTheme },
     {
       label: t('theme.light'),
       icon: 'i-lucide-sun',
@@ -88,6 +91,16 @@ export function useAppearanceMenus() {
       markAppearanceOverride('locale')
       await setLocale(code)
     }
+  }
+
+  function resetTheme() {
+    try { localStorage.setItem('pichost-appearance-theme', 'default') } catch { /* unavailable */ }
+    colorMode.preference = branding.value.defaultTheme
+  }
+
+  async function resetLocale() {
+    try { localStorage.removeItem('pichost-appearance-locale') } catch { /* unavailable */ }
+    await setLocale(branding.value.defaultLocale === 'browser' ? (navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en') : branding.value.defaultLocale)
   }
 
   return {

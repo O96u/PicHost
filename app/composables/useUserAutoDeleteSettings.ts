@@ -9,6 +9,7 @@ export function useUserAutoDeleteSettings() {
   const hydrated = ref(false)
   const saving = ref(false)
 
+  let queued = false
   let daysSaveTimer: ReturnType<typeof setTimeout> | null = null
 
   function apply(data: { autoDeleteDays: number }) {
@@ -39,7 +40,8 @@ export function useUserAutoDeleteSettings() {
     if (!isAuthenticated.value || !userSettings.value) return
 
     const days = enabled.value ? daysDraft.value : 0
-    if (enabled.value && (days < 1 || days > 3650)) return
+    if (!Number.isInteger(days) || (enabled.value && (days < 1 || days > 3650))) return
+    if (saving.value) { queued = true; return }
 
     saving.value = true
     try {
@@ -48,14 +50,17 @@ export function useUserAutoDeleteSettings() {
         credentials: 'include',
         body: { autoDeleteDays: days }
       })
-      apply(data)
+      if (!queued && days === (enabled.value ? daysDraft.value : 0)) apply(data)
+      else userSettings.value = data
     } catch (error: unknown) {
       handleAuthError(error)
+      if (!queued && userSettings.value) apply(userSettings.value)
       if (isAuthenticated.value) {
         toast.add({ title: t('userSettings.saveFailed'), color: 'error' })
       }
     } finally {
       saving.value = false
+      if (queued) { queued = false; void save() }
     }
   }
 
@@ -71,6 +76,8 @@ export function useUserAutoDeleteSettings() {
       void save()
     }, 500)
   })
+
+  onUnmounted(() => { if (daysSaveTimer) clearTimeout(daysSaveTimer) })
 
   return {
     userSettings,

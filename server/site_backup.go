@@ -128,7 +128,7 @@ func(a *app) sitePreviewAPI(w http.ResponseWriter,r *http.Request){
  if !a.storageMu.TryLock(){fail(w,409,"CONFLICT","Storage busy");return};defer a.storageMu.Unlock()
  _ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2*time.Hour))
  m,s,e:=readSite(r.Context(),filepath.Join(a.dir,"backups",b.ArchiveName),b.Password,func(archiveImage,[]byte)error{return nil});if e!=nil{bad(w,"Site backup validation failed");return}
- jsonOut(w,200,M{"preview":M{"scope":"encrypted-site","formatVersion":m.FormatVersion,"imageCount":m.ImageCount,"imageBytes":m.ImageBytes,"userCount":len(s.Tables["users"]),"tagCount":len(s.Tables["tags"]),"createdAt":m.CreatedAt,"restoreMode":"offline-new-directory","targetBackendId":"local"}})
+ jsonOut(w,200,M{"preview":M{"scope":"encrypted-site","formatVersion":m.FormatVersion,"imageCount":m.ImageCount,"imageBytes":m.ImageBytes,"userCount":len(s.Tables["users"]),"tagCount":len(s.Tables["tags"]),"createdAt":m.CreatedAt,"restoreMode":"offline-new-directory","targetBackendId":"local","resets":[]string{"default storage: local","user storage bindings","local quota","scheduled backups","sessions and API tokens"}}})
 }
 func restoreSite(ctx context.Context,path,target,password string)error{
  target,e:=filepath.Abs(target);if e!=nil{return e};if _,e=os.Lstat(target);!os.IsNotExist(e){return errors.New("Restore target must not exist")}

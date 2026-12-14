@@ -124,6 +124,17 @@ function canDelete() {
         {{ new Date(backend.health.checkedAt).toLocaleString(locale) }}
       </span>
     </div>
+    <div
+      v-if="backend.verification"
+      class="mt-2 space-y-1 text-xs text-muted"
+    >
+      <p :class="backend.verification.ok ? 'text-success' : 'text-error'">
+        {{ locale === 'zh-CN' ? '完整读写检测' : 'Full read/write test' }} · {{ backend.verification.ok ? (locale === 'zh-CN' ? '通过' : 'Passed') : (locale === 'zh-CN' ? '失败' : 'Failed') }}
+      </p>
+      <p class="break-words">
+        {{ backend.verification.message }}
+      </p>
+    </div>
     <p
       v-if="backend.capacity.warning === 'warning' || backend.capacity.warning === 'critical' || backend.capacity.warning === 'full'"
       class="mt-2 text-xs text-warning"

@@ -208,7 +208,7 @@ function loadBackend(backend: StorageBackendItem | null | undefined) {
     apiProxyUrl.value = backend.config.apiProxyUrl ?? ''
     botToken.value = ''
     const quota = bytesToQuotaInput(backend.quotaBytes)
-  quotaLimited.value = !!backend.quotaBytes
+    quotaLimited.value = !!backend.quotaBytes
     quotaValue.value = quota.value
     quotaUnit.value = quota.unit
     servingMode.value = 'proxy'

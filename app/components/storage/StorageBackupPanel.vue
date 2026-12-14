@@ -18,6 +18,23 @@ const validPassword = computed(() => passwordBytes.value >= 12 && passwordBytes.
 const remoteOptions = computed(() => props.backends.filter(b => b.type === 's3' && b.enabled).map(b => ({ label: b.name, value: b.id })))
 const report = ref('')
 const reportOpen = ref(false)
+const packageDeleting = ref(false)
+const sortedPackages = computed(() => [...packages.value].sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt)))
+const visiblePackages = ref(10)
+const { formatFileSize } = useFileSize()
+
+async function deletePackage(name: string) {
+  if (advancedDisabled.value || packageDeleting.value || !window.confirm(tr('永久删除此备份文件？任务历史不会删除。', 'Permanently delete this backup file? Job history is retained.'))) return
+  packageDeleting.value = true
+  try {
+    await $fetch('/api/admin/backup/packages/' + encodeURIComponent(name), { method: 'DELETE' })
+    await Promise.all([loadEstimate(), loadJobs()])
+  } catch {
+    toast.add({ title: tr('删除备份失败', 'Failed to delete backup'), color: 'error' })
+  } finally {
+    packageDeleting.value = false
+  }
+}
 const encryptedPackages = computed(() => packages.value.filter(p => p.name.endsWith('.age')).map(p => ({ label: p.name, value: p.name })))
 async function advancedJob(path: string, body: Record<string, unknown>, operation: 'export' | 'copy' | 'audit' | 'database') {
   if (advancedDisabled.value) return
@@ -91,7 +108,7 @@ const exportBusy = computed(() => activeJob.value?.type === 'full_export')
 const restoreBusy = computed(() => activeJob.value?.type === 'full_restore')
 const syncBusy = computed(() => activeJob.value?.type === 'backend_sync')
 const anyJobBusy = computed(() => Boolean(activeJob.value))
-const advancedDisabled = computed(() => anyJobBusy.value || advancedBusy.value || jobsLoading.value)
+const advancedDisabled = computed(() => anyJobBusy.value || advancedBusy.value || jobsLoading.value || packageDeleting.value)
 
 watch(encryptedPackages, (items) => {
   if (!items.some(item => item.value === sitePackage.value)) sitePackage.value = ''
@@ -132,7 +149,7 @@ function applySyncDraft(draft: SyncDraft) {
 defineExpose({ applySyncDraft })
 
 async function onExport() {
-  if (advancedBusy.value) return
+  if (advancedBusy.value || packageDeleting.value || anyJobBusy.value) return
   await createExport()
 }
 
@@ -269,6 +286,75 @@ async function onViewJob(job: BackupJobItem) {
           @database-check="advancedJob('/api/admin/backup/database-check', { optimize: true }, 'database')"
         />
       </div>
+    </section>
+    <section class="min-w-0 space-y-3 rounded-xl border border-default bg-elevated p-4 sm:p-5">
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold">
+            {{ tr('备份文件', 'Backup files') }}
+          </h2>
+          <p class="text-xs text-muted">
+            {{ tr('单次备份最多 10 万张、20 GiB；整站元数据上限 64 MiB。任务期间写入可能暂停。', 'Up to 100,000 images / 20 GiB per backup; full-site metadata up to 64 MiB. Writes may pause during jobs.') }}
+          </p>
+        </div>
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-refresh-cw"
+          :loading="loadingEstimate"
+          :label="tr('刷新', 'Refresh')"
+          @click="loadEstimate()"
+        />
+      </header>
+      <p
+        v-if="!sortedPackages.length"
+        class="py-3 text-sm text-muted"
+      >
+        {{ tr('暂无备份文件。', 'No backup files.') }}
+      </p>
+      <div
+        v-for="pkg in sortedPackages.slice(0, visiblePackages)"
+        :key="pkg.name"
+        class="flex min-w-0 flex-wrap items-center gap-3 border-t border-default pt-3"
+      >
+        <UIcon
+          :name="pkg.name.endsWith('.age') ? 'i-lucide-lock' : 'i-lucide-archive'"
+          class="size-5 shrink-0 text-muted"
+        />
+        <div class="min-w-0 flex-1">
+          <p class="break-all text-sm font-medium">
+            {{ pkg.name }}
+          </p>
+          <p class="text-xs text-muted">
+            {{ formatFileSize(pkg.bytes) }} · {{ new Date(pkg.modifiedAt).toLocaleString(locale) }}
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            :to="'/api/admin/backup/packages/' + encodeURIComponent(pkg.name)"
+            external
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-download"
+            :label="tr('下载', 'Download')"
+          />
+          <UButton
+            color="error"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            :disabled="advancedDisabled"
+            :label="tr('删除', 'Delete')"
+            @click="deletePackage(pkg.name)"
+          />
+        </div>
+      </div>
+      <UButton
+        v-if="visiblePackages < sortedPackages.length"
+        color="neutral"
+        variant="outline"
+        :label="tr('加载更多', 'Load more')"
+        @click="visiblePackages += 10"
+      />
     </section>
     <UModal
       v-model:open="reportOpen"

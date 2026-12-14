@@ -2,7 +2,6 @@
 import type { SettingsTab } from '~/types/settings'
 import { ADMIN_SETTINGS_TABS, USER_SETTINGS_TABS } from '~/types/settings'
 import { willActivateDomainSeparation } from '~/utils/domain-separation'
-import SettingsUserPreferencesFields from '~/components/settings/SettingsUserPreferencesFields.vue'
 import SettingsUploadPolicyFields from '~/components/settings/SettingsUploadPolicyFields.vue'
 
 type SettingSource = 'env' | 'db' | 'none'
@@ -340,8 +339,17 @@ async function performSaveServerSettings() {
   domainSeparationSaveConfirmOpen.value = false
   if (!isAuthenticated.value || !hasServerChanges.value) return
 
+  if (savingServer.value) return
   savingServer.value = true
   try {
+    const bounds: Record<string, [number, number]> = { uploadMaxFileSizeMb: [1, 10], uploadRateIpMax: [1, 1000], uploadRateTokenMax: [1, 5000], uploadRateWindowMinutes: [1, 1440], loginRateMax: [1, 100], loginRateWindowMinutes: [1, 1440], webpQuality: [1, 100] }
+    for (const [key, value] of Object.entries(pagePatch())) {
+      const range = bounds[key]
+      if (range && (typeof value !== 'number' || !Number.isInteger(value) || value < range[0] || value > range[1])) {
+        toast.add({ title: locale.value === 'zh-CN' ? '请检查数值范围' : 'Check setting ranges', description: key + ': ' + range.join('–'), color: 'warning' })
+        return
+      }
+    }
     if (activeTab.value === 'upload' && allowedMimeTypesDraft.value.length === 0) {
       toast.add({ title: t('settings.allowedMimeTypesHint'), color: 'error' })
       return
@@ -632,12 +640,6 @@ watch(isAdmin, () => {
                         v-model="stripEXIFDraft"
                         :title="locale === 'zh-CN' ? '清理 EXIF' : 'Strip EXIF'"
                       />
-                    </SettingsGroup>
-                  </SettingsSection>
-                  <SettingsSection :title="locale === 'zh-CN' ? '个人上传偏好' : 'Personal upload preferences'">
-                    <SettingsGroup>
-                      <SettingsUserPreferencesFields part="upload-preference" />
-                      <SettingsUserPreferencesFields part="image-processing" />
                     </SettingsGroup>
                   </SettingsSection>
                 </SettingsPanel>

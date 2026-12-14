@@ -78,7 +78,7 @@ function canCancel(job: BackupJobItem): boolean {
 }
 
 function canView(job: BackupJobItem): boolean {
-  return ['storage_audit', 'database_check', 'backup_remote'].includes(job.type) && (job.status === 'done' || job.status === 'failed')
+  return (job.type === 'full_restore' && job.status === 'done') || (['storage_audit', 'database_check', 'backup_remote'].includes(job.type) && (job.status === 'done' || job.status === 'failed'))
 }
 
 function formatTime(value: string) {

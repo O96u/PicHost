@@ -35,6 +35,7 @@ func validateSiteSetting(k string,v any)(string,error){
   if x==""{return "",nil}
   raw,e:=decodeBrandAsset(x);if e!=nil{return "",e}
   pic,e:=png.Decode(bytes.NewReader(raw));if e!=nil{return "",errors.New("Invalid PNG image")}
+  if k=="siteFavicon"&&(pic.Bounds().Dx()>64||pic.Bounds().Dy()>64){return "",errors.New("Favicon dimensions must not exceed 64 pixels")}
   var clean bytes.Buffer;if e=png.Encode(&clean,pic);e!=nil||clean.Len()>brandAssetLimit{return "",errors.New("PNG exceeds 256 KiB after validation")}
   return base64.StdEncoding.EncodeToString(clean.Bytes()),nil
  default:return "",errors.New("Unknown site setting")
