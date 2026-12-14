@@ -15,11 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: [latest, next]
+        channel: [2.0.0-alpha.21]
     env:
       VITEPRESS_CHANNEL: ${{ matrix.channel }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
@@ -84,3 +86,24 @@ jobs:
           path: |
             candidate-results/
             browser-results/
+
+  publish-candidate:
+    needs: candidate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: vitepress-2.0.0-alpha.21-candidate
+          path: verified-candidate
+      - name: Save verified dependency candidate to review ref
+        run: |
+          cp verified-candidate/candidate-results/package.json verified-candidate/candidate-results/pnpm-lock.yaml .
+          node -e 'if(require("./package.json").devDependencies.vitepress !== "2.0.0-alpha.21") process.exit(1)'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml
+          git commit -m "build: pin verified VitePress security candidate"
+          git push origin HEAD:refs/heads/ci/vitepress-security-${GITHUB_RUN_ID}
