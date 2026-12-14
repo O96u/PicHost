@@ -128,7 +128,7 @@ export default defineConfig({
     socialLinks: [{ icon: 'github', link: 'https://github.com/O96u/PicHost' }],
     search: { provider: 'local' },
     editLink: {
-      pattern: `${docsBase}/edit/main/docs-site/:path`,
+      pattern: `${docsBase}/edit/v2/docs-site/:path`,
       text: '在 GitHub 上编辑此页'
     }
   }

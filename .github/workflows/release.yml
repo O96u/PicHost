@@ -3,7 +3,7 @@ on:
   push:
     tags:
       - 'v2.*'
-    branches: [main]
+    branches: [v2]
     paths: ['docs/releases/v2.0.0-beta.5.md']
   workflow_dispatch:
 permissions:
@@ -50,7 +50,7 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           [[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+(-(beta|rc)\.[1-9][0-9]{0,2})?$ ]] || exit 1
           if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
-          if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == branch ]]; then test "$GITHUB_REF_NAME" = main; test "$VERSION" = 2.0.0-beta.5; fi
+          if [[ "$EVENT" == push && "$GITHUB_REF_TYPE" == branch ]]; then test "$GITHUB_REF_NAME" = v2; test "$VERSION" = 2.0.0-beta.5; fi
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           grep -Fq "const version = \"$VERSION\"" server/main.go
           python3 packaging/fnos/manifest-changelog.py "docs/releases/v$VERSION.md" --required >/dev/null
@@ -156,7 +156,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::Release already exists; refusing overwrite"; exit 1; fi
           if [[ "$GITHUB_REF_TYPE" == branch ]]; then
             test "$TAG" = v2.0.0-beta.5
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
             test -s "docs/releases/$TAG.md"
             gh release create "$TAG" dist-v2/* --target "$GITHUB_SHA" --title "$TAG" --notes-file "docs/releases/$TAG.md" --prerelease --draft --latest=false
             gh release edit "$TAG" --draft=false --latest=false
@@ -169,7 +169,7 @@ jobs:
           fi
   docker-preview:
     needs: [build, release]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
     uses: ./.github/workflows/docker-publish.yml
     with:
       tag: ${{ needs.build.outputs.tag }}

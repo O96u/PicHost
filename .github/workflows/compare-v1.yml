@@ -2,7 +2,7 @@ name: Compare v1 and v2 resource use
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [v2]
     paths:
       - 'packaging/compare-versions.py'
       - '.github/workflows/compare-v1.yml'

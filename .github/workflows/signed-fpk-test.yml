@@ -1,7 +1,7 @@
 name: Signed fnOS test packages
 on:
   push:
-    branches: [main]
+    branches: [v2]
     paths:
       - '.github/workflows/signed-fpk-test.yml'
       - 'packaging/build-fpk.sh'
@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/v2'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

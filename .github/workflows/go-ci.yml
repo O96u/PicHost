@@ -1,7 +1,7 @@
 name: Go development CI
 on:
   push:
-    branches: [main]
+    branches: [v2]
   workflow_dispatch:
 permissions:
   contents: read
