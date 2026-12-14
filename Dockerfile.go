@@ -11,6 +11,7 @@ FROM golang:1.23-alpine AS backend
 WORKDIR /src
 COPY backend/ .
 COPY --from=frontend /src/.output/public/ ./web/
+ENV GOTOOLCHAIN=local
 RUN go mod tidy && CGO_ENABLED=0 go test -tags nodynamic ./... && CGO_ENABLED=0 go build -tags nodynamic -trimpath -ldflags="-s -w" -o /pichost .
 
 FROM alpine:3.21

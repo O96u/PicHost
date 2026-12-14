@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.8"
+const version = "2.0.0-beta.1"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -265,7 +265,7 @@ func main(){
  go func(){<-ctx.Done();c,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel();_ = s.Shutdown(c)}()
  maintenanceDone:=make(chan struct{})
  go func(){defer close(maintenanceDone);a.maintenance(ctx)}()
- slog.Info("PicHost Go development server","version",version,"port",port)
+ slog.Info("PicHost","version",version,"port",port)
  if e=s.ListenAndServe();e!=nil&&!errors.Is(e,http.ErrServerClosed){fmt.Fprintln(os.Stderr,e);os.Exit(1)}
  stop();<-maintenanceDone;a.stopJobs()
 }

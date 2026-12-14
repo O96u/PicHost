@@ -22,7 +22,17 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: false
-      - run: go mod tidy
+      - name: Resolve pinned dependencies
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          go mod tidy
+          echo 'PICHOST_GOMOD_BEGIN'
+          cat go.mod
+          echo 'PICHOST_GOMOD_END'
+          echo 'PICHOST_GOSUM_BEGIN'
+          cat go.sum
+          echo 'PICHOST_GOSUM_END'
       - run: go vet -tags nodynamic ./...
       - run: go test -race -tags nodynamic ./...
       - run: CGO_ENABLED=0 go build -tags nodynamic ./...
