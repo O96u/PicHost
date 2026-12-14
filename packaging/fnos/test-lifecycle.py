@@ -25,17 +25,26 @@ class LifecycleTests(unittest.TestCase):
             p.mkdir(parents=True)
         self.ui = self.target / "ui/config"
         self.ui.write_text(json.dumps({".url": {"pichost.Application": {"port": "6892"}}}))
-        self.data = self.var / "data-v2"
-        self.data.mkdir()
+        self.data = self.var / "data" / "current"
+        self.data.mkdir(parents=True)
         (self.data / "image").write_text("keep")
         self.external = Path(self.tmp.name) / "external"
         self.external.mkdir()
         (self.external / "image").write_text("external")
         (self.var / "pichost.db").write_text("legacy")
+        (self.var / "data" / "old-image").write_text("legacy image")
 
     def assert_port(self, expected):
         self.assertEqual(lifecycle.read_port(self.etc), expected)
         self.assertEqual(json.loads(self.ui.read_text())[".url"]["pichost.Application"]["port"], expected)
+
+    def test_existing_preview_directory_and_conflicts(self):
+        previous = self.var / "data-v2"
+        self.data.rename(previous)
+        self.assertEqual(lifecycle.data_directory(self.var), previous)
+        self.data.mkdir()
+        with self.assertRaises(ValueError):
+            lifecycle.data_directory(self.var)
 
     def test_ports(self):
         for bad in ("1", "1023", "65536", "abc", "6;rm", "", "123456"):
@@ -84,6 +93,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse((self.etc/"pichost.port").exists())
         self.assertEqual((self.var/"pichost.db").read_text(),"legacy")
         self.assertEqual((self.external/"image").read_text(),"external")
+        self.assertEqual((self.var/"data"/"old-image").read_text(),"legacy image")
 
     def test_wrong_root_and_symlink_rejected(self):
         with self.assertRaises(ValueError):

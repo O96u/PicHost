@@ -119,3 +119,9 @@ func TestLegacyArchiveImport(t *testing.T){
  if e=importLegacyArchive(context.Background(),evil,failed);e==nil{t.Fatal("unsafe archive accepted")}
  if _,e=os.Stat(failed);!os.IsNotExist(e){t.Fatal("partial archive exposed")}
 }
+
+func TestExistingPreviewRemappedToData(t *testing.T){
+ dir:=t.TempDir()
+ a,e:=newApp(dir);if e!=nil{t.Fatal(e)};a.db.Close()
+ if got,e:=startupDataDir(dir);e!=nil||got!=dir{t.Fatalf("existing preview not reused: %s %v",got,e)}
+}

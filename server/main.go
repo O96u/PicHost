@@ -106,7 +106,7 @@ CREATE INDEX IF NOT EXISTS activity_user_date ON activity_logs(user_id,created_a
 `
 
 func newApp(dir string) (*app,error) {
- if _,err:=os.Stat(filepath.Join(dir,"pichost.db")); err==nil { return nil,errors.New("v1 database detected; use a separate v2 data directory") } else if !os.IsNotExist(err) { return nil,err }
+ if _,err:=os.Stat(filepath.Join(dir,"pichost.db")); err==nil { return nil,errors.New("v1 database detected; use the legacy migration command or startup data directory") } else if !os.IsNotExist(err) { return nil,err }
  if err:=os.MkdirAll(filepath.Join(dir,"images"),0700);err!=nil{return nil,err}
  if err:=os.MkdirAll(filepath.Join(dir,"thumbnails"),0700);err!=nil{return nil,err}
  if err:=os.MkdirAll(filepath.Join(dir,"backups"),0700);err!=nil{return nil,err}
@@ -269,7 +269,7 @@ func (a *app) handler()http.Handler{
 }
 func main(){
  if len(os.Args)>1{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
- dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data-v2"}
+ dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data"}
  resolved,e:=startupDataDir(dir);if e!=nil{slog.Error("legacy migration preflight","error",e);os.Exit(1)}
  a,e:=newApp(resolved);if e!=nil{slog.Error("startup","error",e);os.Exit(1)};defer a.db.Close()
  port:=os.Getenv("PORT");if port==""{port="6892"}

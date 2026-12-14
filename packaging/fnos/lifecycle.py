@@ -145,13 +145,28 @@ def legacy_source(var):
     return candidates[0] if candidates else None
 
 
+def data_directory(var):
+    root = var / "data"
+    canonical = root / "current"
+    previous = var / "data-v2"
+    for path in (root, canonical, previous):
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise ValueError("应用数据目录异常")
+    if previous.exists():
+        if canonical.exists():
+            raise ValueError("发现多个应用数据目录，请先检查，禁止覆盖")
+        return previous
+    return canonical
+
+
 def migrate_old_installation(var, target):
     source = legacy_source(var)
     if source is None:
         return False
-    data = var / "data-v2"
+    data = data_directory(var)
     binary = str(target / "bin" / APP)
     ensure_stopped(var, target)
+    data.parent.mkdir(parents=True, exist_ok=True)
     args = ["check-legacy-target", str(data)] if data.exists() else ["migrate-legacy", str(source), str(data)]
     result = subprocess.run([binary, *args], timeout=3600)
     if result.returncode:
@@ -160,7 +175,7 @@ def migrate_old_installation(var, target):
 
 
 def initialize_admin(var, target):
-    data = var / "data-v2"
+    data = data_directory(var)
     if data.is_symlink() or (data.exists() and not data.is_dir()):
         raise ValueError("应用数据目录异常")
     username = os.environ.get("wizard_admin_username", "").strip()
@@ -214,7 +229,7 @@ def purge(var, etc, target, app_root=Path("/var/apps/pichost"), allow_test=False
     ensure_stopped(var, target)
     # Do not touch v1 files, unrelated shared directories, external backends
     # or downloaded backups. Delete only explicitly owned v2 paths.
-    data = var / "data-v2"
+    data = data_directory(var)
     files = (var / "pichost.log", var / "pichost.pid", etc / "pichost.port")
     if data.is_symlink() or (data.exists() and not data.is_dir()):
         raise ValueError("应用数据目录异常，拒绝删除")
@@ -251,6 +266,9 @@ def main():
     var = path_env("TRIM_PKGVAR")
     target = path_env("TRIM_APPDEST")
     default = os.environ.get("TRIM_SERVICE_PORT") or DEFAULT
+    if action == "data-dir":
+        print(data_directory(var))
+        return
     if action == "port":
         print(read_port(etc, default))
         return
@@ -259,7 +277,7 @@ def main():
         if re.fullmatch(r"1\.[0-9]+\.[0-9]+", old):
             if legacy_source(var) is None:
                 raise ValueError("未找到应用私有目录中的旧版数据库；旧 Docker 数据卷请先离线迁移，禁止空库覆盖升级")
-            if (var / "data-v2").exists():
+            if data_directory(var).exists():
                 raise ValueError("新版数据目录已存在，请先离线检查，禁止覆盖")
             ensure_stopped(var, target)
             return

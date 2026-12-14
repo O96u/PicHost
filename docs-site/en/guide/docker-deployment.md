@@ -7,10 +7,12 @@ Use Docker Compose on a NAS or Linux host. Back up legacy data and follow the [u
 ```sh
 git clone https://github.com/O96u/PicHost.git
 cd PicHost
+mkdir -p data
+sudo chown 10001:10001 data  # new empty directory only
 docker compose up -d --build
 ```
 
-The repository Compose maps host loopback port 6893 to container port 6892, persists data in a dedicated named volume, and runs with UID/GID 10001. Grant permissions before using bind mounts.
+The repository Compose maps host loopback port 6893 to container port 6892, persists data through `./data:/data` (reuse the original mount when upgrading), and runs with UID/GID 10001. Grant permissions before using bind mounts.
 
 ## 2. Setup
 

@@ -23,9 +23,10 @@ case "${1:-}" in
     running && exit 0
     port=$(python3 "$helper" port)
     python3 "$helper" check-port "$port"
-    [ ! -L "$TRIM_PKGVAR/pichost.log" ] && [ ! -L "$TRIM_PKGVAR/data-v2" ] || { echo "Invalid PicHost data path" >&2; exit 1; }
+    [ ! -L "$TRIM_PKGVAR/pichost.log" ] || { echo "Invalid PicHost data path" >&2; exit 1; }
     rm -f "$pidfile"
-    export DATA_DIR="$TRIM_PKGVAR/data-v2" PORT="$port"
+    DATA_DIR=$(python3 "$helper" data-dir)
+    export DATA_DIR PORT="$port"
     nohup "$bin" >>"$TRIM_PKGVAR/pichost.log" 2>&1 </dev/null 9>&- &
     launched=$!
     echo "$launched" > "$pidfile"

@@ -4,7 +4,7 @@ The binary reads process environment, not .env automatically. Docker Compose can
 
 | Variable | Purpose |
 | --- | --- |
-| DATA_DIR | ./data-v2 by default; /data-v2 in container |
+| DATA_DIR | ./data by default; /data in container |
 | PORT | 6892 by default |
 | TRUSTED_PROXY_CIDRS | Explicit trusted proxy IPs/CIDRs, comma separated; empty trusts no forwarding headers |
 | SITE_BASE_URL | Optional fallback site origin |

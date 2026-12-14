@@ -2,7 +2,7 @@
 
 Local disk, S3-compatible templates (R2/COS/OSS/etc.) and Telegram. Admins add, test and select a default backend; users may be bound to a backend. Real MinIO tests passed; other live providers remain pending. Telegram uses bot token/chat ID and proxy delivery.
 
-Data directory contains pichost-v2.db, secret.key, images/, thumbnails/, backups/ and staging/. Protect the whole directory and encryption key. Image keys use images/YYYY/MM/random.extension; tags do not change paths. No silent local fallback.
+The default mount is `/data`; in-place legacy migration uses the `current/` child. The active data directory contains pichost-v2.db, secret.key, images/, thumbnails/, backups/ and staging/. Protect the whole directory and encryption key. Image keys use images/YYYY/MM/random.extension; tags do not change paths. No silent local fallback.
 
 ## Image archives
 

@@ -4,15 +4,17 @@ services:
     ports:
       - "127.0.0.1:6893:6892"
     environment:
-      DATA_DIR: /data-v2
+      DATA_DIR: /data
       PORT: "6892"
       TRUSTED_PROXY_CIDRS: ""
     volumes:
-      - pichost-v2:/data-v2
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
-volumes:
-  pichost-v2:

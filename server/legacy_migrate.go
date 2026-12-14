@@ -104,8 +104,8 @@ func migratedCurrent(dir string)bool{
  return db.QueryRow("SELECT value FROM settings WHERE key='legacy_imported'").Scan(&marker)==nil&&marker=="1"
 }
 
-// Keep the existing preview volume layout. When an old Docker mount at /data
-// exists, select its separate child rather than silently creating a fresh site.
+// The public data directory is /data. Keep legacy files intact and publish
+// converted data under current. Explicit old preview mounts remain supported.
 func startupDataDir(dir string)(string,error){
  dir,e:=filepath.Abs(dir);if e!=nil{return "",e}
  target:=filepath.Join(dir,"current")

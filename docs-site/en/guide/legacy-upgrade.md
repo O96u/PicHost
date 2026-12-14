@@ -4,7 +4,7 @@ Legacy migration is available as a preview starting with beta.6; real fnOS upgra
 
 ## Docker
 
-Keep the original /data mount. The new non-root image detects /data/pichost.db and writes converted data to /data-v2/current in the new persistent volume. Retain both mounts. The legacy mount may be read-only; if UID 10001 cannot read it, the migration fails instead of changing permissions or starting an empty site. LEGACY_DATA_DIR can explicitly select a source and DATA_DIR the destination volume. Existing conflicting databases are not overwritten.
+Keep the original host directory mounted at `/data` and set `DATA_DIR=/data`. The service detects the legacy database and migrates into `/data/current`, retaining the original database and files. The non-root UID/GID 10001 requires read access to the source and write access to the mount. Back up and grant access explicitly; the service never changes ownership of legacy data. If upgrading a prior preview using a separate volume, remount that same volume at `/data`, not a new empty volume. For a read-only legacy mount, use `LEGACY_DATA_DIR=/legacy` and a writable destination at `/data`. Conflicts are not overwritten.
 
 ## fnOS
 

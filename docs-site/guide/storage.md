@@ -4,8 +4,10 @@
 
 ## 数据目录
 
+默认挂载 `/data`；旧版原地迁移后的活动数据位于 `current/` 子目录。保留原目录及旧文件。
+
 ```text
-data-v2/
+data/
   pichost-v2.db
   secret.key
   images/

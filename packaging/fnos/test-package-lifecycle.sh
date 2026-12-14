@@ -17,7 +17,7 @@ test "$(cat "$TRIM_PKGETC/pichost.port")" = 16892
 "$cmd/main" status
 curl -fsS http://127.0.0.1:16892/api/health
 curl -fsS http://127.0.0.1:16892/api/auth/status | jq -e .initialized
-python3 - "$TRIM_PKGVAR/data-v2/pichost-v2.db" <<'PY'
+python3 - "$TRIM_PKGVAR/data/current/pichost-v2.db" <<'PY'
 import sqlite3,sys
 with sqlite3.connect(sys.argv[1]) as db:
     user,role,hashed=db.execute("SELECT username,role,password_hash FROM users").fetchone()
@@ -26,11 +26,11 @@ PY
 if wizard_admin_port=16893 "$cmd/config_callback"; then echo "Running config change must fail"; exit 1; fi
 "$cmd/main" stop
 if "$cmd/main" status; then exit 1; fi
-test -s "$TRIM_PKGVAR/data-v2/pichost-v2.db"
-echo sentinel > "$TRIM_PKGVAR/data-v2/test-retained"
+test -s "$TRIM_PKGVAR/data/current/pichost-v2.db"
+echo sentinel > "$TRIM_PKGVAR/data/current/test-retained"
 wizard_admin_username=replacement wizard_admin_password=other-ci-password wizard_admin_password_confirm=other-ci-password wizard_admin_port=6892 "$cmd/install_callback"
 test "$(cat "$TRIM_PKGETC/pichost.port")" = 16892
-python3 - "$TRIM_PKGVAR/data-v2/pichost-v2.db" <<'PY'
+python3 - "$TRIM_PKGVAR/data/current/pichost-v2.db" <<'PY'
 import sqlite3,sys
 with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("SELECT username FROM users").fetchall()==[("admin",)]
@@ -46,14 +46,14 @@ cp "$root/package/app.tgz" "$root/upgrade.tgz"
 tar -xf "$root/upgrade.tgz" -C "$TRIM_APPDEST"
 "$cmd/upgrade_callback"
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))[".url"]["pichost.Application"]["port"]=="16893"' "$TRIM_APPDEST/ui/config"
-test "$(cat "$TRIM_PKGVAR/data-v2/test-retained")" = sentinel
+test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
 "$cmd/main" start
 curl -fsS http://127.0.0.1:16893/api/health
 "$cmd/main" stop
 wizard_delete_data=no "$cmd/uninstall_init"
 "$cmd/uninstall_callback"
-test "$(cat "$TRIM_PKGVAR/data-v2/test-retained")" = sentinel
+test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
 # Actual deletion is deliberately blocked outside fnOS private paths.
 if wizard_delete_data=yes "$cmd/uninstall_init"; then echo "Non-fnOS purge must fail"; exit 1; fi
-test "$(cat "$TRIM_PKGVAR/data-v2/test-retained")" = sentinel
+test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
 echo "Native FPK install/config/start/stop/upgrade/keep-data simulation passed."

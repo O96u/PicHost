@@ -7,10 +7,12 @@
 ```sh
 git clone https://github.com/O96u/PicHost.git
 cd PicHost
+mkdir -p data
+sudo chown 10001:10001 data  # 仅全新空目录
 docker compose up -d --build
 ```
 
-当前仓库 Compose 默认映射本机 6893 到容器 6892。数据通过独立命名卷持久化，容器以 UID/GID 10001 运行；如果使用绑定目录，请先授予相应权限。
+当前仓库 Compose 默认映射本机 6893 到容器 6892。默认 `./data:/data` 持久化，旧版继续使用原挂载，容器以 UID/GID 10001 运行；如果使用绑定目录，请先授予相应权限。
 
 ## 2. 初始化
 

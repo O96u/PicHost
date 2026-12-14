@@ -9,10 +9,12 @@ Features include drag/paste/batch uploads, original/WebP/smart processing, tags,
 ## Docker
 
 ```sh
+mkdir -p data
+sudo chown 10001:10001 data  # new empty directory only
 docker compose up -d --build
 ```
 
-Open http://127.0.0.1:6893 and create an administrator. Isolated volume pichost-v2, UID/GID 10001, loopback-only port mapping. Do not expose setup publicly.
+Open http://127.0.0.1:6893 and create an administrator for a fresh install, or sign in with the existing account after migration. Default bind mount `./data:/data`, UID/GID 10001, loopback-only port mapping. Do not expose setup publicly.
 
 Build with Node 22, pnpm 10.34.10 and Go 1.27.5 (install pnpm once with `npm install -g pnpm@10.34.10`): pnpm install --frozen-lockfile, pnpm build, bash packaging/build-linux.sh. Development: go run -mod=readonly -tags nodynamic . in server/, then pnpm dev from the root. Native runtime requires no Node.js.
 

@@ -84,7 +84,7 @@ def run():
             subprocess.run(["sudo","chmod","-R","a+rX",str(old)],check=True)
             before=sha((old/"pichost.db").read_bytes())
             report["checks"]["real_old_fixture"]=True
-            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data:ro","-v",f"{VOLUME}:/data-v2",NEW)
+            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/legacy:ro","-v",f"{VOLUME}:/data","-e","LEGACY_DATA_DIR=/legacy",NEW)
             b=client()
             require(b.api("GET","/api/auth/status")["initialized"],"upgraded service uninitialized")
             b.cookie=b.login()
@@ -100,14 +100,26 @@ def run():
             docker("stop",NAME);remove_container(out)
             require(sha((old/"pichost.db").read_bytes())==before,"source database modified")
             report["checks"]["repeat_start_and_source_preserved"]=True
-            docker("run","--rm","-v",f"{archive_path}:/legacy.phost.tar.gz:ro","-v",f"{IMPORT}:/data-v2",NEW,
-                   "import-legacy","/legacy.phost.tar.gz","/data-v2/imported")
-            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{IMPORT}:/data-v2","-e","DATA_DIR=/data-v2/imported",NEW)
+            docker("run","--rm","-v",f"{archive_path}:/legacy.phost.tar.gz:ro","-v",f"{IMPORT}:/data",NEW,
+                   "import-legacy","/legacy.phost.tar.gz","/data/imported")
+            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{IMPORT}:/data","-e","DATA_DIR=/data/imported",NEW)
             c=client();c.cookie=c.login()
             require(c.api("GET","/api/images/count")["total"]==len(images),"historical archive count mismatch")
             for path,digest in images.items():
                 require(sha(c.raw("GET",path,cookie="")[0])==digest,"historical archive URL broke")
             report["checks"]["real_old_archive_import"]=True
+            docker("stop",NAME);remove_container(out)
+            # Reuse the original /data mount after granting fixture-only access.
+            subprocess.run(["sudo","chown","-R","10001:10001",str(old)],check=True)
+            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data",NEW)
+            d=client();d.cookie=d.login()
+            require(d.api("GET","/api/images/count")["total"]==len(images),"same-mount migration count mismatch")
+            for path,digest in images.items():
+                require(sha(d.raw("GET",path,cookie="")[0])==digest,"same-mount legacy URL broke")
+            docker("restart",NAME);d=client();d.cookie=d.login()
+            require(d.api("GET","/api/images/count")["total"]==len(images),"same-mount restart lost data")
+            require(sha((old/"pichost.db").read_bytes())==before,"same-mount migration modified source")
+            report["checks"]["same_data_mount_migration_and_restart"]=True
             report["images_verified"]=len(images)
         report["status"]="passed"
     finally:
