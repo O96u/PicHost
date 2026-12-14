@@ -19,7 +19,7 @@ const zhSidebar = [
       { text: '环境变量', link: '/guide/configuration' },
       { text: '反向代理', link: '/guide/reverse-proxy' },
       { text: '双域名分离', link: '/guide/domain-separation' },
-      { text: 'Cloudflare R2 / Workers', link: '/guide/cloudflare-deployment' }
+      { text: 'Cloudflare / CF 优选部署', link: '/guide/cloudflare-deployment' }
     ]
   },
   {

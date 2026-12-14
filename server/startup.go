@@ -53,5 +53,5 @@ const messages={detecting:['正在检测数据目录…','Checking existing data
 const el=id=>document.getElementById(id);
 function show(stage){const failed=stage==='failed';el('card').classList.toggle('failed',failed);el('title').textContent=failed?(en?'PicHost startup failed':'PicHost 启动失败'):['snapshot','accounts','images','verifying','publishing'].includes(stage)?(en?'PicHost is upgrading':'PicHost 正在升级中'):(en?'PicHost is starting':'PicHost 正在启动');el('stage').textContent=(messages[stage]||messages.detecting)[en?1:0];el('hint').textContent=failed?(en?'Do not initialize a new site. Correct the problem and restart.':'请勿初始化新站点。处理问题后重新启动服务。'):(en?'Keep the service running. This page will reload automatically.':'请保持服务运行，完成后将自动进入系统。');el('note').textContent=en?'Original data is not intentionally deleted.':'原始数据不会被主动删除。'}
 show('detecting');
-async function poll(){try{const r=await fetch('/api/startup',{cache:'no-store'});if(r.ok){const d=await r.json();if(d.stage==='ready'){location.reload();return}show(d.stage)}}catch{}setTimeout(poll,1500)}poll();
+async function poll(){try{const r=await fetch('/api/startup',{cache:'no-store'});if(r.status===404){location.reload();return}if(r.ok){const d=await r.json();if(d.stage==='ready'){location.reload();return}show(d.stage)}}catch{}setTimeout(poll,1500)}poll();
 </script></body></html>`

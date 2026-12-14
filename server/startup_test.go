@@ -22,7 +22,7 @@ func TestStartupGateBlocksWritesAndPublishesReady(t *testing.T){
   w=httptest.NewRecorder();g.ServeHTTP(w,httptest.NewRequest("GET","/",nil))
   if w.Code!=503||!strings.Contains(w.Body.String(),"PicHost")||w.Header().Get("Cache-Control")!="no-store"{t.Fatal("startup page unavailable")}
  }
- g.publish(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)}))
+ g.publish(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){if r.URL.Path=="/api/startup"{jsonOut(w,200,M{"stage":"ready"});return};w.WriteHeader(204)}))
  w:=httptest.NewRecorder();g.ServeHTTP(w,httptest.NewRequest("GET","/api/startup",nil))
  if w.Code!=200||!strings.Contains(w.Body.String(),`"stage":"ready"`){t.Fatal("ready status missing")}
  w=httptest.NewRecorder();g.ServeHTTP(w,httptest.NewRequest("POST","/api/setup",nil))

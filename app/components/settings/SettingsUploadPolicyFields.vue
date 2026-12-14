@@ -107,7 +107,7 @@ function onUploadMaxFileSizeNumberInput(value: string | number) {
             :model-value="uploadMaxFileSizeMbDraft"
             type="number"
             :min="1"
-            :max="100"
+            :max="10"
             size="xs"
             class="w-14 tabular-nums"
             :disabled="uploadMaxFileSizeMbSource === 'env'"

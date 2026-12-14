@@ -271,7 +271,7 @@ func (a *app) handler()http.Handler{
   name:=strings.TrimPrefix(r.URL.Path,"/");if name==""{name="index.html"}
   if f,e:=fs.Stat(root,name);e==nil&&!f.IsDir(){static.ServeHTTP(w,r);return}
   if strings.Contains(filepath.Base(name),".")||strings.HasPrefix(name,"_nuxt/"){http.NotFound(w,r);return}
-  b,e:=fs.ReadFile(root,"index.html");if e!=nil{http.NotFound(w,r);return};w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-cache");_,_=w.Write(b)
+  b,e:=fs.ReadFile(root,"index.html");if e!=nil{http.NotFound(w,r);return};w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-store");_,_=w.Write(b)
  }
  // The Nuxt API documentation page is /api. Do not redirect it to the API catch-all.
  m.HandleFunc("GET /api",spa)

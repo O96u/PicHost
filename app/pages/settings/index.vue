@@ -31,6 +31,7 @@ interface SettingsResponse {
     currentOrigin: string
     currentHost: string
     hostRole: 'site' | 'image' | 'unknown' | 'single'
+    trustedProxy?: boolean
   }
   allowRegistration: boolean
   loginVerificationMethod: LoginVerificationMethod
@@ -102,7 +103,7 @@ const sidebarItems = computed(() => {
 const tabPageHeader = computed(() => {
   const headers: Record<SettingsTab, { icon: string, title: string, subtitle: string }> = {
     users: { icon: 'i-lucide-users', title: locale.value === 'zh-CN' ? '用户管理' : 'Users', subtitle: locale.value === 'zh-CN' ? '账号、配额与存储权限' : 'Accounts, quotas and storage access' },
-    maintenance: { icon: 'i-lucide-wrench', title: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', subtitle: locale.value === 'zh-CN' ? '图片策略、备份及日志保留' : 'Image policies, backups and log retention' },
+    maintenance: { icon: 'i-lucide-wrench', title: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', subtitle: locale.value === 'zh-CN' ? '回收站、备份、日志保留与存储健康' : 'Trash, backups, log retention and storage health' },
     upload: { icon: 'i-lucide-image', title: locale.value === 'zh-CN' ? '上传与图片' : 'Upload & images', subtitle: locale.value === 'zh-CN' ? '上传限制、浏览器偏好与服务端处理' : 'Upload limits, browser preferences and server processing' },
     basic: {
       icon: 'i-lucide-settings',
@@ -246,19 +247,6 @@ const needsDomainSeparationSaveConfirm = computed(() =>
   domainSeparationWouldActivate.value && domainSeparationFieldsChanged.value
 )
 
-function sourceBadge(source: SettingSource | WebpQualitySource) {
-  switch (source) {
-    case 'env':
-      return { label: t('settings.badgeEnv'), color: 'warning' as const }
-    case 'db':
-      return { label: t('settings.badgeSaved'), color: 'success' as const }
-    case 'default':
-      return { label: t('settings.badgeDefault'), color: 'neutral' as const }
-    default:
-      return { label: t('settings.badgeUnset'), color: 'neutral' as const }
-  }
-}
-
 function errorStatus(error: unknown): number {
   if (typeof error === 'object' && error !== null && 'statusCode' in error) {
     return (error as { statusCode: number }).statusCode
@@ -313,9 +301,7 @@ function handlePatchError(error: unknown, fallback: string) {
 }
 
 function fillDetectedSiteOrigin() {
-  if (settings.value?.runtime.currentOrigin) {
-    siteBaseUrlDraft.value = settings.value.runtime.currentOrigin
-  }
+  if (import.meta.client) siteBaseUrlDraft.value = window.location.origin
 }
 
 function onDomainSeparationDraftChange(next: boolean | 'indeterminate') {
@@ -570,7 +556,9 @@ watch(isAdmin, () => {
                 </div>
               </div>
 
-              <div v-else-if="activeTab === 'upload' && isAdmin">
+              <div
+                v-else-if="activeTab === 'upload' && isAdmin"
+              >
                 <SettingsPanel v-if="settings">
                   <SettingsSection
                     :title="locale === 'zh-CN' ? '上传限制' : 'Upload limits'"
@@ -604,7 +592,7 @@ watch(isAdmin, () => {
                             class="w-full"
                           />
                         </UFormField>
-                        <UFormField label="WebP">
+                        <UFormField :label="locale === 'zh-CN' ? 'WebP 质量' : 'WebP quality'">
                           <UInput
                             v-model.number="webpQualityDraft"
                             type="number"
@@ -647,6 +635,9 @@ watch(isAdmin, () => {
                         <span class="rounded-lg bg-primary/5 px-3 py-2 inline-block">
                           {{ t('settings.runtimeDetected', { url: settings.runtime.currentOrigin }) }}
                         </span>
+                      </p>
+                      <p class="py-3 text-xs leading-relaxed text-muted">
+                        {{ settings.runtime.trustedProxy ? (locale === 'zh-CN' ? '可信反向代理已识别；仍需确保转发头由代理覆盖。' : 'Trusted reverse proxy detected; ensure forwarded headers are overwritten.') : (locale === 'zh-CN' ? '当前未识别可信代理。若经 HTTPS 反代，请保留原 Host，填写公网地址；若需识别转发头和真实 IP，请配置可信代理地址。' : 'No trusted proxy detected. Preserve Host and configure the public URL for HTTPS termination; configure trusted proxies for forwarded headers and client IP.') }}
                       </p>
                       <SettingsToggleRow
                         :model-value="domainSeparationDraft"

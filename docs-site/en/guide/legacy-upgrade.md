@@ -22,3 +22,5 @@ Use one command with a nonexistent destination and writable parent. Then set DAT
 ## Verification and rollback
 
 Local files are copied and verified, account password compatibility and old links are retained, and successful legacy logins rehash passwords. Direct migration preserves personal tokens with upload-only scope; sessions, global tokens and automatic retention are not migrated. Remote configuration/references need live provider verification. The protected legacy snapshot and report are under backups/legacy/. The destination is published only after validation; the source remains intact. To roll back, stop the new service and use the original version with the original directory. New writes are not synchronized backwards.
+
+In-place migration restores dual-domain isolation when two distinct legacy origins were configured. Verify both HTTPS proxy routes before upgrading; see [domain recovery](./domain-separation.md) for a lockout. Existing migrated previews are not silently changed. Archive imports do not enable isolation automatically.

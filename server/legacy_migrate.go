@@ -200,7 +200,7 @@ func migrateLegacyWithProgress(ctx context.Context,source,target string,archive 
  }
  site,_:=config["siteBaseUrl"].(string);image,_:=config["imageBaseUrl"].(string)
  if e=validateDomains(site,image,false);e!=nil{return fmt.Errorf("legacy domain configuration: %w",e)}
- config["domainSeparation"]=hostname(site)!=""&&hostname(image)!=""&&hostname(site)!=hostname(image)
+ config["domainSeparation"]=!archive&&hostname(site)!=""&&hostname(image)!=""&&hostname(site)!=hostname(image)
  if settings["allow_registration"]=="true"{config["allowRegistration"]=true}
  if v:=settings["webp_quality"];v!=""{var n float64;if _,e=fmt.Sscan(v,&n);e!=nil{return errors.New("invalid legacy quality")};config["webpQuality"]=n}
  if e=a.applyConfig(config);e!=nil{return fmt.Errorf("legacy settings require review: %w",e)}
