@@ -26,6 +26,22 @@ jobs:
           npm install -g npm@11.12.1
           npm --version
 
+      - name: Resolve lockfile cleanup report
+        run: |
+          cp package-lock.json "$RUNNER_TEMP/original-lock.json"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const before=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/original-lock.json'))
+          const after=JSON.parse(fs.readFileSync('package-lock.json'))
+          const removed=Object.keys(before.packages).filter(k=>!(k in after.packages))
+          const changed=Object.fromEntries(Object.entries(after.packages).filter(([k,v])=>JSON.stringify(before.packages[k])!==JSON.stringify(v)))
+          const metadata={...after};delete metadata.packages
+          console.log('LOCK_CLEAN_BEGIN')
+          console.log(JSON.stringify({removed,changed,metadata}))
+          console.log('LOCK_CLEAN_END')
+          JS
+          cp "$RUNNER_TEMP/original-lock.json" package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Lint

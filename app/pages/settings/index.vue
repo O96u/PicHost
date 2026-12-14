@@ -13,8 +13,6 @@ type MimeType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'image
 
 interface SettingsResponse {
   apiUploadToken: string
-  tokenSource: SettingSource
-  envTokenOverride: boolean
   webpQuality: number
   webpQualitySource: WebpQualitySource
   allowedRefererHosts: string
