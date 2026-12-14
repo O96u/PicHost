@@ -473,6 +473,7 @@
     "publicUrlConflict": "The public hostname must differ from PicHost",
     "publicUrlApiError": "Use an R2 public custom domain, not its S3 API endpoint",
     "publicUrlInvalid": "Enter a valid HTTP(S) public URL",
+    "endpointInvalid": "Enter the actual S3 API endpoint and replace preset placeholders",
     "publicUrlPreview": "Example final redirect URL",
     "publicUrlHelp": "Enter the public bucket root, optionally with a CDN path. Do not repeat the object prefix or use PicHost or the R2 API endpoint.",
     "servingRecommended": "Recommended",

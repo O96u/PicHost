@@ -473,6 +473,7 @@
     "publicUrlConflict": "公开域名不能与 PicHost 使用同一主机名",
     "publicUrlApiError": "请填写 R2 公开自定义域名，而不是 S3 API 地址",
     "publicUrlInvalid": "请输入有效的 HTTP(S) 公开地址",
+    "endpointInvalid": "请输入实际 S3 API Endpoint，并替换预设中的占位符",
     "publicUrlPreview": "最终跳转地址示例",
     "publicUrlHelp": "填写公开桶根地址，可包含 CDN 路径前缀；不要重复填写对象前缀，不要填写 PicHost 域名或 R2 API Endpoint。",
     "servingRecommended": "推荐",

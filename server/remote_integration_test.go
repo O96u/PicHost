@@ -50,9 +50,37 @@ func TestRealS3(t *testing.T){
  defer func(){c,stop:=context.WithTimeout(context.Background(),15*time.Second);defer stop();_ = b.remove(c,remoteKey,"")}()
  w=invoke(h,"GET","/"+remoteKey,"",nil);requireCode(t,w,200);if !bytes.Equal(w.Body.Bytes(),raw){t.Fatal("application download mismatch")}
  requireCode(t,invoke(h,"GET","/thumb/"+remoteKey,"",nil),200)
- requireCode(t,invoke(h,"DELETE","/api/images?key="+remoteKey,"",cookie),200)
- requireCode(t,invoke(h,"DELETE","/api/images/trash?key="+remoteKey,"",cookie),200)
+ if e=a.applyConfig(M{"siteBaseUrl":"https://admin.example","imageBaseUrl":"https://img.example","domainSeparation":true});e!=nil{t.Fatal(e)}
+ img:="https://img.example/"+remoteKey
+ requireCode(t,deliveryRequest(h,"GET","https://admin.example/"+remoteKey,"",nil,""),404)
+ requireCode(t,deliveryRequest(h,"GET","https://third.example/"+remoteKey,"",nil,""),404)
+ requireCode(t,deliveryRequest(h,"GET","https://img.example/api/health","",nil,""),404)
+ // MinIO disposable bucket: allow anonymous reads, then verify a real 302
+ // target, authenticated proxy fallback and full write/read/delete probe.
+ policy,_:=json.Marshal(M{"Version":"2012-10-17","Statement":[]M{{"Effect":"Allow","Principal":"*","Action":[]string{"s3:GetObject"},"Resource":[]string{"arn:aws:s3:::"+bucket+"/*"}}}})
+ if _,e=client.PutBucketPolicy(ctx,&s3.PutBucketPolicyInput{Bucket:aws.String(bucket),Policy:aws.String(string(policy))});e!=nil{t.Fatal("test bucket policy:",e)}
+ publicURL:=strings.TrimRight(endpoint,"/")+"/"+bucket
+ patch,_:=json.Marshal(M{"servingMode":"public","publicUrl":publicURL})
+ requireCode(t,deliveryRequest(h,"PATCH","https://admin.example/api/admin/storage/"+created.ID,"",cookie,string(patch)),200)
+ w=deliveryRequest(h,"GET",img,"",nil,"");requireCode(t,w,302)
+ if w.Header().Get("Location")!=publicURL+"/"+remoteKey{t.Fatal("incorrect public object URL")}
+ response,e:=remoteHTTP.Get(w.Header().Get("Location"));if e!=nil{t.Fatal(e)};data,e:=io.ReadAll(response.Body);response.Body.Close();if e!=nil||response.StatusCode!=200||!bytes.Equal(data,raw){t.Fatal("real anonymous object read failed")}
+ configured,e:=a.backend(created.ID);if e!=nil{t.Fatal(e)}
+ if result:=a.verifyStorage(ctx,configured);result["ok"]!=true{t.Fatalf("real storage verification: %v",result)}
+ if e=a.applyConfig(M{"allowedRefererHosts":"blog.example"});e!=nil{t.Fatal(e)}
+ requireCode(t,deliveryRequest(h,"GET",img,"https://blocked.example/",nil,""),403)
+ w=deliveryRequest(h,"GET",img,"https://blog.example/",nil,"");requireCode(t,w,200);if !bytes.Equal(w.Body.Bytes(),raw){t.Fatal("real proxy fallback mismatch")}
+ requireCode(t,deliveryRequest(h,"GET","https://img.example/thumb/"+remoteKey,"https://blog.example/",nil,""),200)
+ requireCode(t,deliveryRequest(h,"DELETE","https://admin.example/api/images?key="+remoteKey,"",cookie,""),200)
+ requireCode(t,deliveryRequest(h,"GET",img,"",nil,""),404)
+ body,_=json.Marshal(M{"keys":[]string{remoteKey}})
+ requireCode(t,deliveryRequest(h,"POST","https://admin.example/api/images/trash/restore","",cookie,string(body)),200)
+ requireCode(t,deliveryRequest(h,"GET",img,"",nil,""),200)
+ requireCode(t,deliveryRequest(h,"DELETE","https://admin.example/api/images?key="+remoteKey,"",cookie,""),200)
+ requireCode(t,deliveryRequest(h,"DELETE","https://admin.example/api/images/trash?key="+remoteKey,"",cookie,""),200)
+ requireCode(t,deliveryRequest(h,"GET",img,"",nil,""),404)
  if in,e=b.open(ctx,remoteKey,"");e==nil{in.Close();t.Fatal("permanently deleted image remains in bucket")}
+ response,e=remoteHTTP.Get(publicURL+"/"+remoteKey);if e!=nil{t.Fatal(e)};response.Body.Close();if response.StatusCode!=404{t.Fatalf("public object not removed: %d",response.StatusCode)}
 }
 
 type testTransport func(*http.Request)(*http.Response,error)

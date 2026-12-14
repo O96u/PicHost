@@ -90,6 +90,20 @@ try {
     const navigation = await page.goto(base + route)
     assert.equal(navigation?.status(), 200, route + ' navigation')
     assert.equal((await loaded).status(), 200, endpoint)
+    if (route === '/storage') {
+      await page.getByRole('button', { name: '添加存储', exact: true }).click()
+      await page.getByTestId('storage-endpoint').fill('https://account.r2.cloudflarestorage.com')
+      await page.locator('input[name=storage-serving-mode][value=public]').check()
+      const publicUrl = page.getByTestId('storage-public-url')
+      await publicUrl.fill('https://account.r2.cloudflarestorage.com')
+      assert.ok(await page.getByRole('button', { name: '保存', exact: true }).isDisabled())
+      await publicUrl.fill('https://cdn.example.com')
+      await page.getByText('https://cdn.example.com/images/2026/01/example.png', { exact: true }).waitFor()
+      await page.screenshot({ path: 'browser-results/storage-public.png', fullPage: true })
+      await page.locator('input[name=storage-serving-mode][value=proxy]').check()
+      assert.equal(await publicUrl.count(), 0)
+      await page.getByRole('button', { name: '取消', exact: true }).click()
+    }
     if (route === '/settings?tab=basic') await page.getByText('运行信息', { exact: true }).waitFor()
     if (route === '/settings?tab=upload') await page.getByText('服务端图片处理', { exact: true }).waitFor()
     if (route === '/settings?tab=maintenance') {

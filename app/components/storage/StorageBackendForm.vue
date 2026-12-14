@@ -103,7 +103,7 @@ const publicError = computed(() => {
   return ''
 })
 const previewUrl = computed(() => {
-  if (publicError.value || servingMode.value !== 'public') return ''
+  if (isTelegram.value || publicError.value || servingMode.value !== 'public') return ''
   const u = new URL(publicUrl.value.trim())
   const objectPrefix = prefix.value.trim().replace(/^\/+|\/+$/g, '')
   return u.href.replace(/\/+$/, '') + '/' + [objectPrefix, 'images/2026/01/example.png'].filter(Boolean).map(part => part.split('/').map(encodeURIComponent).join('/')).join('/')
