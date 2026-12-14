@@ -28,6 +28,23 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+      - name: Report unused lock entries
+        run: |
+          temp=$(mktemp -d)
+          cp package.json package-lock.json "$temp/"
+          (cd "$temp"; npm install --package-lock-only --ignore-scripts --no-audit --no-fund >/dev/null)
+          LOCK_DIR="$temp" node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const old = JSON.parse(fs.readFileSync('package-lock.json'))
+          const next = JSON.parse(fs.readFileSync(process.env.LOCK_DIR+'/package-lock.json'))
+          const removed = Object.keys(old.packages).filter(k=>!(k in next.packages))
+          const changed = Object.fromEntries(Object.entries(next.packages).filter(([k,v])=>JSON.stringify(old.packages[k])!==JSON.stringify(v)))
+          const metadata = {...next}; delete metadata.packages
+          console.log('PICHOST_NPM_LOCK_BEGIN')
+          console.log(JSON.stringify({removed,changed,metadata}))
+          console.log('PICHOST_NPM_LOCK_END')
+          JS
+          rm -rf "$temp"
 
       - name: Lint
         run: npm run lint

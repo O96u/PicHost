@@ -90,6 +90,8 @@ CREATE INDEX IF NOT EXISTS images_backend_date ON images(backend_id,uploaded_at 
 CREATE INDEX IF NOT EXISTS images_owner_backend_date ON images(user_id,backend_id,uploaded_at DESC,key DESC);
 CREATE INDEX IF NOT EXISTS images_owner_date ON images(user_id,uploaded_at DESC,key);
 CREATE INDEX IF NOT EXISTS images_date ON images(uploaded_at DESC,key);
+CREATE INDEX IF NOT EXISTS images_date_desc ON images(uploaded_at DESC,key DESC);
+CREATE INDEX IF NOT EXISTS images_owner_date_desc ON images(user_id,uploaded_at DESC,key DESC);
 CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),name TEXT NOT NULL COLLATE NOCASE,color TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(user_id,name));
 CREATE TABLE IF NOT EXISTS image_tags(image_key TEXT NOT NULL REFERENCES images(key) ON DELETE CASCADE,tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,PRIMARY KEY(image_key,tag_id));
 CREATE INDEX IF NOT EXISTS image_tags_tag ON image_tags(tag_id,image_key);
