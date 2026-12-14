@@ -84,12 +84,15 @@ try {
   await page.keyboard.press('Escape')
   await page.getByTestId('trash-dialog').waitFor({ state: 'hidden' })
   assert.ok((await context.request.get(result.items[0].url)).ok())
-  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=maintenance', '/api/admin/runtime']]) {
+  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=basic', '/api/admin/runtime'], ['/settings?tab=upload', '/api/settings'], ['/settings?tab=maintenance', '/api/settings']]) {
     console.log('Checking page:', route, endpoint)
     const loaded = page.waitForResponse(r => r.url().includes(endpoint) && r.request().method() === 'GET')
     const navigation = await page.goto(base + route)
     assert.equal(navigation?.status(), 200, route + ' navigation')
     assert.equal((await loaded).status(), 200, endpoint)
+    if (route === '/settings?tab=basic') await page.getByText('运行信息', { exact: true }).waitFor()
+    if (route === '/settings?tab=upload') await page.getByText('服务端图片处理', { exact: true }).waitFor()
+    if (route === '/settings?tab=maintenance') await page.getByText('回收站保留天数', { exact: true }).waitFor()
     await page.screenshot({ path: 'browser-results/' + route.replace(/[^a-zA-Z0-9]+/g, '-') + '.png', fullPage: true })
   }
   const token = await request('/api/user/api-token/regenerate', { method: 'POST', data: { scope: 'upload' } })
