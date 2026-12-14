@@ -921,11 +921,11 @@
     "docs": {
       "upload": {
         "title": "Upload images",
-        "desc": "Upload one or more images via image field. Also accepts file, files. Stored under images/."
+        "desc": "PicGo custom uploader compatible: POST multipart, image field (also file or files), Auth-Token header, extract items[0].url. Up to 10 files; upload scope is sufficient."
       },
       "list": {
         "title": "List images",
-        "desc": "Paginated gallery. limit default 20, max 100."
+        "desc": "Paginated gallery. limit default 30, max 100. Requires manage-own-images scope."
       },
       "search": {
         "title": "Search images",
@@ -940,8 +940,8 @@
         "desc": "Delete multiple images; request body is a keys array."
       },
       "twikoo": {
-        "title": "Twikoo-compatible upload",
-        "desc": "Twikoo / EasyImage 2.0 protocol; stored under images/. Fields: image + token."
+        "title": "Twikoo / EasyImage upload",
+        "desc": "Twikoo / EasyImage upload protocol. Multipart single image + required personal token. Success: code=200, result=success, url. No Auth-Token header required."
       },
       "config": {
         "title": "Get config",

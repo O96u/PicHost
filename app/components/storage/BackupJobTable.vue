@@ -243,7 +243,7 @@ function formatTime(value: string) {
 
     <div
       v-if="total > 0"
-      class="border-t border-default/50 px-4 py-4 sm:px-5"
+      class="px-4 pb-4 sm:px-5"
     >
       <PaginationBar
         :page="page"

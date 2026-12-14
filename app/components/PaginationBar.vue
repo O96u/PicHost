@@ -9,8 +9,10 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   pageSize?: number
   pageSizeOptions?: number[]
+  hideSinglePage?: boolean
 }>(), {
   loading: false,
+  hideSinglePage: false,
   pageSizeOptions: () => [10, 20, 30, 50]
 })
 
@@ -77,13 +79,16 @@ function goTo(target: number) {
 
 function onPageSizeChange(value: unknown) {
   const size = Number(value)
-  if (!Number.isFinite(size) || size <= 0 || size === props.pageSize) return
+  if (props.loading || !props.pageSizeOptions.includes(size) || size === props.pageSize) return
   emit('update:pageSize', size)
 }
 
 function jumpToPage() {
-  const target = Number.parseInt(jumpPageInput.value, 10)
-  if (!Number.isFinite(target)) return
+  const target = Number(jumpPageInput.value)
+  if (!Number.isInteger(target) || target < 1 || target > props.totalPages || props.loading) {
+    jumpPageInput.value = String(props.page)
+    return
+  }
   goTo(target)
 }
 
@@ -98,7 +103,7 @@ const navButtonClass = 'inline-flex items-center justify-center rounded-md borde
 
 <template>
   <div
-    v-if="total > 0"
+    v-if="total > 0 && (!hideSinglePage || totalPages > 1)"
     class="border-t border-default pt-4"
   >
     <div class="flex flex-col gap-3">
@@ -131,7 +136,7 @@ const navButtonClass = 'inline-flex items-center justify-center rounded-md borde
             :items="pageSizeItems"
             value-key="value"
             size="sm"
-            class="hidden w-[7.5rem] shrink-0 sm:block"
+            class="hidden w-[7.5rem] shrink-0 sm:inline-flex"
             :aria-label="t('pagination.pageSize')"
             :disabled="loading"
             @update:model-value="onPageSizeChange"

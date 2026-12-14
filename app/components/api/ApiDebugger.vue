@@ -48,11 +48,9 @@ watch(
 watch(
   () => props.token,
   (value) => {
-    if (value) {
-      authToken.value = value
-      if (!props.endpoint.requiresAuth && 'token' in paramValues.value) {
-        paramValues.value.token = value
-      }
+    authToken.value = value
+    if (!props.endpoint.requiresAuth && 'token' in paramValues.value) {
+      paramValues.value.token = value
     }
   },
   { immediate: true }
@@ -101,8 +99,9 @@ function isParamFilled(param: ApiDocParam) {
   if (!value) return false
   if (param.location === 'body' && param.name === 'keys') {
     try {
-      const parsed = JSON.parse(value) as { keys?: unknown }
-      return Array.isArray(parsed.keys) && parsed.keys.length > 0
+      const parsed = JSON.parse(value) as { keys?: unknown } | unknown[]
+      const keys = Array.isArray(parsed) ? parsed : parsed?.keys
+      return Array.isArray(keys) && keys.length > 0 && keys.every(key => typeof key === 'string' && key.length > 0)
     } catch {
       return false
     }
@@ -159,7 +158,8 @@ async function sendRequest() {
     } else if (debugBodyParams.value.some(p => p.location === 'body')) {
       headers['Content-Type'] = 'application/json'
       try {
-        body = JSON.stringify(JSON.parse(paramValues.value.keys || '{}'))
+        const parsed = JSON.parse(paramValues.value.keys || '{}')
+        body = JSON.stringify(Array.isArray(parsed) ? { keys: parsed } : parsed)
       } catch {
         toast.add({ title: t('api.debug.invalidJson'), color: 'error' })
         sending.value = false
@@ -171,7 +171,7 @@ async function sendRequest() {
       method: props.endpoint.method,
       headers,
       body,
-      credentials: 'include'
+      credentials: 'omit'
     })
 
     responseStatus.value = response.status

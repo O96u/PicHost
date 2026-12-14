@@ -94,9 +94,15 @@ def run():
             body,ctype=multipart([("image","token.png","image/png",png(100))])
             raw,_=b.raw("POST","/api/images/upload",body,{"Content-Type":ctype,"Auth-Token":token},cookie="")
             require(len(json.loads(raw)["items"])==1,"legacy upload token did not work")
+            body,ctype=multipart([("image","easyimage.png","image/png",png(101))],[("token",token)])
+            raw,_=b.raw("POST","/api/index.php",body,{"Content-Type":ctype},cookie="")
+            easy=json.loads(raw)
+            require(easy["code"]==200 and easy["result"]=="success","legacy personal token rejected by EasyImage endpoint")
+            require(sha(b.raw("GET",urlsplit(easy["url"]).path,cookie="")[0])==sha(png(101)),"EasyImage image link failed")
             report["checks"]["direct_upgrade_accounts_links_token"]=True
+            report["checks"]["migrated_token_easyimage_upload"]=True
             docker("restart",NAME);b=client();b.cookie=b.login()
-            require(b.api("GET","/api/images/count")["total"]==len(images)+1,"restart repeated migration")
+            require(b.api("GET","/api/images/count")["total"]==len(images)+2,"restart repeated migration")
             docker("stop",NAME);remove_container(out)
             require(sha((old/"pichost.db").read_bytes())==before,"source database modified")
             report["checks"]["repeat_start_and_source_preserved"]=True

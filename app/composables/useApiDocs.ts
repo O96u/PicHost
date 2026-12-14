@@ -200,7 +200,7 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
   "total": 0,
   "page": 1,
   "pageSize": 20,
-  "totalPages": 0
+  "totalPages": 1
 }`
     },
     {
@@ -283,7 +283,10 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
       responseExample: `{
   "result": "success",
   "code": 200,
-  "url": "https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp"
+  "url": "https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp",
+  "srcName": "demo.png",
+  "thumb": "https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp",
+  "del": ""
 }`
     },
     {
@@ -299,9 +302,8 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
       responseExample: `{
   "initialized": true,
   "allowRegistration": false,
-  "legacyMode": false,
-  "adminSecretConfigured": false,
-  "apiUploadTokenConfigured": true
+  "loginVerification": { "method": "slider" },
+  "user": null
 }`
     },
     {

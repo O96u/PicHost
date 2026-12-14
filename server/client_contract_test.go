@@ -7,6 +7,7 @@ import (
  "mime/multipart"
  "net/http"
  "net/http/httptest"
+ "net/url"
  "testing"
 )
 func TestClientUploadContract(t *testing.T){
@@ -20,15 +21,18 @@ func TestClientUploadContract(t *testing.T){
   if formToken!=""{if e=mw.WriteField("token",formToken);e!=nil{t.Fatal(e)}};if e=mw.Close();e!=nil{t.Fatal(e)}
   r:=httptest.NewRequest("POST",path,&buf);r.Header.Set("Content-Type",mw.FormDataContentType());if header!=""{r.Header.Set("Auth-Token",header)};w:=httptest.NewRecorder();h.ServeHTTP(w,r);return w
  }
+ verifyURL:=func(value string){t.Helper();u,e:=url.Parse(value);if e!=nil||!u.IsAbs(){t.Fatalf("invalid client URL: %q",value)};w:=invoke(h,"GET",u.RequestURI(),"",nil);requireCode(t,w,200);if !bytes.Equal(w.Body.Bytes(),raw){t.Fatal("client image bytes differ")}}
  for _,field:=range []string{"image","file","files"}{
   w=upload("/api/images/upload",field,token.APIUploadToken,"");requireCode(t,w,200)
-  var result struct{Items []struct{URL string}};if e=json.Unmarshal(w.Body.Bytes(),&result);e!=nil||len(result.Items)!=1||result.Items[0].URL==""{t.Fatal("missing PicGo URL")}
+  var result struct{Items []struct{URL string}};if e=json.Unmarshal(w.Body.Bytes(),&result);e!=nil||len(result.Items)!=1||result.Items[0].URL==""{t.Fatal("missing PicGo URL")};verifyURL(result.Items[0].URL)
  }
  requireCode(t,upload("/api/images/upload","image","",token.APIUploadToken),200)
  requireCode(t,upload("/api/images/upload","image","invalid",token.APIUploadToken),401)
  w=upload("/api/index.php","image","",token.APIUploadToken);requireCode(t,w,200)
  var easy struct{Result string;Code int;URL string};if e=json.Unmarshal(w.Body.Bytes(),&easy);e!=nil||easy.Code!=200||easy.Result!="success"||easy.URL==""{t.Fatal("EasyImage response mismatch")}
+ verifyURL(easy.URL)
  requireCode(t,upload("/api/index.php","image","","invalid"),401)
+ requireCode(t,upload("/api/index.php","image",token.APIUploadToken,""),401)
  get:=func()*httptest.ResponseRecorder{r:=httptest.NewRequest(http.MethodGet,"/api/images",nil);r.Header.Set("Auth-Token",token.APIUploadToken);w:=httptest.NewRecorder();h.ServeHTTP(w,r);return w}
  requireCode(t,get(),401)
  requireCode(t,invoke(h,"PATCH","/api/user/api-token",`{"scope":"manage"}`,c),200);requireCode(t,get(),200)

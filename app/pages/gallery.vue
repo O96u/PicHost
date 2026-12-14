@@ -85,20 +85,9 @@ const trashItems = ref<ImageItem[]>([])
 const trashPage = ref(1)
 const trashPages = ref(1)
 const trashTotal = ref(0)
+const trashPageSize = ref(20)
 const trashBusy = ref(false)
 const trashSelected = ref<string[]>([])
-const trashPageNumbers = computed(() => {
-  const pages = new Set([1, trashPages.value])
-  for (let page = Math.max(1, trashPage.value - 1); page <= Math.min(trashPages.value, trashPage.value + 1); page++) pages.add(page)
-  const sorted = [...pages].sort((a, b) => a - b)
-  const result: Array<{ key: string, page: number | null }> = []
-  for (const [index, page] of sorted.entries()) {
-    const previous = sorted[index - 1]
-    if (previous != null && page - previous > 1) result.push({ key: 'gap-' + previous, page: null })
-    result.push({ key: 'page-' + page, page })
-  }
-  return result
-})
 const trashTitle = computed(() => locale.value === 'zh-CN' ? '回收站' : 'Trash')
 const { formatFileSize } = useFileSize()
 
@@ -109,12 +98,13 @@ async function loadTrash(page = 1) {
   try {
     const data = await $fetch<ImageListResponse>('/api/images/trash', {
       credentials: 'include',
-      query: { page, limit: 20 }
+      query: { page, limit: trashPageSize.value }
     })
     trashItems.value = data.items
     trashPage.value = data.page
     trashPages.value = data.totalPages
     trashTotal.value = data.total
+    trashPageSize.value = data.pageSize
   } catch (error: unknown) {
     trashLoadFailed.value = true
     handleAuthError(error)
@@ -122,6 +112,12 @@ async function loadTrash(page = 1) {
   } finally {
     trashLoading.value = false
   }
+}
+
+async function changeTrashPageSize(size: number) {
+  if (trashBusy.value || trashLoading.value) return
+  trashPageSize.value = size
+  await loadTrash(1)
 }
 
 async function openTrash() {
@@ -691,7 +687,7 @@ watch(isAuthenticated, async (authed, prev) => {
         v-model:open="trashOpen"
         :title="trashTitle"
         :description="locale === 'zh-CN' ? '已删除图片的直链暂时失效，可在清理前恢复。' : 'Deleted image links are inactive until restored or purged.'"
-        :ui="{ content: 'sm:max-w-3xl' }"
+        :ui="{ content: 'sm:max-w-4xl' }"
       >
         <template #body>
           <div
@@ -833,54 +829,18 @@ watch(isAuthenticated, async (authed, prev) => {
                   </div>
                 </div>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
-                <span>{{ locale === 'zh-CN' ? `共 ${trashTotal} 张图片` : `${trashTotal} images` }}</span>
-                <nav
-                  v-if="trashPages > 1"
-                  class="flex flex-wrap items-center justify-end gap-1"
-                  data-testid="trash-pagination"
-                  :aria-label="locale === 'zh-CN' ? '回收站分页' : 'Trash pagination'"
-                >
-                  <UButton
-                    icon="i-lucide-chevron-left"
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
-                    :disabled="trashPage <= 1 || trashBusy"
-                    :aria-label="locale === 'zh-CN' ? '上一页' : 'Previous page'"
-                    @click="loadTrash(trashPage - 1)"
-                  />
-                  <template
-                    v-for="entry in trashPageNumbers"
-                    :key="entry.key"
-                  >
-                    <span
-                      v-if="entry.page === null"
-                      class="px-1 text-muted"
-                    >…</span>
-                    <UButton
-                      v-else
-                      color="neutral"
-                      :variant="entry.page === trashPage ? 'solid' : 'ghost'"
-                      :aria-current="entry.page === trashPage ? 'page' : undefined"
-                      :disabled="trashBusy"
-                      size="sm"
-                      square
-                      :label="String(entry.page)"
-                      @click="entry.page !== null && entry.page !== trashPage ? loadTrash(entry.page) : undefined"
-                    />
-                  </template>
-                  <UButton
-                    icon="i-lucide-chevron-right"
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
-                    :disabled="trashPage >= trashPages || trashBusy"
-                    :aria-label="locale === 'zh-CN' ? '下一页' : 'Next page'"
-                    @click="loadTrash(trashPage + 1)"
-                  />
-                </nav>
-              </div>
+              <PaginationBar
+                data-testid="trash-pagination"
+                :page="trashPage"
+                :total-pages="trashPages"
+                :total="trashTotal"
+                :page-size="trashPageSize"
+                :unit="locale === 'zh-CN' ? '张图片' : 'images'"
+                :loading="trashBusy || trashLoading"
+                hide-single-page
+                @update:page="loadTrash"
+                @update:page-size="changeTrashPageSize"
+              />
             </template>
           </div>
         </template>

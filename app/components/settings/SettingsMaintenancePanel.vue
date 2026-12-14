@@ -145,22 +145,42 @@ onMounted(load)
       </h3>
       <dl class="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4">
         <div>
-          <dt class="text-xs text-muted">{{ tr('版本', 'Version') }}</dt>
-          <dd class="mt-1 font-medium">{{ runtimeInfo.version }}</dd>
+          <dt class="text-xs text-muted">
+            {{ tr('版本', 'Version') }}
+          </dt>
+          <dd class="mt-1 font-medium">
+            {{ runtimeInfo.version }}
+          </dd>
         </div>
         <div>
-          <dt class="text-xs text-muted">{{ tr('运行环境', 'Runtime') }}</dt>
-          <dd class="mt-1 font-medium">{{ runtimeInfo.goVersion }} · {{ runtimeInfo.os }}/{{ runtimeInfo.arch }}</dd>
+          <dt class="text-xs text-muted">
+            {{ tr('运行环境', 'Runtime') }}
+          </dt>
+          <dd class="mt-1 font-medium">
+            {{ runtimeInfo.goVersion }} · {{ runtimeInfo.os }}/{{ runtimeInfo.arch }}
+          </dd>
         </div>
         <div>
-          <dt class="text-xs text-muted">{{ tr('Go 堆内存', 'Go heap') }}</dt>
-          <dd class="mt-1 font-medium tabular-nums">{{ formatFileSize(runtimeInfo.heapBytes) }}</dd>
-          <dd class="text-xs text-muted">{{ runtimeInfo.goroutines }} goroutines</dd>
+          <dt class="text-xs text-muted">
+            {{ tr('Go 堆内存', 'Go heap') }}
+          </dt>
+          <dd class="mt-1 font-medium tabular-nums">
+            {{ formatFileSize(runtimeInfo.heapBytes) }}
+          </dd>
+          <dd class="text-xs text-muted">
+            {{ runtimeInfo.goroutines }} goroutines
+          </dd>
         </div>
         <div>
-          <dt class="text-xs text-muted">{{ tr('运行时间', 'Uptime') }}</dt>
-          <dd class="mt-1 font-medium tabular-nums">{{ Math.floor(runtimeInfo.uptimeSeconds / 60) }} min</dd>
-          <dd class="text-xs text-muted">SQLite</dd>
+          <dt class="text-xs text-muted">
+            {{ tr('运行时间', 'Uptime') }}
+          </dt>
+          <dd class="mt-1 font-medium tabular-nums">
+            {{ Math.floor(runtimeInfo.uptimeSeconds / 60) }} min
+          </dd>
+          <dd class="text-xs text-muted">
+            SQLite
+          </dd>
         </div>
       </dl>
     </section>

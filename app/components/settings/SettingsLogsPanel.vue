@@ -567,7 +567,7 @@ onMounted(() => {
 
       <div
         v-if="listData && listData.total > 0"
-        class="border-t border-default px-4 py-4 sm:px-5"
+        class="px-4 pb-4 sm:px-5"
       >
         <PaginationBar
           :page="listData.page"

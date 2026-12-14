@@ -924,11 +924,11 @@
     "docs": {
       "upload": {
         "title": "上传图片",
-        "desc": "上传单张或多张图片。字段 image 传图片；仍兼容 file、files。图片存入 images/ 目录。"
+        "desc": "兼容 PicGo 自定义上传：POST multipart，文件字段 image（也支持 file、files），请求头 Auth-Token，图片地址取 items[0].url。最多 10 张；仅上传权限即可。"
       },
       "list": {
         "title": "获取图片列表",
-        "desc": "分页列出图库，limit 默认 20、最大 100。"
+        "desc": "分页列出图库，limit 默认 30、最大 100。需要管理自己的图片权限。"
       },
       "search": {
         "title": "搜索图片",
@@ -943,8 +943,8 @@
         "desc": "一次删除多张图片，请求体为 keys 数组。"
       },
       "twikoo": {
-        "title": "twikoo 兼容上传",
-        "desc": "兼容 Twikoo / EasyImage 2.0 协议，图片存入 images/ 目录；字段 image + token。"
+        "title": "Twikoo / EasyImage 上传",
+        "desc": "兼容 Twikoo / EasyImage 上传协议。multipart 单张 image + 必填个人 token；成功返回 code=200、result=success、url。无需 Auth-Token 请求头。"
       },
       "config": {
         "title": "获取配置",

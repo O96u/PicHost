@@ -18,6 +18,8 @@ const ownAccount = computed(() => selected.value?.id === user.value?.id && selec
 const accounts = ref<Account[]>([])
 const page = ref(1)
 const pages = ref(1)
+const total = ref(0)
+const pageSize = ref(20)
 const busy = ref(false)
 const open = ref(false)
 const selected = ref<Account | null>(null)
@@ -29,9 +31,11 @@ const { formatFileSize } = useFileSize()
 async function load() {
   loading.value = true
   try {
-    const data = await $fetch<{ items: Account[], totalPages: number, page: number }>('/api/admin/users', { query: { page: page.value, pageSize: 20 } })
+    const data = await $fetch<{ items: Account[], totalPages: number, page: number, total: number, pageSize: number }>('/api/admin/users', { query: { page: page.value, pageSize: pageSize.value } })
     accounts.value = data.items
     pages.value = data.totalPages
+    total.value = data.total
+    pageSize.value = data.pageSize
     page.value = data.page
     const settings = await $fetch<{ defaultUserQuotaMiB?: number }>('/api/settings')
     defaultQuota.value = settings.defaultUserQuotaMiB ?? 0
@@ -82,8 +86,15 @@ async function remove(account: Account) {
     busy.value = false
   }
 }
-async function movePage(delta: number) {
-  page.value += delta
+async function movePage(target: number) {
+  if (loading.value || busy.value) return
+  page.value = target
+  await load()
+}
+async function changePageSize(size: number) {
+  if (loading.value || busy.value) return
+  pageSize.value = size
+  page.value = 1
   await load()
 }
 onMounted(load)
@@ -194,30 +205,17 @@ onMounted(load)
         </div>
       </div>
     </div>
-    <div
-      v-if="pages > 1"
-      class="flex items-center justify-end gap-3 text-sm text-muted"
-    >
-      <UButton
-        size="sm"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-chevron-left"
-        :aria-label="tr('上一页', 'Previous page')"
-        :disabled="loading || page <= 1"
-        @click="movePage(-1)"
-      />
-      <span>{{ page }} / {{ pages }}</span>
-      <UButton
-        size="sm"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-chevron-right"
-        :aria-label="tr('下一页', 'Next page')"
-        :disabled="loading || page >= pages"
-        @click="movePage(1)"
-      />
-    </div>
+    <PaginationBar
+      :page="page"
+      :total-pages="pages"
+      :total="total"
+      :page-size="pageSize"
+      :unit="tr('位用户', 'users')"
+      :loading="loading || busy"
+      hide-single-page
+      @update:page="movePage"
+      @update:page-size="changePageSize"
+    />
     <UModal
       v-model:open="open"
       :title="selected ? tr('编辑用户', 'Edit user') : tr('创建用户', 'Create user')"
