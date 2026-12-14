@@ -36,6 +36,9 @@ jobs:
       - name: Test preview retention
         run: python3 .github/scripts/test_prune_prereleases.py
 
+      - name: Test fnOS application description
+        run: python3 packaging/fnos/test-manifest-description.py
+
       - name: Generate SPA
         run: pnpm build
 

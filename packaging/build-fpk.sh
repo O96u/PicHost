@@ -31,11 +31,12 @@ mkdir -p app/bin
 tar -xzf "$archive" -C app/bin pichost
 chmod 755 app/bin/pichost
 install -m 755 "$root/packaging/fnos/main" cmd/main
+description=$(python3 "$root/packaging/fnos/manifest-description.py" "$root/packaging/fnos/description.md")
 cat > manifest <<EOF
 appname=pichost
 version=$manifest_version
 display_name=PicHost图床
-desc=轻量自托管图床，支持本地磁盘、S3 兼容存储和 Telegram。
+desc=$description
 platform=$platform
 maintainer=muxui
 maintainer_url=https://github.com/O96u/PicHost
@@ -65,5 +66,5 @@ case "${2:-}" in
 esac
 test -s pichost.fpk
 suffix=""; if [[ "${2:-}" == --nosign ]]; then suffix=-unsigned; fi
-python3 "$root/packaging/fnos/verify-fpk.py" pichost.fpk "$arch" "$platform" "$manifest_version" app/bin/pichost
+python3 "$root/packaging/fnos/verify-fpk.py" pichost.fpk "$arch" "$platform" "$manifest_version" app/bin/pichost "$description"
 cp pichost.fpk "$root/dist-v2/pichost_${version}_${filename_arch}${suffix}.fpk"
