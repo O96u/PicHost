@@ -1,0 +1,29 @@
+name: Notify Muxui project metadata
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: [GitHub Release v2, Publish v2 Docker image]
+    types: [completed]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: notify-muxui
+  cancel-in-progress: false
+jobs:
+  notify:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # No checkout, artifacts, or untrusted event content is executed.
+      - name: Request static metadata refresh
+        env:
+          GH_TOKEN: ${{ secrets.MUXUI_DATA_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo 'Optional Muxui dispatch token is not configured; scheduled website refresh remains available.'
+            exit 0
+          fi
+          gh api --method POST repos/O96u/muxui-space/dispatches -f event_type=pichost-release
