@@ -28,6 +28,17 @@ async function request(path, options = {}) {
 try {
   await page.goto(base)
   await page.waitForURL('**/setup')
+  await page.locator('link[rel=icon][href="/favicon.png"]').waitFor({ state: 'attached' })
+  for (const icon of ['favicon.png', 'favicon-dark.png', 'favicon.ico']) {
+    const response = await context.request.get(base + '/' + icon)
+    assert.ok(response.ok(), 'favicon missing: ' + icon)
+    if (icon.endsWith('.png')) {
+      const bytes = await response.body()
+      assert.equal(bytes.readUInt32BE(16), 64)
+      assert.equal(bytes.readUInt32BE(20), 64)
+      assert.equal(bytes[25], 6)
+    }
+  }
   await page.locator('#setup-username').fill('browser_admin')
   await page.locator('#setup-password').fill('BrowserTest-12345!')
   await page.locator('#setup-confirm').fill('BrowserTest-12345!')

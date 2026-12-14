@@ -82,7 +82,10 @@ export default defineConfig({
   base: '/PicHost/',
   title: 'PicHost',
   description: '自托管图床文档 · Self-hosted image hosting docs',
-  head: [['link', { rel: 'icon', type: 'image/png', sizes: '64x64', href: '/PicHost/favicon.png' }]],
+  head: [
+    ['link', { rel: 'icon', type: 'image/png', sizes: '64x64', href: '/PicHost/favicon.png' }],
+    ['link', { rel: 'icon', type: 'image/png', sizes: '64x64', href: '/PicHost/favicon-dark.png', media: '(prefers-color-scheme: dark)' }]
+  ],
   locales: {
     root: {
       label: '简体中文',
