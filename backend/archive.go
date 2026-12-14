@@ -5,6 +5,8 @@ import (
  "compress/gzip"
  "context"
  "crypto/sha256"
+ "database/sql"
+ "syscall"
  "encoding/hex"
  "encoding/json"
  "errors"
@@ -21,7 +23,7 @@ const archiveEntries=100000
 type archiveHeader struct{ FormatVersion int; AppVersion,CreatedAt string; ImageCount int; ImageBytes int64 }
 type archiveImage struct{ Key,Username,Name,Mime,At,Source,Hash string; Size int64 }
 type archiveObject struct{ archiveImage; BackendID,Ref,ExpectedHash string; UserID int64 }
-type restoredObject struct{ archiveImage; path string; width,height int }
+type restoredObject struct{ archiveImage; path string; width,height int; overwrite bool }
 type cancelReader struct{ctx context.Context; r io.Reader}
 func(c cancelReader)Read(p []byte)(int,error){if e:=c.ctx.Err();e!=nil{return 0,e};return c.r.Read(p)}
 func (a *app) objects(ctx context.Context,backendID string)([]archiveObject,error){return a.archiveObjects(ctx,backendID,false)}
@@ -142,25 +144,38 @@ func (a *app) restoreArchive(ctx context.Context,id,path,mode string)error{
   total++;var owner int64
   if e:=a.db.QueryRow("SELECT id FROM users WHERE username=?",v.Username).Scan(&owner);e!=nil{return errors.New("Restore requires existing matching users")}
   owners[v.Username]=owner
-  var n int;if e:=a.db.QueryRow("SELECT COUNT(*) FROM images WHERE key=?",v.Key).Scan(&n);e!=nil{return e}
-  if n>0{if mode=="overwrite"{return errors.New("Overwrite of existing images is not supported; use skip")};_,e:=io.Copy(io.Discard,in);return e}
+  var existingOwner,oldSize int64;var backendID,mime string
+  err:=a.db.QueryRow("SELECT user_id,size,backend_id,content_type FROM images WHERE key=?",v.Key).Scan(&existingOwner,&oldSize,&backendID,&mime)
+  if err!=nil&&err!=sql.ErrNoRows{return err};overwrite:=err==nil
+  if overwrite&&mode!="overwrite"{_,e:=io.Copy(io.Discard,in);return e}
+  if overwrite&&(existingOwner!=owner||backendID!="local"||mime!=v.Mime){return errors.New("Overwrite requires the same owner, format and local storage")}
+  var disk syscall.Statfs_t;if e:=syscall.Statfs(a.dir,&disk);e!=nil{return e};if int64(disk.Bavail)*int64(disk.Bsize)<v.Size{return errors.New("Insufficient disk space for restore")}
   f,e:=a.stage(in,v.Name);if e!=nil{return e};defer os.Remove(f.path)
   if f.mime!=v.Mime||f.size!=v.Size{return errors.New("Image content mismatch")}
   dest:=filepath.Join(dir,fmt.Sprint(total));if e=os.Rename(f.path,dest);e!=nil{return e}
-  items=append(items,restoredObject{archiveImage:v,path:dest,width:f.width,height:f.height});bytesNeeded+=v.Size;userBytes[owner]+=v.Size;return nil
+  items=append(items,restoredObject{archiveImage:v,path:dest,width:f.width,height:f.height,overwrite:overwrite});bytesNeeded+=v.Size-oldSize;userBytes[owner]+=v.Size-oldSize;return nil
  });if e!=nil{return e}
  for owner,n:=range userBytes{if e=a.checkUserQuota(owner,n);e!=nil{return e}}
- b,e:=a.backend("local");if e!=nil{return e};if b.Quota.Valid{var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id='local'").Scan(&used);e!=nil{return e};if used>b.Quota.Int64||bytesNeeded>b.Quota.Int64-used{return errors.New("Local quota exceeded")}}
+ b,e:=a.backend("local");if e!=nil{return e};if b.Quota.Valid{var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id='local'").Scan(&used);e!=nil{return e};if bytesNeeded>0&&(used>b.Quota.Int64||bytesNeeded>b.Quota.Int64-used){return errors.New("Local quota exceeded")}}
  if e=a.progress(id,0,len(items),"Validated archive; restoring local images");e!=nil{return e}
+ journalKeys:=[]string{}
+ defer func(){for _,key:=range journalKeys{if e:=a.recoverLocalFile(key);e!=nil{slogImageError(e)}}}()
+ for _,v:=range items{
+  kind:="create";if v.overwrite{kind="replace"};stage:=kind+"-"+randomToken(16);dest:=a.imagePath(v.Key)
+  if !v.overwrite{if _,e=os.Lstat(dest);!os.IsNotExist(e){return errors.New("Unindexed destination exists; audit before restoring")}}
+  if e=a.beginLocalJournal(v.Key,kind,stage,v.Hash);e!=nil{return e};journalKeys=append(journalKeys,v.Key)
+  if v.overwrite{if e=os.Link(dest,filepath.Join(a.dir,"staging",stage));e!=nil{return e}}
+ }
  tx,e:=a.db.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
- installed:=[]string{};committed:=false;defer func(){if !committed{for _,p:=range installed{_ = os.Remove(p)}}}()
  for _,v:=range items{
   if e=ctx.Err();e!=nil{return e}
   dest:=a.imagePath(v.Key);if e=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return e}
-  if e=os.Link(v.path,dest);e!=nil{return e};installed=append(installed,dest)
-  if _,e=tx.Exec("INSERT INTO images(key,user_id,original_name,content_type,size,uploaded_at,source,backend_id) VALUES(?,?,?,?,?,?,?,'local')",v.Key,owners[v.Username],v.Name,v.Mime,v.Size,v.At,v.Source);e!=nil{return e}
-  if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?)",v.Key,v.Hash,v.width,v.height);e!=nil{return e}
+  if v.overwrite{if e=os.Rename(v.path,dest);e!=nil{return e};if _,e=tx.Exec("UPDATE images SET original_name=?,size=? WHERE key=?",v.Name,v.Size,v.Key);e!=nil{return e}}else{
+   if e=os.Link(v.path,dest);e!=nil{return e}
+   if _,e=tx.Exec("INSERT INTO images(key,user_id,original_name,content_type,size,uploaded_at,source,backend_id) VALUES(?,?,?,?,?,?,?,'local')",v.Key,owners[v.Username],v.Name,v.Mime,v.Size,v.At,v.Source);e!=nil{return e}
+  }
+  if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?) ON CONFLICT(image_key) DO UPDATE SET sha256=excluded.sha256,width=excluded.width,height=excluded.height",v.Key,v.Hash,v.width,v.height);e!=nil{return e}
  }
- if e=ctx.Err();e!=nil{return e};if e=tx.Commit();e!=nil{return e};committed=true
+ if e=ctx.Err();e!=nil{return e};if e=tx.Commit();e!=nil{return e}
  _=a.progress(id,len(items),len(items),"Restored images");return nil
 }

@@ -29,7 +29,7 @@ func TestBackupRoundTrip(t *testing.T){
  a.jobWG.Wait();done,e=a.job(j.ID);if e!=nil||done.Status!="done"{t.Fatalf("restore failed: %+v %v",done,e)}
  if _,e=os.Stat(a.imagePath(i.Key));e!=nil{t.Fatal(e)}
  if e=a.restoreArchive(context.Background(),j.ID,path,"skip");e!=nil{t.Fatal(e)}
- if e=a.restoreArchive(context.Background(),j.ID,path,"overwrite");e==nil{t.Fatal("overwrote existing image")}
+ if e=a.restoreArchive(context.Background(),j.ID,path,"overwrite");e!=nil{t.Fatal(e)}
  var count int;if e=a.db.QueryRow("SELECT COUNT(*) FROM images").Scan(&count);e!=nil||count!=1{t.Fatal("invalid image count")}
 }
 func TestArchiveRejectsTraversal(t *testing.T){
