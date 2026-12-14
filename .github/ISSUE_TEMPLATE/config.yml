@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: PicHost 官网与使用文档 / Documentation
+    url: https://muxui.com/projects/pichost
+    about: 提交前请先阅读安装、配置、升级和 API 教程 / Read the setup and API guides first.

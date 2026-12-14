@@ -1,0 +1,37 @@
+name: 使用与配置问题 / Usage question
+description: 安装、配置、迁移或 API 接入咨询 / Setup, migration or API integration
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认 / Checklist
+      options:
+        - label: 已查阅官网文档并搜索已有问题 / I checked the documentation and existing issues.
+          required: true
+        - label: 已隐藏所有敏感信息 / I removed all sensitive data.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本与部署环境 / Version and deployment environment
+      placeholder: "版本、FPK/Docker/Linux、系统及架构"
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: 问题描述与目标 / Question and goal
+    validations:
+      required: true
+  - type: textarea
+    id: attempted
+    attributes:
+      label: 已尝试的操作与结果 / What you tried and the result
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 脱敏截图、配置或日志 / Redacted screenshots, settings or logs

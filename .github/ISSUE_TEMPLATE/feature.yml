@@ -1,0 +1,29 @@
+name: 功能建议 / Feature request
+description: 提出新功能或体验改进 / Suggest an improvement
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认 / Checklist
+      options:
+        - label: 已阅读文档并搜索已有建议 / I checked the docs and existing requests.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与现有问题 / Use case and problem
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 建议方案及预期效果 / Proposed solution and outcome
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 替代方案或补充信息 / Alternatives or additional context
+      description: 不要公开任何敏感凭据。 / Do not include secrets.

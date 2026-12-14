@@ -12,6 +12,17 @@
 - 双域名分离、Referer 防盗链、滑块 / Turnstile / Cap 登录验证。
 - 多 CDN 访问线路、浏览器延迟测速、回源检测及自动缓存刷新（Cloudflare、EdgeOne、腾讯云 CDN 原生接口，其他厂商通过 Webhook）；[配置说明](docs/cdn-routes.md)。
 
+## 下载与版本渠道
+
+| 渠道 | GitHub Releases | Docker Hub |
+| --- | --- | --- |
+| 正式版 | x86_64 / ARM64 签名 FPK、Linux AMD64 / ARM64、SHA256 校验文件 | 发布正式版本镜像 |
+| Beta / RC | 仅 x86_64 / ARM64 签名 FPK、FPK-SHA256SUMS | 不发布预览镜像 |
+
+从 [Releases](https://github.com/O96u/PicHost/releases) 正文的快捷下载入口选择设备架构。测试版仅供飞牛测试，请先备份数据；Docker 用户使用正式版。历史已发布镜像不删除。内部 Docker 构建、Linux 和安全验收继续执行。
+
+问题反馈请使用 [Issue 提交模板](https://github.com/O96u/PicHost/issues/new/choose)，先阅读官网文档、搜索已有问题，并提供版本、环境、复现步骤及脱敏日志；不要公开 Token、密码或私有访问链接。
+
 ## Docker 部署
 
 ```sh

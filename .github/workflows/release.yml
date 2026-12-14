@@ -171,6 +171,11 @@ jobs:
           for arch in x86_64 arm64; do test -s "pichost_${version}_${arch}.fpk"; done
           for arch in amd64 arm64; do test -s "pichost-${version}-linux-${arch}.tar.gz"; done
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
+      - name: Prepare public assets and quick download notes
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          python3 .github/scripts/prepare_release.py "$TAG" dist-v2 "docs/releases/$TAG.md" public-release "$RUNNER_TEMP/release-notes.md" "$GITHUB_REPOSITORY"
       - name: Create release after all gates pass
         env:
           GH_TOKEN: ${{ github.token }}
@@ -182,24 +187,16 @@ jobs:
             [[ "$TAG" =~ ^v2\.[0-9]+\.[0-9]+-(beta|rc)\.[1-9][0-9]{0,2}$ ]]
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
             test -s "docs/releases/$TAG.md"
-            gh release create "$TAG" dist-v2/* --target "$GITHUB_SHA" --title "$TAG" --notes-file "docs/releases/$TAG.md" --prerelease --draft --latest=false
+            gh release create "$TAG" public-release/* --target "$GITHUB_SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease --draft --latest=false
             gh release edit "$TAG" --draft=false --latest=false
           else
             flags=(--draft --latest=false --verify-tag)
             if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
-            if [[ -s "docs/releases/$TAG.md" ]]; then flags+=(--notes-file "docs/releases/$TAG.md"); else flags+=(--generate-notes); fi
-            gh release create "$TAG" dist-v2/* --title "$TAG" "${flags[@]}"
+            flags+=(--notes-file "$RUNNER_TEMP/release-notes.md")
+            gh release create "$TAG" public-release/* --title "$TAG" "${flags[@]}"
           fi
-  docker-preview:
-    needs: [build, release]
-    if: github.ref == 'refs/heads/v2' && (github.event_name == 'push' || inputs.publish_preview == true)
-    uses: ./.github/workflows/docker-publish.yml
-    with:
-      tag: ${{ needs.build.outputs.tag }}
-      prerelease: true
-    secrets: inherit
   retain-preview:
-    needs: [build, release, docker-preview]
+    needs: [build, release]
     if: github.ref == 'refs/heads/v2' && (github.event_name == 'push' || inputs.publish_preview == true)
     runs-on: ubuntu-latest
     permissions:
@@ -208,7 +205,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Retain newest preview after image publication
+      - name: Retain newest preview after FPK publication
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}

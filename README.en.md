@@ -6,6 +6,17 @@ Current version: v2.0.0-beta.10 (preview). Legacy migration is supported for kno
 
 Features include drag/paste/batch uploads, original/WebP/smart processing, tags, gallery, trash, thumbnails, per-user quotas and one scoped API token per account, storage migration, image archives, encrypted site backups, domain separation and Referer filtering. Multiple CDN delivery routes, browser latency measurements, origin verification and queued cache purge (native Cloudflare, EdgeOne and Tencent CDN adapters; HTTPS webhooks for others) are available. See the [CDN setup guide](docs/cdn-routes.md).
 
+## Downloads and release channels
+
+| Channel | GitHub Releases | Docker Hub |
+| --- | --- | --- |
+| Stable | Signed x86_64 / ARM64 FPKs, Linux AMD64 / ARM64 archives, SHA256 checksums | Stable version image |
+| Beta / RC | Signed x86_64 / ARM64 FPKs and FPK-SHA256SUMS only | No preview image publication |
+
+Use the direct download links in each [Release](https://github.com/O96u/PicHost/releases). Preview packages are intended for fnOS testing; back up first. Docker users should use stable releases. Existing published images are not removed. Internal Docker, Linux and security validation still runs.
+
+Report issues using the [issue forms](https://github.com/O96u/PicHost/issues/new/choose). Read the documentation, search existing issues, and include version, environment, reproduction steps and redacted logs. Never include credentials or private URLs.
+
 ## Docker
 
 ```sh
