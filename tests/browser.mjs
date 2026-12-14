@@ -60,7 +60,7 @@ try {
       const controls = [...el.querySelectorAll('[data-testid="upload-preferences-retention"], [data-testid="upload-preferences-quality"], [data-testid="upload-preferences-copy-formats"]')]
       return {
         count: controls.length,
-        contained: controls.every(control => {
+        contained: controls.every((control) => {
           const rect = control.getBoundingClientRect()
           return rect.bottom <= bounds.bottom + 1 && rect.right <= bounds.right + 1 && rect.left >= bounds.left - 1
         }),
