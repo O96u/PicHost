@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.4"
+const version = "2.0.0-alpha.5"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -71,6 +71,10 @@ CREATE TABLE IF NOT EXISTS storage_backends(id TEXT PRIMARY KEY,name TEXT NOT NU
 INSERT OR IGNORE INTO storage_backends(id,name,type,config,secret) VALUES('local','Local','local','{}','{}');
 INSERT OR IGNORE INTO settings(key,value) VALUES('default_backend','local');
 CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),original_name TEXT NOT NULL,content_type TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,source TEXT NOT NULL CHECK(source IN ('web','api')),backend_id TEXT NOT NULL DEFAULT 'local');
+CREATE TABLE IF NOT EXISTS image_details(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,sha256 TEXT NOT NULL DEFAULT '',width INTEGER NOT NULL DEFAULT 0,height INTEGER NOT NULL DEFAULT 0,display_name TEXT NOT NULL DEFAULT '',expires_at TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS image_details_hash ON image_details(sha256);
+CREATE TABLE IF NOT EXISTS image_trash(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,deleted_at TEXT NOT NULL,purge_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS image_trash_purge ON image_trash(purge_at);
 CREATE TABLE IF NOT EXISTS remote_objects(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,ref TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pending_remote_deletes(key TEXT PRIMARY KEY,backend_id TEXT NOT NULL,ref TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS images_backend ON images(backend_id);
@@ -175,6 +179,11 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("POST /api/user/api-token/regenerate",a.regenerate)
  m.HandleFunc("POST /api/settings/api-token/regenerate",a.regenerate)
  m.HandleFunc("GET /api/images",a.list)
+ m.HandleFunc("GET /api/images/trash",a.list)
+ m.HandleFunc("POST /api/images/trash/restore",a.trashAPI)
+ m.HandleFunc("DELETE /api/images/trash",a.trashAPI)
+ m.HandleFunc("PATCH /api/images/details",a.detailsAPI)
+ m.HandleFunc("POST /api/images/replace",a.replaceAPI)
  m.HandleFunc("GET /api/images/search",a.list)
  m.HandleFunc("GET /api/images/count",a.list)
  m.HandleFunc("POST /api/images/upload",a.upload)

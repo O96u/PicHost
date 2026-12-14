@@ -5,7 +5,9 @@ import (
  "context"
  "database/sql"
  "image/jpeg"
- "golang.org/x/image/draw"
+ "image/color"
+ "image/draw"
+ xdraw "golang.org/x/image/draw"
  "encoding/json"
  "errors"
  "fmt"
@@ -24,7 +26,7 @@ import (
  "time"
 )
 
-var imageKey=regexp.MustCompile("^images/[0-9]{4}/(0[1-9]|1[0-2])/[a-f0-9]{32}\\.(jpg|png|gif|webp)$")
+var imageKey=regexp.MustCompile("^images/[0-9]{4}/(0[1-9]|1[0-2])/[a-f0-9]{32}\\.(jpg|png|gif|webp|svg|ico)$")
 type imageRow struct {
  Key string; UserID int64; Name string; Mime string; Size int64; At string; Source string; Username string; BackendID string; BackendName string; BackendType string
 }
@@ -33,25 +35,24 @@ func (a *app) item(r *http.Request,i imageRow,tags []M,admin bool)M{
  u:=a.imageOrigin(r)+"/"+i.Key
  m:=M{"key":i.Key,"url":u,"originalName":i.Name,"contentType":i.Mime,"size":i.Size,"uploadedAt":i.At,"markdown":"![]("+u+")","html":"<img src=\""+html.EscapeString(u)+"\" alt=\""+html.EscapeString(i.Name)+"\">","storage":M{"id":i.BackendID,"name":i.BackendName,"type":i.BackendType},"uploadSource":i.Source,"tags":tags}
  m["thumbnailUrl"]=a.imageOrigin(r)+"/thumb/"+i.Key
+ a.fillImageDetails(i.Key,m)
+ if i.Mime=="image/svg+xml"{m["thumbnailUrl"]=u}
  if admin{m["owner"]=M{"userId":i.UserID,"username":i.Username}}
  return m
 }
 func (a *app) imagePath(key string)string{return filepath.Join(a.dir,filepath.FromSlash(key))}
-type staged struct{path,name,mime string;size int64}
+type staged struct{path,name,mime string;size int64;hash string;width,height int}
 func (a *app) stage(part io.Reader,name string)(staged,error){
  f,e:=os.CreateTemp(filepath.Join(a.dir,"staging"),"upload-");if e!=nil{return staged{},e}
  path:=f.Name();success:=false;defer func(){f.Close();if !success{os.Remove(path)}}()
  n,e:=io.Copy(f,io.LimitReader(part,maxFile+1));if e!=nil{return staged{},e}
  if n==0||n>maxFile{return staged{},errors.New("File size exceeds limit or is empty")}
  if _,e=f.Seek(0,io.SeekStart);e!=nil{return staged{},e}
- cfg,format,e:=image.DecodeConfig(f);if e!=nil{return staged{},errors.New("Unsupported or invalid image")}
- if cfg.Width<=0||cfg.Height<=0||int64(cfg.Width)>16_000_000/int64(cfg.Height){return staged{},errors.New("Image dimensions exceed limit")}
- mime:=map[string]string{"jpeg":"image/jpeg","png":"image/png","gif":"image/gif","webp":"image/webp"}[format];if mime==""{return staged{},errors.New("Unsupported image")}
- if _,e=f.Seek(0,io.SeekStart);e!=nil{return staged{},e}
- if _,_,e=image.Decode(f);e!=nil{return staged{},errors.New("Invalid image data")}
+ data,e:=io.ReadAll(f);if e!=nil{return staged{},e}
+ mime,width,height,e:=validatePicture(data);if e!=nil{return staged{},e}
  if e=f.Sync();e!=nil{return staged{},e};if e=f.Close();e!=nil{return staged{},e}
  name=filepath.Base(strings.ReplaceAll(name,"\\","/"));if name=="."||name==""{name="image"};if len([]rune(name))>255{name=string([]rune(name)[:255])}
- success=true;return staged{path:path,name:name,mime:mime,size:n},nil
+ success=true;return staged{path:path,name:name,mime:mime,size:n,hash:hashBytes(data),width:width,height:height},nil
 }
 func (a *app) upload(w http.ResponseWriter,r *http.Request){
  easy:=r.URL.Path=="/api/index.php"
@@ -89,7 +90,8 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
  items:=[]M{}
  for _,f:=range files{
   if e=r.Context().Err();e!=nil{return}
-  i,tags,e:=a.storeImage(r.Context(),f,u,source,tagNames);if e!=nil{slogImageError(e);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Storage failed"}});continue}
+  processed,e:=a.processUpload(f);if e!=nil{uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Image processing failed"}});continue};if processed.path!=f.path{defer os.Remove(processed.path)}
+  i,tags,e:=a.storeImage(r.Context(),processed,u,source,tagNames);if e!=nil{slogImageError(e);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"UPLOAD_FAILED","message":"Storage failed"}});continue}
   items=append(items,a.item(r,i,tags,u.Role=="admin"))
  }
  if easy{if len(items)==0{replyErr(400,"UPLOAD_FAILED","Image rejected");return};i:=items[0];jsonOut(w,200,M{"result":"success","code":200,"url":i["url"],"srcName":i["originalName"],"thumb":i["url"],"del":""});return}
@@ -97,12 +99,13 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
 }
 func slogImageError(e error){fmt.Fprintln(os.Stderr,"image operation:",e)}
 func (a *app) storeImage(ctx context.Context,f staged,u *user,source string,names []string)(imageRow,[]M,error){
- ext:=map[string]string{"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp"}[f.mime]
+ ext:=imageExtension(f.mime)
  key:="images/"+time.Now().UTC().Format("2006/01")+"/"+randomToken(16)+"."+ext
  i:=imageRow{Key:key,UserID:u.ID,Name:f.name,Mime:f.mime,Size:f.size,At:now(),Source:source,Username:u.Username}
  a.storageMu.Lock();defer a.storageMu.Unlock()
  b,e:=a.backend(a.setting("default_backend","local"));if e!=nil||!b.Enabled{return i,nil,errors.New("Default storage unavailable")}
  i.BackendID=b.ID;i.BackendName=b.Name;i.BackendType=b.Type
+ if f.hash!=""&&a.setting("deduplicateImages","true")=="true"{existing,found,e:=a.findDuplicate(ctx,u,b,f.hash,names);if e!=nil{return i,nil,e};if found{tags,e:=a.tagsForImage(existing.Key);return existing,tags,e}}
  var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id=?",b.ID).Scan(&used);e!=nil{return i,nil,e}
  if b.Quota.Valid&&(used>b.Quota.Int64||f.size>b.Quota.Int64-used){return i,nil,errors.New("Storage quota exceeded")}
  dest:=a.imagePath(key)
@@ -112,6 +115,7 @@ func (a *app) storeImage(ctx context.Context,f staged,u *user,source string,name
   name=strings.TrimSpace(name);if name==""{continue}
   if _,e=tx.Exec("INSERT OR IGNORE INTO image_tags(image_key,tag_id) SELECT ?,id FROM tags WHERE user_id=? AND name=?",key,u.ID,name);e!=nil{return i,nil,e}
  }
+ if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?)",key,f.hash,f.width,f.height);e!=nil{return i,nil,e}
  if e=record(tx,i,"upload");e!=nil{return i,nil,e}
  var ref string
  if b.Type=="local"{if e=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return i,nil,e};if e=os.Rename(f.path,dest);e!=nil{return i,nil,e}}else{
@@ -125,12 +129,12 @@ func record(tx *sql.Tx,i imageRow,action string)error{
  _,e:=tx.Exec("INSERT INTO activity_logs(user_id,action,key,original_name,size,content_type,source,created_at) VALUES(?,?,?,?,?,?,?,?)",i.UserID,action,i.Key,i.Name,i.Size,i.Mime,i.Source,now());return e
 }
 func imageFilter(r *http.Request,u *user)(string,[]any,error){
- q:=r.URL.Query();conds:=[]string{"1=1"};args:=[]any{}
+ q:=r.URL.Query();conds:=[]string{"NOT EXISTS(SELECT 1 FROM image_trash tr WHERE tr.image_key=i.key)"};if r.URL.Path=="/api/images/trash"{conds=[]string{"EXISTS(SELECT 1 FROM image_trash tr WHERE tr.image_key=i.key)"}};args:=[]any{}
  if u.Role!="admin"{conds=append(conds,"i.user_id=?");args=append(args,u.ID)}
  if v:=q.Get("backendId");v!=""&&v!="all"{conds=append(conds,"i.backend_id=?");args=append(args,v)}
  if v:=q.Get("contentType");v!=""&&v!="all"{conds=append(conds,"i.content_type=?");args=append(args,v)}
  if v:=q.Get("uploadSource");v!=""&&v!="all"{if v!="api"&&v!="web"{return "",nil,errors.New("Invalid source")};conds=append(conds,"i.source=?");args=append(args,v)}
- if v:=strings.TrimSpace(q.Get("q"));v!=""{if len(v)>200{return "",nil,errors.New("Search too long")};conds=append(conds,"(instr(lower(i.original_name),lower(?))>0 OR instr(i.key,?)>0)");args=append(args,v,v)}
+ if v:=strings.TrimSpace(q.Get("q"));v!=""{if len(v)>200{return "",nil,errors.New("Search too long")};conds=append(conds,"(instr(lower(i.original_name),lower(?))>0 OR instr(i.key,?)>0 OR EXISTS(SELECT 1 FROM image_details d WHERE d.image_key=i.key  AND instr(lower(d.display_name),lower(?))>0))");args=append(args,v,v,v)}
  raw:=q.Get("tagIds");if raw==""{raw=q.Get("tagId")}
  if raw!=""{
   raw=strings.Trim(raw,"[]");ids:=strings.Split(raw,",");if len(ids)>50{return "",nil,errors.New("Too many tags")}
@@ -158,7 +162,8 @@ func (a *app) list(w http.ResponseWriter,r *http.Request){
 func (a *app) serveImage(w http.ResponseWriter,r *http.Request){
  if !a.allowImage(w,r){return}
  key:=strings.TrimPrefix(r.URL.Path,"/");if !imageKey.MatchString(key){http.NotFound(w,r);return}
- var mime,id,ref string;if e:=a.db.QueryRow("SELECT i.content_type,i.backend_id,COALESCE(o.ref,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&mime,&id,&ref);e!=nil{http.NotFound(w,r);return}
+ var mime,id,ref string;if e:=a.db.QueryRow("SELECT i.content_type,i.backend_id,COALESCE(o.ref,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key)",key).Scan(&mime,&id,&ref);e!=nil{http.NotFound(w,r);return}
+ if mime=="image/svg+xml"{w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'none'; sandbox");w.Header().Set("X-Content-Type-Options","nosniff")}
  if id!="local"{b,e:=a.backend(id);if e!=nil{fail(w,503,"UNAVAILABLE","Storage unavailable");return};b.serve(w,r,key,mime,ref);return}
  f,e:=os.Open(a.imagePath(key));if e!=nil{http.NotFound(w,r);return};defer f.Close()
  st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular(){http.NotFound(w,r);return}
@@ -195,17 +200,17 @@ func (a *app) delete(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,true,false,false);if u==nil{return}
  var b struct{Key string;Keys []string}
  if r.URL.Query().Get("key")!=""{b.Key=r.URL.Query().Get("key")}else if !readJSON(w,r,&b){return}
- if r.Method=="DELETE"{status,code:=a.deleteOne(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true});return}
+ if r.Method=="DELETE"{status,code:=a.removeImage(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true});return}
  if len(b.Keys)==0||len(b.Keys)>100{bad(w,"Invalid batch");return}
- deleted:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.deleteOne(u,key);if status==200{deleted=append(deleted,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
+ deleted:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.removeImage(u,key);if status==200{deleted=append(deleted,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
  status:=200;if len(deleted)==0&&len(failed)>0{status=400};jsonOut(w,status,M{"success":len(failed)==0,"deleted":deleted,"failed":failed})
 }
 
 func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
  if !a.allowImage(w,r){return}
  key:=strings.TrimPrefix(r.URL.Path,"/thumb/");if !imageKey.MatchString(key){http.NotFound(w,r);return}
- var id,ref,at string;var size int64;if e:=a.db.QueryRow("SELECT i.backend_id,COALESCE(o.ref,''),i.uploaded_at,i.size FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&id,&ref,&at,&size);e!=nil{http.NotFound(w,r);return}
- cache:=filepath.Join(a.dir,"thumbnails",digest(fmt.Sprintf("%s:%s:%s:%d",key,id,at,size))+".jpg")
+ var id,ref,at,hash,mime string;var size int64;if e:=a.db.QueryRow("SELECT i.backend_id,COALESCE(o.ref,''),i.uploaded_at,i.size,COALESCE(d.sha256,''),i.content_type FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key LEFT JOIN image_details d ON d.image_key=i.key WHERE i.key=? AND NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key)",key).Scan(&id,&ref,&at,&size,&hash,&mime);e!=nil{http.NotFound(w,r);return}
+ cache:=filepath.Join(a.dir,"thumbnails",digest(fmt.Sprintf("v2:%s:%s:%s:%d:%s",key,id,at,size,hash))+".jpg")
  if serveThumb(w,r,cache){return}
  select{case a.uploadSlots<-struct{}{}:defer func(){<-a.uploadSlots}();default:fail(w,429,"RATE_LIMIT","Image processor busy");return}
  b,e:=a.backend(id);if e!=nil{fail(w,503,"UNAVAILABLE","Storage unavailable");return}
@@ -213,10 +218,10 @@ func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
  if b.Type=="local"{input,e=os.Open(a.imagePath(key))}else{input,e=b.open(r.Context(),key,ref)}
  if e!=nil{http.NotFound(w,r);return};defer input.Close()
  data,e:=io.ReadAll(io.LimitReader(input,maxFile+1));if e!=nil||int64(len(data))>maxFile{bad(w,"Invalid image");return}
- cfg,_,e:=image.DecodeConfig(bytes.NewReader(data));if e!=nil||cfg.Height<=0||cfg.Width<=0||int64(cfg.Width)>16_000_000/int64(cfg.Height){bad(w,"Invalid image");return}
- img,_,e:=image.Decode(bytes.NewReader(data));if e!=nil{bad(w,"Invalid image");return}
- width,height:=cfg.Width,cfg.Height;if width>480||height>480{if width>=height{height=max(1,height*480/width);width=480}else{width=max(1,width*480/height);height=480}}
- dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Src,nil)
+ if mime=="image/svg+xml"{http.NotFound(w,r);return}
+ img,e:=decodeRaster(data,mime);if e!=nil{bad(w,"Invalid image");return}
+ width,height:=img.Bounds().Dx(),img.Bounds().Dy();if width>480||height>480{if width>=height{height=max(1,height*480/width);width=480}else{width=max(1,width*480/height);height=480}}
+ dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.Draw(dst,dst.Bounds(),&image.Uniform{C:color.White},image.Point{},draw.Src);xdraw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Over,nil)
  var encoded bytes.Buffer;if e=jpeg.Encode(&encoded,dst,&jpeg.Options{Quality:80});e!=nil{internal(w,e);return}
  a.saveThumb(cache,encoded.Bytes())
  w.Header().Set("Content-Type","image/jpeg");imageCache(w);http.ServeContent(w,r,"thumbnail.jpg",time.Time{},bytes.NewReader(encoded.Bytes()))

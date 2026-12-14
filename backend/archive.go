@@ -21,7 +21,7 @@ const archiveEntries=100000
 type archiveHeader struct{ FormatVersion int; AppVersion,CreatedAt string; ImageCount int; ImageBytes int64 }
 type archiveImage struct{ Key,Username,Name,Mime,At,Source,Hash string; Size int64 }
 type archiveObject struct{ archiveImage; BackendID,Ref string; UserID int64 }
-type restoredObject struct{ archiveImage; path string }
+type restoredObject struct{ archiveImage; path string; width,height int }
 type cancelReader struct{ctx context.Context; r io.Reader}
 func(c cancelReader)Read(p []byte)(int,error){if e:=c.ctx.Err();e!=nil{return 0,e};return c.r.Read(p)}
 func (a *app) objects(ctx context.Context,backendID string)([]archiveObject,error){
@@ -84,7 +84,7 @@ func (a *app) readArchive(ctx context.Context,path string,visit func(archiveImag
   if e=readJSONEntry(tr,h,"metadata.json",&v);e!=nil{return manifest,e}
   if !imageKey.MatchString(v.Key)||seen[v.Key]||v.Size<=0||v.Size>maxFile||len(v.Hash)!=64||len(v.Name)>1024||!usernamePattern.MatchString(v.Username)||(v.Source!="api"&&v.Source!="web"){return manifest,errors.New("Invalid image metadata")}
   if _,e=hex.DecodeString(v.Hash);e!=nil{return manifest,e};if _,e=time.Parse(time.RFC3339Nano,v.At);e!=nil{return manifest,e}
-  ext:=map[string]string{"image/jpeg":".jpg","image/png":".png","image/gif":".gif","image/webp":".webp"}[v.Mime];if ext==""||!strings.HasSuffix(v.Key,ext){return manifest,errors.New("Invalid image MIME")}
+  ext:=map[string]string{"image/jpeg":".jpg","image/png":".png","image/gif":".gif","image/webp":".webp","image/svg+xml":".svg","image/x-icon":".ico"}[v.Mime];if ext==""||!strings.HasSuffix(v.Key,ext){return manifest,errors.New("Invalid image MIME")}
   seen[v.Key]=true;size+=v.Size;if size>archiveLimit{return manifest,errors.New("Archive size exceeds limit")}
   h,e=tr.Next();if e!=nil{return manifest,e};if h.Typeflag!=tar.TypeReg||h.Name!=v.Key||h.Size!=v.Size{return manifest,errors.New("Invalid image entry")}
   hash:=sha256.New();if e=visit(v,io.TeeReader(tr,hash));e!=nil{return manifest,e}
@@ -145,7 +145,7 @@ func (a *app) restoreArchive(ctx context.Context,id,path,mode string)error{
   f,e:=a.stage(in,v.Name);if e!=nil{return e};defer os.Remove(f.path)
   if f.mime!=v.Mime||f.size!=v.Size{return errors.New("Image content mismatch")}
   dest:=filepath.Join(dir,fmt.Sprint(total));if e=os.Rename(f.path,dest);e!=nil{return e}
-  items=append(items,restoredObject{archiveImage:v,path:dest});bytesNeeded+=v.Size;return nil
+  items=append(items,restoredObject{archiveImage:v,path:dest,width:f.width,height:f.height});bytesNeeded+=v.Size;return nil
  });if e!=nil{return e}
  b,e:=a.backend("local");if e!=nil{return e};if b.Quota.Valid{var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id='local'").Scan(&used);e!=nil{return e};if used>b.Quota.Int64||bytesNeeded>b.Quota.Int64-used{return errors.New("Local quota exceeded")}}
  if e=a.progress(id,0,len(items),"Validated archive; restoring local images");e!=nil{return e}
@@ -156,6 +156,7 @@ func (a *app) restoreArchive(ctx context.Context,id,path,mode string)error{
   dest:=a.imagePath(v.Key);if e=os.MkdirAll(filepath.Dir(dest),0700);e!=nil{return e}
   if e=os.Link(v.path,dest);e!=nil{return e};installed=append(installed,dest)
   if _,e=tx.Exec("INSERT INTO images(key,user_id,original_name,content_type,size,uploaded_at,source,backend_id) VALUES(?,?,?,?,?,?,?,'local')",v.Key,owners[v.Username],v.Name,v.Mime,v.Size,v.At,v.Source);e!=nil{return e}
+  if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?)",v.Key,v.Hash,v.width,v.height);e!=nil{return e}
  }
  if e=ctx.Err();e!=nil{return e};if e=tx.Commit();e!=nil{return e};committed=true
  _=a.progress(id,len(items),len(items),"Restored images");return nil

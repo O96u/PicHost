@@ -16,12 +16,12 @@ func (a *app) setRetention(id int64,days int)error{_,e:=a.db.Exec(retentionSQL,i
 func (a *app) cleanupExpired(ctx context.Context)int{
  if !a.storageMu.TryLock(){return 0};defer a.storageMu.Unlock()
  // Only images uploaded after a policy was enabled can expire.
- rows,e:=a.db.QueryContext(ctx,"SELECT i.key,i.user_id FROM images i JOIN users u ON u.id=i.user_id WHERE EXISTS(SELECT 1 FROM retention_policies p WHERE (p.user_id=i.user_id OR (p.user_id=0 AND u.role='admin')) AND p.days>0 AND julianday(i.uploaded_at)>=julianday(p.enabled_at) AND julianday('now')-julianday(i.uploaded_at)>=p.days) ORDER BY i.uploaded_at LIMIT 100")
+ rows,e:=a.db.QueryContext(ctx,"SELECT i.key,i.user_id FROM images i JOIN users u ON u.id=i.user_id WHERE NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key) AND (EXISTS(SELECT 1 FROM image_details d WHERE d.image_key=i.key AND d.expires_at!='' AND julianday(d.expires_at)<=julianday('now')) OR EXISTS(SELECT 1 FROM retention_policies p WHERE (p.user_id=i.user_id OR (p.user_id=0 AND u.role='admin')) AND p.days>0 AND julianday(i.uploaded_at)>=julianday(p.enabled_at) AND julianday('now')-julianday(i.uploaded_at)>=p.days)) ORDER BY i.uploaded_at LIMIT 100")
  if e!=nil{slog.Error("retention query failed","error",e);return 0}
  type candidate struct{key string;owner int64};items:=[]candidate{}
  for rows.Next(){var v candidate;if e=rows.Scan(&v.key,&v.owner);e!=nil{rows.Close();return 0};items=append(items,v)}
  e=rows.Err();rows.Close();if e!=nil{return 0}
- count:=0;for _,v:=range items{if ctx.Err()!=nil{break};if n,_:=a.deleteOneLocked(&user{ID:v.owner,Role:"user"},v.key);n==200{count++}}
+ count:=0;for _,v:=range items{if ctx.Err()!=nil{break};if n,_:=a.removeImageLocked(&user{ID:v.owner,Role:"user"},v.key);n==200{count++}}
  return count
 }
 func serveThumb(w http.ResponseWriter,r *http.Request,path string)bool{
@@ -51,6 +51,7 @@ func (a *app) maintenance(ctx context.Context){
  tick:=time.NewTicker(time.Hour);defer tick.Stop()
  for{
   if ctx.Err()!=nil{return}
+  a.purgeExpiredTrash(ctx)
   n:=a.cleanupExpired(ctx);if n>0{slog.Info("expired images removed","count",n)}
   a.thumbMu.Lock();a.pruneThumbsLocked();a.thumbMu.Unlock()
   if days:=a.intSetting("logRetentionDays",30);days>0{_,e:=a.db.Exec("DELETE FROM activity_logs WHERE id IN (SELECT id FROM activity_logs WHERE created_at<? ORDER BY id LIMIT 1000)",time.Now().UTC().AddDate(0,0,-days).Format("2006-01-02T15:04:05.000Z"));if e!=nil{slog.Error("log cleanup failed","error",e)}}

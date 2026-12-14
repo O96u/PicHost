@@ -17,8 +17,10 @@ var configInts=map[string][3]int{
  "loginRateMax":{1,100,10},
  "loginRateWindowMinutes":{1,1440,15},
  "logRetentionDays":{0,3650,30},
+ "trashRetentionDays":{1,365,7},
+ "webpQuality":{1,100,80},
 }
-const defaultMimes="image/jpeg,image/png,image/gif,image/webp"
+const defaultMimes="image/jpeg,image/png,image/gif,image/webp,image/svg+xml,image/x-icon"
 var hostLabel=regexp.MustCompile("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
 func validHostname(h string)bool{
  if net.ParseIP(h)!=nil{return true}
@@ -63,13 +65,15 @@ func(a *app) applyConfig(b M)error{
    }
   case "domainSeparation":x,ok:=v.(bool);if !ok{return errors.New("Invalid domain separation setting")};sep=x;changes[k]=strconv.FormatBool(x)
   case "allowedMimeTypes":x,e:=normalizedMimes(v);if e!=nil{return e};changes[k]=x
-  case "preserveOriginalUpload":if x,ok:=v.(bool);!ok||!x{return errors.New("Image conversion is not implemented")}
+  case "deduplicateImages","stripEXIF","trashEnabled":x,ok:=v.(bool);if !ok{return errors.New("Invalid boolean setting")};changes[k]=strconv.FormatBool(x)
+  case "preserveOriginalUpload":x,ok:=v.(bool);if !ok{return errors.New("Invalid upload setting")};if x{changes["compressionMode"]="original"}else{changes["compressionMode"]="smart"}
+  case "compressionMode":x,ok:=v.(string);if !ok||(x!="original"&&x!="webp"&&x!="smart"){return errors.New("Invalid compression mode")};changes[k]=x
   case "storageUseDatePath":if x,ok:=v.(bool);!ok||!x{return errors.New("Only date-based image paths are currently supported")}
   case "hideFolderInUrl":if x,ok:=v.(bool);!ok||x{return errors.New("Hidden folder URLs are not implemented")}
-  case "webpQuality":if x,ok:=v.(float64);!ok||x!=80{return errors.New("WebP encoding is not implemented")}
   default:return errors.New("Unsupported settings field: "+k)
   }
  }
+ if _,ok:=b["compressionMode"];ok{changes["compressionMode"]=b["compressionMode"].(string)}
  if e:=validateDomains(site,img,sep);e!=nil{return e}
  if method!="slider"&&method!="turnstile"&&method!="cap"{return errors.New("Invalid verification method")}
  if method=="turnstile"&&(tsSite==""||tsSecret==""){return errors.New("Turnstile site key and secret required")}
@@ -86,5 +90,6 @@ func(a *app) fillConfig(r *http.Request,m M){
  for _,k:=range []string{"turnstileSecretKey","capSecret"}{if a.secretSetting(k)!=""{m[k]="********"}else{m[k]=""}}
  m["siteBaseUrlConfigured"]=m["siteBaseUrl"];m["imageBaseUrlConfigured"]=m["imageBaseUrl"];m["effectiveSiteBaseUrl"]=a.origin(r);m["effectiveImageBaseUrl"]=a.imageOrigin(r)
  m["domainSeparation"]=a.setting("domainSeparation","false")=="true";m["loginVerificationMethod"]=a.setting("loginVerificationMethod","slider");m["allowedMimeTypes"]=strings.Split(a.setting("allowedMimeTypes",defaultMimes),",")
- m["env"]=M{"webpQuality":80,"refererConfigured":m["allowedRefererHosts"]!="","siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}
+ m["compressionMode"]=a.setting("compressionMode","original");m["preserveOriginalUpload"]=m["compressionMode"]=="original";m["deduplicateImages"]=a.setting("deduplicateImages","true")=="true";m["stripEXIF"]=a.setting("stripEXIF","false")=="true";m["trashEnabled"]=a.setting("trashEnabled","true")=="true"
+ m["env"]=M{"webpQuality":a.intSetting("webpQuality",80),"refererConfigured":m["allowedRefererHosts"]!="","siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}
 }
