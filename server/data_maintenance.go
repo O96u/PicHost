@@ -2,6 +2,9 @@ package main
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/hex"
+ "fmt"
  "database/sql"
  "encoding/json"
  "errors"
@@ -14,6 +17,7 @@ import (
  "time"
  "github.com/aws/aws-sdk-go-v2/aws"
  "github.com/aws/aws-sdk-go-v2/service/s3"
+ "github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 func(a *app) saveReport(id string,m M)error{
  raw,e:=json.Marshal(m);if e!=nil{return e}
@@ -62,8 +66,12 @@ func(a *app) databaseCheckAPI(w http.ResponseWriter,r *http.Request){
 }
 func(a *app) scheduledBackup(ctx context.Context){
  hours:=a.intSetting("backupIntervalHours",0);if hours==0||!a.initialized()||ctx.Err()!=nil{return}
- var last string;_ = a.db.QueryRow("SELECT COALESCE(MAX(created_at),'') FROM backup_jobs WHERE type='full_export' AND json_extract(payload,'$.scheduled')=1").Scan(&last)
- at,_:=time.Parse(time.RFC3339Nano,last);if time.Since(at)<time.Duration(hours)*time.Hour{return}
+ var last,status string
+ e:=a.db.QueryRow("SELECT created_at,status FROM backup_jobs WHERE type='full_export' AND json_extract(payload,'$.scheduled')=1 ORDER BY created_at DESC,id DESC LIMIT 1").Scan(&last,&status)
+ if e!=nil&&e!=sql.ErrNoRows{return}
+ at,_:=time.Parse(time.RFC3339Nano,last);interval:=time.Duration(hours)*time.Hour
+ if status=="failed"{interval=min(interval,15*time.Minute)}
+ if status=="running"||status=="pending"||time.Since(at)<interval{return}
  _,_=a.startJob("full_export",M{"scope":"images-and-index","scheduled":true},func(ctx context.Context,id string)error{
   if e:=a.exportArchive(ctx,id);e!=nil{return e};return a.pruneScheduledBackups(id)
  })
@@ -77,8 +85,8 @@ func(a *app) pruneScheduledBackups(current string)error{
  for i,v:=range items{
   if v.id==current||i==0||!archivePattern.MatchString(v.name){continue};at,_:=time.Parse(time.RFC3339Nano,v.at)
   if i<keep&&(days==0||time.Since(at)<time.Duration(days)*24*time.Hour){continue}
-  // Never remove an archive referenced by a restore job, even a failed one.
-  var n int;if e=a.db.QueryRow("SELECT COUNT(*) FROM backup_jobs WHERE type='full_restore' AND json_extract(payload,'$.archiveName')=?",v.name).Scan(&n);e!=nil{return e};if n!=0{continue}
+  // Only an active restore needs to pin the archive. Historical rows are not a retention lock.
+  var n int;if e=a.db.QueryRow("SELECT COUNT(*) FROM backup_jobs WHERE type='full_restore' AND status IN ('pending','running') AND json_extract(payload,'$.archiveName')=?",v.name).Scan(&n);e!=nil{return e};if n!=0{continue}
   if e=os.Remove(filepath.Join(a.dir,"backups",v.name));e!=nil&&!os.IsNotExist(e){return e}
   if _,e=a.db.Exec("UPDATE backup_jobs SET archive='' WHERE id=?",v.id);e!=nil{return e}
  };return nil
@@ -93,11 +101,43 @@ func(a *app) copyBackupToS3(ctx context.Context,id,name,backendID string)error{
  if !archivePattern.MatchString(name)||!strings.HasSuffix(name,".age"){return errors.New("Invalid encrypted archive")}
  b,e:=a.backend(backendID);if e!=nil||!b.Enabled||b.Type!="s3"{return errors.New("S3 backend unavailable")}
  f,e:=os.Open(filepath.Join(a.dir,"backups",name));if e!=nil{return e};defer f.Close()
- st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular()||st.Size()<=0||st.Size()>5_000_000_000{return errors.New("Archive exceeds single-object upload limit")}
+ st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular()||st.Size()<=0||st.Size()>archiveLimit+(1<<30){return errors.New("Invalid archive size")}
  key:=b.objectKey("pichost-backups/"+name)
- _,e=b.s3client().PutObject(ctx,&s3.PutObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(key),Body:f,ContentLength:aws.Int64(st.Size()),ContentType:aws.String("application/octet-stream"),IfNoneMatch:aws.String("*")});if e!=nil{return e}
- return a.saveReport(id,M{"backendId":b.ID,"objectKey":key,"bytes":st.Size()})
+ c:=b.s3client();bucket:=aws.String(b.Config.Bucket);object:=aws.String(key)
+ const partSize int64=8<<20
+ total:=int((st.Size()+partSize-1)/partSize)
+ hash:=sha256.New()
+ // Multipart supports large archives and bounds each request to a small part.
+ if st.Size()<=partSize{
+  if _,e=io.Copy(hash,cancelReader{ctx,f});e!=nil{return e};if _,e=f.Seek(0,io.SeekStart);e!=nil{return e}
+  _,e=c.PutObject(ctx,&s3.PutObjectInput{Bucket:bucket,Key:object,Body:f,ContentLength:aws.Int64(st.Size()),ContentType:aws.String("application/octet-stream"),IfNoneMatch:aws.String("*")});if e!=nil{return e}
+ }else{
+  out,e:=c.CreateMultipartUpload(ctx,&s3.CreateMultipartUploadInput{Bucket:bucket,Key:object,ContentType:aws.String("application/octet-stream")});if e!=nil{return e};if out.UploadId==nil{return errors.New("Missing multipart upload ID")}
+  complete:=false
+  defer func(){if !complete{cleanup,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel();_,_=c.AbortMultipartUpload(cleanup,&s3.AbortMultipartUploadInput{Bucket:bucket,Key:object,UploadId:out.UploadId})}}()
+  parts:=make([]types.CompletedPart,0,total)
+  for i:=0;i<total;i++{
+   if e=ctx.Err();e!=nil{return e};offset:=int64(i)*partSize;n:=min(partSize,st.Size()-offset)
+   if _,e=io.Copy(hash,cancelReader{ctx,io.NewSectionReader(f,offset,n)});e!=nil{return e}
+   part,e:=c.UploadPart(ctx,&s3.UploadPartInput{Bucket:bucket,Key:object,UploadId:out.UploadId,PartNumber:aws.Int32(int32(i+1)),Body:io.NewSectionReader(f,offset,n),ContentLength:aws.Int64(n)});if e!=nil{return e}
+   if part.ETag==nil{return errors.New("Missing part ETag")}
+   parts=append(parts,types.CompletedPart{ETag:part.ETag,PartNumber:aws.Int32(int32(i+1))})
+   if e=a.progress(id,i+1,total*2,"Uploading encrypted backup");e!=nil{return e}
+  }
+  _,e=c.CompleteMultipartUpload(ctx,&s3.CompleteMultipartUploadInput{Bucket:bucket,Key:object,UploadId:out.UploadId,IfNoneMatch:aws.String("*"),MultipartUpload:&types.CompletedMultipartUpload{Parts:parts}});if e!=nil{return e};complete=true
+ }
+ // Verify the actual remote bytes in bounded range requests, not just the ETag.
+ expected:=hex.EncodeToString(hash.Sum(nil));remoteHash:=sha256.New()
+ for i:=0;i<total;i++{
+  offset:=int64(i)*partSize;n:=min(partSize,st.Size()-offset)
+  out,e:=c.GetObject(ctx,&s3.GetObjectInput{Bucket:bucket,Key:object,Range:aws.String(fmt.Sprintf("bytes=%d-%d",offset,offset+n-1))});if e!=nil{return e}
+  count,e:=io.Copy(remoteHash,io.LimitReader(cancelReader{ctx,out.Body},n+1));out.Body.Close();if e!=nil||count!=n{return errors.New("Remote backup verification read failed")}
+  if e=a.progress(id,total+i+1,total*2,"Verifying encrypted backup");e!=nil{return e}
+ }
+ if hex.EncodeToString(remoteHash.Sum(nil))!=expected{return errors.New("Remote backup checksum mismatch")}
+ return a.saveReport(id,M{"backendId":b.ID,"objectKey":key,"bytes":st.Size(),"sha256":expected,"verified":true})
 }
+
 func(a *app) retryRemoteDeletes(ctx context.Context,limit int)(int,int,error){
  rows,e:=a.db.QueryContext(ctx,"SELECT key,backend_id,ref FROM pending_remote_deletes ORDER BY rowid LIMIT ?",limit);if e!=nil{return 0,0,e}
  type item struct{key,id,ref string};items:=[]item{}

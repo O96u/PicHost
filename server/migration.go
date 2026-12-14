@@ -38,6 +38,7 @@ func (a *app) jobRetry(w http.ResponseWriter,r *http.Request){
   var b syncInput;if e=json.Unmarshal([]byte(old.Payload),&b);e!=nil{bad(w,"Invalid migration payload");return};fn=func(ctx context.Context,id string)error{return a.runSync(ctx,id,b)}
  case "full_export":
   if p["scope"]!="images-and-index"{bad(w,"Start a new encrypted backup with its password");return};fn=a.exportArchive
+  if p["scheduled"]==true{fn=func(ctx context.Context,id string)error{if e:=a.exportArchive(ctx,id);e!=nil{return e};return a.pruneScheduledBackups(id)}}
  case "full_restore":
   name,_:=p["archiveName"].(string);mode,_:=p["conflictMode"].(string)
   if !archivePattern.MatchString(name)||(mode!="skip"&&mode!="overwrite")||p["scope"]!="images-and-index"{bad(w,"Invalid restore payload");return}

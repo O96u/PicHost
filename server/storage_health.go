@@ -2,6 +2,7 @@ package main
 import (
  "context"
  "database/sql"
+ "encoding/json"
  "net/http"
  "os"
  "syscall"
@@ -62,3 +63,5 @@ func(a *app) storageTemplates(w http.ResponseWriter,r *http.Request){
   {"id":"minio","name":"MinIO","type":"s3","config":M{"endpoint":"https://minio.example.com","region":"us-east-1","forcePathStyle":true}},
  }})
 }
+
+func(a *app) storageVerification(id string)any{var raw string;if e:=a.db.QueryRow("SELECT result FROM storage_verification WHERE backend_id=?",id).Scan(&raw);e!=nil{return nil};var result M;if json.Unmarshal([]byte(raw),&result)!=nil{return nil};return result}

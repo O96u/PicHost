@@ -126,6 +126,7 @@ func(a *app) sitePreviewAPI(w http.ResponseWriter,r *http.Request){
  var b struct{ArchiveName,Password string};if !readJSON(w,r,&b){return}
  if !archivePattern.MatchString(b.ArchiveName)||!strings.HasSuffix(b.ArchiveName,".age")||!backupPassword(b.Password){bad(w,"Invalid encrypted archive input");return}
  if !a.storageMu.TryLock(){fail(w,409,"CONFLICT","Storage busy");return};defer a.storageMu.Unlock()
+ _ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2*time.Hour))
  m,s,e:=readSite(r.Context(),filepath.Join(a.dir,"backups",b.ArchiveName),b.Password,func(archiveImage,[]byte)error{return nil});if e!=nil{bad(w,"Site backup validation failed");return}
  jsonOut(w,200,M{"preview":M{"scope":"encrypted-site","formatVersion":m.FormatVersion,"imageCount":m.ImageCount,"imageBytes":m.ImageBytes,"userCount":len(s.Tables["users"]),"tagCount":len(s.Tables["tags"]),"createdAt":m.CreatedAt,"restoreMode":"offline-new-directory","targetBackendId":"local"}})
 }

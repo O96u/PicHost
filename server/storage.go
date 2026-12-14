@@ -70,7 +70,7 @@ func (a *app) storageInfo(w http.ResponseWriter,r *http.Request){
   capacity:=a.capacity(b,used)
   var quota any;if b.Quota.Valid{quota=b.Quota.Int64}
   mask:=M{};if b.Secret.AccessKeyID!=""{mask["accessKeyId"]="********"};if b.Secret.SecretAccessKey!=""{mask["secretAccessKey"]="********"};if b.Secret.BotToken!=""{mask["botToken"]="********"}
-  out=append(out,M{"id":b.ID,"name":b.Name,"type":b.Type,"config":b.Config,"secretsMasked":mask,"quotaBytes":quota,"enabled":b.Enabled,"isDefault":b.ID==active,"sortOrder":0,"servingMode":b.Mode,"publicUrl":b.PublicURL,"usage":M{"count":count,"bytes":used},"capacity":capacity,"health":a.health(b.ID)})
+  out=append(out,M{"id":b.ID,"name":b.Name,"type":b.Type,"config":b.Config,"secretsMasked":mask,"quotaBytes":quota,"enabled":b.Enabled,"isDefault":b.ID==active,"sortOrder":0,"servingMode":b.Mode,"publicUrl":b.PublicURL,"usage":M{"count":count,"bytes":used},"capacity":capacity,"health":a.health(b.ID),"verification":a.storageVerification(b.ID)})
  }
  jsonOut(w,200,M{"backends":out,"activeBackendId":active,"envOverride":false})
 }
@@ -103,6 +103,7 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("INSERT INTO storage_backends("+backendCols+") VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,config=excluded.config,secret=excluded.secret,quota=excluded.quota,enabled=excluded.enabled,serving_mode=excluded.serving_mode,public_url=excluded.public_url",b.ID,b.Name,b.Type,string(c),sealed,b.Quota,b.Enabled,b.Mode,b.PublicURL);e!=nil{internal(w,e);return}
  if makeDefault{if _,e=tx.Exec("UPDATE settings SET value=? WHERE key='default_backend'",b.ID);e!=nil{internal(w,e);return}}
+ if _,e=tx.Exec("DELETE FROM storage_verification WHERE backend_id=?",b.ID);e!=nil{internal(w,e);return}
  if _,e=tx.Exec("DELETE FROM storage_health WHERE backend_id=?",b.ID);e!=nil{internal(w,e);return}
  if e=tx.Commit();e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"id":b.ID})
 }

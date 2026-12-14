@@ -36,6 +36,7 @@ export interface StorageBackendItem {
   isDefault: boolean
   usage: { count: number, bytes: number }
   capacity: StorageCapacity
+  verification?: { ok: boolean, message: string, checkedAt: string, checks: Record<string, boolean> } | null
   health?: { status: 'healthy' | 'unhealthy' | 'unknown', latencyMs: number | null, checkedAt: string | null }
 }
 

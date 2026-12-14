@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS storage_backends(id TEXT PRIMARY KEY,name TEXT NOT NULL,type TEXT NOT NULL,config TEXT NOT NULL,secret TEXT NOT NULL,quota INTEGER,enabled INTEGER NOT NULL DEFAULT 1,serving_mode TEXT NOT NULL DEFAULT 'proxy',public_url TEXT NOT NULL DEFAULT '');
 INSERT OR IGNORE INTO storage_backends(id,name,type,config,secret) VALUES('local','Local','local','{}','{}');
 INSERT OR IGNORE INTO settings(key,value) VALUES('default_backend','local');
+CREATE TABLE IF NOT EXISTS storage_verification(backend_id TEXT PRIMARY KEY REFERENCES storage_backends(id) ON DELETE CASCADE,result TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS storage_health(backend_id TEXT PRIMARY KEY REFERENCES storage_backends(id) ON DELETE CASCADE,ok INTEGER NOT NULL,latency_ms INTEGER NOT NULL,checked_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),original_name TEXT NOT NULL,content_type TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,source TEXT NOT NULL CHECK(source IN ('web','api')),backend_id TEXT NOT NULL DEFAULT 'local');
 CREATE TABLE IF NOT EXISTS image_details(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,sha256 TEXT NOT NULL DEFAULT '',width INTEGER NOT NULL DEFAULT 0,height INTEGER NOT NULL DEFAULT 0,display_name TEXT NOT NULL DEFAULT '',expires_at TEXT NOT NULL DEFAULT '');
