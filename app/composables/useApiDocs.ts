@@ -90,14 +90,14 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
   "success": true,
   "items": [
     {
-      "key": "images/2026/08/abc123.webp",
-      "url": "https://pic.example.com/abc123.webp",
+      "key": "images/2026/08/0123456789abcdef0123456789abcdef.webp",
+      "url": "https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp",
       "originalName": "demo.png",
       "contentType": "image/webp",
       "size": 12345,
       "uploadedAt": "2026-08-01T12:00:00.000Z",
-      "markdown": "![demo.png](https://pic.example.com/abc123.webp)",
-      "html": "<img src=\\"https://pic.example.com/abc123.webp\\" alt=\\"demo.png\\">"
+      "markdown": "![demo.png](https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp)",
+      "html": "<img src=\\"https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp\\" alt=\\"demo.png\\">"
     }
   ],
   "errors": []
@@ -139,14 +139,14 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
       responseExample: `{
   "items": [
     {
-      "key": "images/2026/08/abc123.webp",
-      "url": "https://pic.example.com/abc123.webp",
+      "key": "images/2026/08/0123456789abcdef0123456789abcdef.webp",
+      "url": "https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp",
       "originalName": "demo.png",
       "contentType": "image/webp",
       "size": 12345,
       "uploadedAt": "2026-08-01T12:00:00.000Z",
-      "markdown": "![demo.png](https://pic.example.com/abc123.webp)",
-      "html": "<img src=\\"https://pic.example.com/abc123.webp\\" alt=\\"demo.png\\">"
+      "markdown": "![demo.png](https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp)",
+      "html": "<img src=\\"https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp\\" alt=\\"demo.png\\">"
     }
   ],
   "total": 1,
@@ -283,7 +283,7 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
       responseExample: `{
   "result": "success",
   "code": 200,
-  "url": "https://pic.example.com/abc123.webp"
+  "url": "https://pic.example.com/images/2026/08/0123456789abcdef0123456789abcdef.webp"
 }`
     },
     {

@@ -1,14 +1,14 @@
-# PicHost v2 Go development build
+# PicHost v2 backend
 
-Status: alpha implementation, not a production release. Existing main v1 deployment and cloudflare branch are unaffected. Use a separate empty data directory. Never point this development build at a v1 data directory.
+Status: beta.1 development, not a production release. Legacy v1 source is on the v1 branch; the Cloudflare branch is separate. Use a separate empty data directory. Never point this development build at a v1 data directory.
 
 ## Run locally
 
 From the repository root:
 
-    docker compose -f docker-compose.go.yml up --build
+    docker compose up --build
 
-Open http://127.0.0.1:6893. For API-only development: cd backend; go mod tidy; go test -tags nodynamic ./...; go run -tags nodynamic .
+Open http://127.0.0.1:6893. For API-only development: cd backend; go mod download; go test -mod=readonly -tags nodynamic ./...; go run -mod=readonly -tags nodynamic .
 
 The frontend is generated as a Nuxt SPA and embedded into the Go binary. The runtime does not need Node.js. Docker runs as a non-root user. The local Go build contains a placeholder frontend until the actual SPA is generated.
 
@@ -22,7 +22,7 @@ Alpha.2 adds storage CRUD, per-image backend routing, S3 and Telegram adapters, 
 
 Alpha.3 adds authenticated persistent backup jobs, cancellation without releasing the storage lock early, restart interruption status, bounded tar.gz image-and-index archives with SHA-256, local restore with transactional index commit and file rollback, and checksum-verified per-image backend migration with retry. Archive limit 20 GiB and 100,000 images. Existing matching usernames are required; accounts, tags, settings, tokens and storage credentials are excluded. Restore always targets local and skips existing images; overwrite conflicts are rejected. This is NOT full-site disaster recovery. Migration is per-image atomic, not whole-job atomic; retries resume remaining source images. Source copies are retained by default. Cancellation cannot undo already committed images. Process crash recovery and remote orphan cleanup are not complete.
 
-Not implemented: full-site backup/restore, recovery of crash-interrupted file operations, complete settings and UI integration, OpenAPI, multi-platform FPK, v2 publish pipeline, dependency lockfile and full regression tests. Unsupported APIs return 501 rather than fake success. Some frontend screens are not yet usable. Do not replace the stable deployment until all gates pass.
+Historical alpha.3 limitations are superseded in part by alpha.7 and alpha.8 below. Beta.1 adds the dependency lock and release build pipeline. Full regression, real remote providers, native fnOS verification and online site restore remain pending. Unsupported API routes return 404. Do not replace the stable deployment until all gates pass.
 
 The v1 and v2 databases and backups are not compatible. The v1 branch retains the old code. No release tag or Docker latest publication is performed for this development build.
 

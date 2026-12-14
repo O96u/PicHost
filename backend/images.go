@@ -60,7 +60,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
  replyErr:=func(status int,code,msg string){if easy{jsonOut(w,status,M{"result":"failed","code":status,"message":msg})}else{fail(w,status,code,msg)}}
  if !a.rate("upload:"+a.ip(r),a.intSetting("uploadRateIpMax",60),time.Duration(a.intSetting("uploadRateWindowMinutes",15))*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}
  var u *user;source:="web"
- if !easy{if raw:=r.Header.Get("Auth-Token");raw!=""{u=a.token(raw,true);source="api";if u==nil{replyErr(401,"UNAUTHORIZED","Invalid token");return}}else{u=a.current(r)}}
+ if !easy{if raw:=r.Header.Get("Auth-Token");raw!=""{u=a.token(strings.TrimSpace(raw),true);source="api";if u==nil{replyErr(401,"UNAUTHORIZED","Invalid token");return}}else{u=a.current(r)}}
  select{case a.uploadSlots<-struct{}{}:defer func(){<-a.uploadSlots}();default:replyErr(429,"RATE_LIMIT","Upload capacity reached");return}
  limit:=int64(a.intSetting("uploadMaxFileSizeMb",10))<<20
  requestLimit:=limit*10+(1<<20)
@@ -83,7 +83,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
   }
   if e=part.Close();e!=nil{replyErr(400,"INVALID_REQUEST","Invalid multipart body");return}
  }
- if easy||u==nil&&token!=""{u=a.token(token,true);source="api";if u==nil{replyErr(401,"UNAUTHORIZED","Invalid token");return}}
+ if easy||r.Header.Get("Auth-Token")==""&&token!=""{u=a.token(token,true);source="api";if u==nil{replyErr(401,"UNAUTHORIZED","Invalid token");return}}
  if u==nil{replyErr(401,"UNAUTHORIZED","Authentication required");return}
  if fileCount==0{replyErr(400,"INVALID_REQUEST","No image received");return}
  if !a.rate("upload-user:"+strconv.FormatInt(u.ID,10),a.intSetting("uploadRateTokenMax",120),time.Duration(a.intSetting("uploadRateWindowMinutes",15))*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}

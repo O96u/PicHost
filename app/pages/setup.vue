@@ -262,7 +262,6 @@ async function performSubmit() {
           :disabled="!canSubmit"
         />
       </form>
-
     </div>
 
     <UModal
