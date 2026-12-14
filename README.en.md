@@ -2,7 +2,7 @@
 
 Lightweight self-hosted image hosting: Go + SQLite, Nuxt UI embedded into a single binary. Local disk, S3-compatible storage and Telegram.
 
-Current release: v2.0.0-beta.5 (preview). Legacy databases and backups are incompatible; back up before a fresh installation. See [v1](https://github.com/O96u/PicHost/tree/v1) for legacy documentation and [cloudflare](https://github.com/O96u/PicHost/tree/cloudflare) for the separate Workers implementation.
+Current release: v2.0.0-beta.5 (preview). Legacy migration is implemented in development, pending acceptance and release. See the [upgrade guide](docs-site/en/guide/legacy-upgrade.md). See [v1](https://github.com/O96u/PicHost/tree/v1) for legacy documentation and [cloudflare](https://github.com/O96u/PicHost/tree/cloudflare) for the separate Workers implementation.
 
 Features include drag/paste/batch uploads, original/WebP/smart processing, tags, gallery, trash, thumbnails, per-user quotas and one scoped API token per account, storage migration, image archives, encrypted site backups, domain separation and Referer filtering.
 
@@ -18,7 +18,7 @@ Build with Node 22, pnpm 10.34.10 and Go 1.27.5 (install pnpm once with `npm ins
 
 ## fnOS installation
 
-Download the developer-signed FPK for your device architecture (x86_64 or ARM64) from [Releases](https://github.com/O96u/PicHost/releases). In App Center, choose Manual installation, select the package and storage volume, enter administrator username, password, confirmation and port (default 6892), then open PicHost图床 on the desktop and sign in. Native execution requires neither Docker nor Node.js. Back up and uninstall incompatible legacy packages before fresh installation. Compatible upgrades preserve data and the selected port. [fnOS installation guide](docs-site/en/guide/fnos-deployment.md).
+Download the developer-signed FPK for your device architecture (x86_64 or ARM64) from [Releases](https://github.com/O96u/PicHost/releases). In App Center, choose Manual installation, select the package and storage volume, enter administrator username, password, confirmation and port (default 6892), then open PicHost图床 on the desktop and sign in. Native execution requires neither Docker nor Node.js. Back up legacy data and follow the [upgrade guide](docs-site/en/guide/legacy-upgrade.md). Compatible upgrades preserve data and the selected port. [fnOS installation guide](docs-site/en/guide/fnos-deployment.md).
 
 [Quick start](docs-site/en/guide/getting-started.md) · [Configuration](docs-site/en/guide/configuration.md) · [API](docs-site/en/guide/api.md) · [Storage](docs-site/en/guide/storage.md) · [Development](docs-site/en/guide/local-dev.md) · [Acceptance](packaging/ACCEPTANCE.md) · [中文](README.md)
 

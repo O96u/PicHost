@@ -169,6 +169,9 @@ func restoreSite(ctx context.Context,path,target,password string)error{
 }
 func offlineCommand(args []string)error{
  if len(args)>0&&args[0]=="init-admin"{return initAdminCommand(args)}
+ if len(args)==3&&args[0]=="migrate-legacy"{return migrateLegacy(context.Background(),args[1],args[2],false)}
+ if len(args)==3&&args[0]=="import-legacy"{return importLegacyArchive(context.Background(),args[1],args[2])}
+ if len(args)==2&&args[0]=="check-legacy-target"{if migratedCurrent(args[1]){return nil};return errors.New("not a completed legacy migration")}
  if len(args)!=3||args[0]!="restore-site"{return errors.New("Usage: pichost restore-site ARCHIVE NEW_DATA_DIRECTORY (password on stdin)")}
  raw,e:=bufio.NewReader(io.LimitReader(os.Stdin,258)).ReadString('\n');if e!=nil&&e!=io.EOF{return e};password:=strings.TrimRight(raw,"\r\n");if !backupPassword(password){return errors.New("Invalid backup password")}
  return restoreSite(context.Background(),args[1],args[2],password)

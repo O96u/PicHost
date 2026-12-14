@@ -1,0 +1,24 @@
+# Upgrade from an older release
+
+Migration in the development branch must pass automated and real-device acceptance before public release. Back up the entire old data directory and stop the legacy service first. Never run both versions against the same data.
+
+## Docker
+
+Keep the original /data mount. The new non-root image detects /data/pichost.db and writes converted data to /data-v2/current in the new persistent volume. Retain both mounts. The legacy mount may be read-only; if UID 10001 cannot read it, the migration fails instead of changing permissions or starting an empty site. LEGACY_DATA_DIR can explicitly select a source and DATA_DIR the destination volume. Existing conflicting databases are not overwritten.
+
+## fnOS
+
+The upgrade callback detects pichost.db in the package-private directory or its data child, after the old service is stopped. Unrecognized external Docker volumes require explicit offline migration; the package will not search the NAS or take over an old container. Real device layout and lifecycle still require verification.
+
+## Offline commands
+
+```sh
+./pichost migrate-legacy /path/to/old-data /path/to/new-data
+./pichost import-legacy /path/to/old.phost.tar.gz /path/to/new-data
+```
+
+Use one command with a nonexistent destination and writable parent. Then set DATA_DIR to that destination. Supports the v1.4.5 schema and format-1 site archives. Archive imports restore images locally and do not import old API tokens or remote storage configurations. The historical archive may contain sensitive data. Browser upload import is not implemented.
+
+## Verification and rollback
+
+Local files are copied and verified, account password compatibility and old links are retained, and successful legacy logins rehash passwords. Direct migration preserves personal tokens with upload-only scope; sessions, global tokens and automatic retention are not migrated. Remote configuration/references need live provider verification. The protected legacy snapshot and report are under backups/legacy/. The destination is published only after validation; the source remains intact. To roll back, stop the new service and use the original version with the original directory. New writes are not synchronized backwards.

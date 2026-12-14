@@ -47,6 +47,8 @@ def run(binary,count,out):
             try:
                 a.setup();a.create_user()
                 member=a.login("member")
+                a.api("POST","/api/tags",{"name":"archive-admin"})
+                a.api("POST","/api/tags",{"name":"archive-member"},cookie=member)
                 images,_=a.seed(count-10,tags=("archive-admin",))
                 extra,_=a.seed(10,start=count,cookie=member,tags=("archive-member",))
                 images.update(extra)

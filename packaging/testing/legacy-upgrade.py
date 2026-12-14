@@ -1,0 +1,104 @@
+"""Build real fixtures using the historical application; disposable Docker volumes only."""
+import json
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+from common import Server, PASSWORD, multipart, png, require, sha, save_report
+
+PORT=16894
+OLD="pichost-legacy-fixture"
+NEW="pichost-legacy-candidate"
+NAME="pichost-upgrade-validation"
+VOLUME="pichost-upgrade-validation-current"
+IMPORT="pichost-upgrade-validation-import"
+
+
+def docker(*args):
+    return subprocess.check_output(["docker",*args],text=True).strip()
+
+
+def client():
+    server=Server("/unused",Path("."),Path("."))
+    server.port=PORT
+    for _ in range(120):
+        try:
+            server.api("GET","/api/health")
+            return server
+        except (OSError,RuntimeError):
+            time.sleep(.5)
+    raise RuntimeError("service startup failed")
+
+
+def remove_container(out):
+    with (out/"container.log").open("a") as log:
+        subprocess.run(["docker","logs",NAME],stdout=log,stderr=log,check=False)
+    subprocess.run(["docker","rm","-f",NAME],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+
+def run():
+    out=Path("legacy-upgrade-results");out.mkdir(exist_ok=True)
+    report={"status":"failed","source_release":"v1.4.5","checks":{}}
+    try:
+        with tempfile.TemporaryDirectory(prefix="pichost-legacy-fixture-") as tmp:
+            root=Path(tmp);old=root/"data";old.mkdir(mode=0o755)
+            docker("volume","create",VOLUME);docker("volume","create",IMPORT)
+            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data",OLD)
+            a=client();a.cookie=a.session("/api/setup",{"username":"admin","password":PASSWORD})
+            a.api("PATCH","/api/settings",{"preserveOriginalUpload":True})
+            token=a.api("POST","/api/user/api-token/regenerate",{})["apiUploadToken"]
+            images={}
+            for i in range(5):
+                data=png(i)
+                body,ctype=multipart([("image",f"legacy-{i}.png","image/png",data)])
+                raw,_=a.raw("POST","/api/images/upload",body,{"Content-Type":ctype})
+                item=json.loads(raw)["items"][0]
+                path=urlsplit(item["url"]).path
+                require(sha(a.raw("GET",path,cookie="")[0])==sha(data),"legacy HTTP image bytes differ")
+                images[path]=sha(data)
+            j=a.job("/api/admin/backup/export")
+            archive=a.download(j)
+            require(len(archive)>0,"old backup empty")
+            archive_path=root/"old.phost.tar.gz";archive_path.write_bytes(archive)
+            docker("stop",NAME);remove_container(out)
+            # The old container ran as root. Grant fixture-only read access, never
+            # change permissions of real user data in the application.
+            subprocess.run(["sudo","chmod","-R","a+rX",str(old)],check=True)
+            before=sha((old/"pichost.db").read_bytes())
+            report["checks"]["real_old_fixture"]=True
+            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{old}:/data:ro","-v",f"{VOLUME}:/data-v2",NEW)
+            b=client()
+            require(b.api("GET","/api/auth/status")["initialized"],"upgraded service uninitialized")
+            b.cookie=b.login()
+            require(b.api("GET","/api/images/count")["total"]==len(images),"upgraded index count mismatch")
+            for path,digest in images.items():
+                require(sha(b.raw("GET",path,cookie="")[0])==digest,"legacy URL broke")
+            body,ctype=multipart([("image","token.png","image/png",png(100))])
+            raw,_=b.raw("POST","/api/images/upload",body,{"Content-Type":ctype,"Auth-Token":token},cookie="")
+            require(len(json.loads(raw)["items"])==1,"legacy upload token did not work")
+            report["checks"]["direct_upgrade_accounts_links_token"]=True
+            docker("restart",NAME);b=client();b.cookie=b.login()
+            require(b.api("GET","/api/images/count")["total"]==len(images)+1,"restart repeated migration")
+            docker("stop",NAME);remove_container(out)
+            require(sha((old/"pichost.db").read_bytes())==before,"source database modified")
+            report["checks"]["repeat_start_and_source_preserved"]=True
+            docker("run","--rm","-v",f"{archive_path}:/legacy.phost.tar.gz:ro","-v",f"{IMPORT}:/data-v2",NEW,
+                   "import-legacy","/legacy.phost.tar.gz","/data-v2/imported")
+            docker("run","-d","--name",NAME,"-p",f"127.0.0.1:{PORT}:6892","-v",f"{IMPORT}:/data-v2","-e","DATA_DIR=/data-v2/imported",NEW)
+            c=client();c.cookie=c.login()
+            require(c.api("GET","/api/images/count")["total"]==len(images),"historical archive count mismatch")
+            for path,digest in images.items():
+                require(sha(c.raw("GET",path,cookie="")[0])==digest,"historical archive URL broke")
+            report["checks"]["real_old_archive_import"]=True
+            report["images_verified"]=len(images)
+            report["status"]="passed"
+    finally:
+        remove_container(out)
+        for volume in (VOLUME,IMPORT):
+            subprocess.run(["docker","volume","rm",volume],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        save_report(out/"report.json",report)
+
+
+if __name__=="__main__":
+    run()

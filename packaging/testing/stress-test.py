@@ -24,6 +24,7 @@ def run(binary,profile,out):
             server.start()
             try:
                 server.setup()
+                server.api("POST","/api/tags",{"name":"stress"})
                 images,throttled=server.seed(count,tags=("stress",))
                 keys=list(images)
                 report["seed_throttled"]=throttled

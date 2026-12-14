@@ -20,13 +20,12 @@ import (
  "net/http"
  "os"
  "path/filepath"
- "regexp"
  "strconv"
  "strings"
  "time"
 )
 
-var imageKey=regexp.MustCompile("^images/[0-9]{4}/(0[1-9]|1[0-2])/[a-f0-9]{32}\\.(jpg|png|gif|webp|svg|ico)$")
+var imageKey=safeImageKey{}
 type imageRow struct {
  Key string; UserID int64; Name string; Mime string; Size int64; At string; Source string; Username string; BackendID string; BackendName string; BackendType string
 }

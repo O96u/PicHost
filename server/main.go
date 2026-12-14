@@ -261,6 +261,7 @@ func (a *app) handler()http.Handler{
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
+  r=a.rewriteLegacyImage(r)
   if !a.hostAllowed(w,r){return}
   if !a.sameOrigin(r){fail(w,403,"FORBIDDEN","Cross-origin request denied");return}
   m.ServeHTTP(w,r)
@@ -269,7 +270,8 @@ func (a *app) handler()http.Handler{
 func main(){
  if len(os.Args)>1{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
  dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data-v2"}
- a,e:=newApp(dir);if e!=nil{slog.Error("startup","error",e);os.Exit(1)};defer a.db.Close()
+ resolved,e:=startupDataDir(dir);if e!=nil{slog.Error("legacy migration preflight","error",e);os.Exit(1)}
+ a,e:=newApp(resolved);if e!=nil{slog.Error("startup","error",e);os.Exit(1)};defer a.db.Close()
  port:=os.Getenv("PORT");if port==""{port="6892"}
  s:=&http.Server{Addr:":"+port,Handler:a.handler(),ReadHeaderTimeout:10*time.Second,ReadTimeout:3*time.Minute,WriteTimeout:3*time.Minute,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
  ctx,stop:=signal.NotifyContext(context.Background(),syscall.SIGTERM,os.Interrupt);defer stop()

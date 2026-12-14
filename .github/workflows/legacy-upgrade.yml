@@ -1,0 +1,41 @@
+name: Legacy upgrade validation
+on:
+  push:
+    branches: [v2]
+    paths:
+      - 'server/**'
+      - 'Dockerfile'
+      - 'package.json'
+      - 'packaging/fnos/**'
+      - 'packaging/testing/**'
+      - '.github/workflows/legacy-upgrade.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  legacy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: acf81404d1069d76f5da45c79154677db140569a
+          path: baseline-v1
+          persist-credentials: false
+      - name: Build real old release and current native image
+        run: |
+          docker build -t pichost-legacy-fixture baseline-v1
+          mv baseline-v1 "$RUNNER_TEMP/pichost-legacy-source"
+          docker build -t pichost-legacy-candidate .
+      - name: Verify direct upgrade and historical backup import
+        run: python3 packaging/testing/legacy-upgrade.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legacy-upgrade-report
+          path: legacy-upgrade-results/
+          if-no-files-found: warn
+          retention-days: 14

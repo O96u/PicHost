@@ -2,7 +2,7 @@
 
 轻量、自托管图床。Go + SQLite 后端、Nuxt UI 前端，编译为一个独立二进制。支持本地磁盘、S3 兼容存储和 Telegram。
 
-> 当前发布为测试版本 `v2.0.0-beta.5`。旧版数据库及备份不兼容，迁移前请备份并全新安装。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
+> 当前发布为测试版本 `v2.0.0-beta.5`。已在开发分支接入旧版数据迁移，待验收后发行；现有测试包仍不可直接升级。详见 [旧版升级指南](docs-site/guide/legacy-upgrade.md)。旧版本见 [v1 分支](https://github.com/O96u/PicHost/tree/v1)，独立 Workers 版本见 [cloudflare 分支](https://github.com/O96u/PicHost/tree/cloudflare)。
 
 ## 功能
 
@@ -36,7 +36,7 @@ bash packaging/build-linux.sh
 
 从 [Releases](https://github.com/O96u/PicHost/releases) 下载适合设备架构的开发者签名 FPK（x86_64 或 ARM64）。进入应用中心 → 手动安装，选择 FPK 和安装存储空间，填写管理员账号、密码、确认密码及后台端口（默认 6892），安装完成后从桌面打开 PicHost图床并登录。原生运行无需 Docker 或 Node.js。
 
-已安装旧版请先备份并卸载；兼容版本升级会保留数据、账号和端口。详见 [飞牛安装指南](docs-site/guide/fnos-deployment.md)。
+旧版升级请先备份并参照 [迁移指南](docs-site/guide/legacy-upgrade.md)；兼容版本升级会保留数据、账号和端口。详见 [飞牛安装指南](docs-site/guide/fnos-deployment.md)。
 
 ## 文档
 

@@ -27,6 +27,7 @@ func passwordHash(p string)(string,error){
  salt:=randomToken(16);b,e:=scrypt.Key([]byte(p),[]byte(salt),32768,8,1,32);if e!=nil{return "",e};return salt+":"+hex.EncodeToString(b),nil
 }
 func verifyPassword(p,hash string)bool{
+ if strings.HasPrefix(hash,"scrypt$"){return verifyLegacyPassword(p,hash)}
  if !validPassword(p){return false};s,h,ok:=strings.Cut(hash,":");if !ok{return false}
  expected,e:=hex.DecodeString(h);if e!=nil||len(expected)!=32{return false}
  b,e:=scrypt.Key([]byte(p),[]byte(s),32768,8,1,32);return e==nil&&subtle.ConstantTimeCompare(b,expected)==1
@@ -86,6 +87,7 @@ func (a *app) login(w http.ResponseWriter,r *http.Request){
  e:=a.db.QueryRow("SELECT id,username,role,password_hash FROM users WHERE username=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",strings.TrimSpace(b.Username)).Scan(&u.ID,&u.Username,&u.Role,&hash)
  if e==sql.ErrNoRows||!verifyPassword(b.Password,hash){fail(w,401,"UNAUTHORIZED","Invalid credentials");return};if e!=nil{internal(w,e);return}
  a.storageMu.Lock();defer a.storageMu.Unlock();var fresh string;if e=a.db.QueryRow("SELECT password_hash FROM users WHERE id=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",u.ID).Scan(&fresh);e!=nil||fresh!=hash{fail(w,401,"UNAUTHORIZED","Credentials changed");return}
+ if legacyPasswordPattern.MatchString(hash){updated,err:=passwordHash(b.Password);if err!=nil{internal(w,err);return};if _,err=a.db.Exec("UPDATE users SET password_hash=? WHERE id=? AND password_hash=?",updated,u.ID,hash);err!=nil{internal(w,err);return}}
  if e=a.createSession(w,r,&u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
 }
 func (a *app) logout(w http.ResponseWriter,r *http.Request){

@@ -130,6 +130,35 @@ def configure(etc, var, target, action, selected, default=DEFAULT):
     print(f"PicHost 管理端口：{value}")
 
 
+def legacy_source(var):
+    candidates = []
+    for folder in (var, var / "data"):
+        database = folder / "pichost.db"
+        if folder.is_symlink() and folder != var:
+            raise ValueError("旧版数据目录不能为符号链接")
+        if database.is_symlink():
+            raise ValueError("旧版数据库不能为符号链接")
+        if database.is_file():
+            candidates.append(folder)
+    if len(candidates) > 1:
+        raise ValueError("发现多个旧版数据目录，请离线指定迁移来源")
+    return candidates[0] if candidates else None
+
+
+def migrate_old_installation(var, target):
+    source = legacy_source(var)
+    if source is None:
+        return False
+    data = var / "data-v2"
+    binary = str(target / "bin" / APP)
+    ensure_stopped(var, target)
+    args = ["check-legacy-target", str(data)] if data.exists() else ["migrate-legacy", str(source), str(data)]
+    result = subprocess.run([binary, *args], timeout=3600)
+    if result.returncode:
+        raise ValueError("旧版数据迁移失败或目标目录已存在；旧数据未删除，请检查日志并离线迁移")
+    return True
+
+
 def initialize_admin(var, target):
     data = var / "data-v2"
     if data.is_symlink() or (data.exists() and not data.is_dir()):
@@ -227,8 +256,15 @@ def main():
         return
     if action == "upgrade-preflight":
         old = os.environ.get("TRIM_OLD_APPVER", "")
+        if re.fullmatch(r"1\.[0-9]+\.[0-9]+", old):
+            if legacy_source(var) is None:
+                raise ValueError("未找到应用私有目录中的旧版数据库；旧 Docker 数据卷请先离线迁移，禁止空库覆盖升级")
+            if (var / "data-v2").exists():
+                raise ValueError("新版数据目录已存在，请先离线检查，禁止覆盖")
+            ensure_stopped(var, target)
+            return
         if not re.fullmatch(r"2\.[0-9]+\.[0-9]+(?:-[0-9]+|-(?:beta|rc)\.[0-9]+)?", old):
-            raise ValueError("旧版数据格式不兼容，请先备份并卸载，再全新安装")
+            raise ValueError("不支持的旧版本；请先备份并离线迁移")
         return
     if action == "uninstall":
         choice = os.environ.get("wizard_delete_data", "no")
@@ -252,8 +288,11 @@ def main():
         if action == "uninstall":
             purge(var, etc, target)
         elif action in ("install", "config", "upgrade"):
+            migrated = False
+            if action in ("install", "upgrade"):
+                migrated = migrate_old_installation(var, target)
             configure(etc, var, target, action, os.environ.get("wizard_admin_port", ""), default)
-            if action == "install":
+            if action == "install" and not migrated:
                 initialize_admin(var, target)
         else:
             raise ValueError("未知生命周期操作")
