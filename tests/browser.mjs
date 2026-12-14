@@ -1,0 +1,89 @@
+import { createRequire } from 'node:module'
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+
+const require = createRequire(process.env.PLAYWRIGHT_ROOT + '/package.json')
+const { chromium } = require('playwright')
+const base = 'http://127.0.0.1:6892'
+const browser = await chromium.launch({ headless: true })
+const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'zh-CN' })
+const page = await context.newPage()
+const errors = []
+page.on('pageerror', error => errors.push(error.message))
+mkdirSync('browser-results', { recursive: true })
+
+async function request(path, options = {}) {
+  const response = await context.request.fetch(base + path, options)
+  assert.ok(response.ok(), path + ': ' + response.status() + ' ' + await response.text())
+  return response.json()
+}
+
+try {
+  await page.goto(base)
+  await page.waitForURL('**/setup')
+  await page.locator('#setup-username').fill('browser_admin')
+  await page.locator('#setup-password').fill('BrowserTest-12345!')
+  await page.locator('#setup-confirm').fill('BrowserTest-12345!')
+  const setup = page.waitForResponse(r => r.url().endsWith('/api/setup') && r.request().method() === 'POST')
+  await page.locator('form button[type=submit]').click()
+  assert.equal((await setup).status(), 200)
+  await page.waitForURL(base + '/')
+  await page.locator('input[type=file]').first().waitFor({ state: 'attached' })
+  // One known-valid PNG fixture. Use a browser-generated image to avoid relying on base64 snippets.
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 32
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#1677ff'
+    ctx.fillRect(0, 0, 32, 32)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  const upload = page.waitForResponse(r => r.url().endsWith('/api/images/upload') && r.request().method() === 'POST')
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'browser-test.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  const result = await (await upload).json()
+  assert.equal(result.items.length, 1)
+  const key = result.items[0].key
+  await page.getByText('browser-test.png', { exact: true }).first().waitFor()
+  await page.goto(base + '/gallery')
+  await page.getByText('browser-test.png', { exact: true }).first().waitFor()
+  const list = await request('/api/images')
+  assert.equal(list.total, 1)
+  const image = await context.request.get(result.items[0].url)
+  assert.ok(image.ok())
+  assert.equal(image.headers()['content-type'], 'image/png')
+  await request('/api/images?key=' + encodeURIComponent(key), { method: 'DELETE' })
+  assert.equal((await context.request.get(result.items[0].url)).status(), 404)
+  assert.equal((await request('/api/images/trash')).total, 1)
+  await request('/api/images/trash/restore', { method: 'POST', data: { keys: [key] } })
+  assert.ok((await context.request.get(result.items[0].url)).ok())
+  for (const [route, endpoint] of [['/api', '/api/user/api-token'], ['/storage', '/api/admin/storage'], ['/settings?tab=users', '/api/admin/users'], ['/settings?tab=maintenance', '/api/admin/runtime']]) {
+    const loaded = page.waitForResponse(r => r.url().includes(endpoint) && r.status() === 200)
+    await page.goto(base + route)
+    await loaded
+    await page.screenshot({ path: 'browser-results/' + route.replace(/[^a-zA-Z0-9]+/g, '-') + '.png', fullPage: true })
+  }
+  const token = await request('/api/user/api-token/regenerate', { method: 'POST', data: { scope: 'upload' } })
+  const anonymous = await browser.newContext()
+  assert.equal((await anonymous.request.get(base + '/api/images', { headers: { 'Auth-Token': token.apiUploadToken } })).status(), 401)
+  await anonymous.close()
+  await request('/api/user/api-token', { method: 'DELETE' })
+  // Check the actual rendered mobile viewport and both color modes.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(base + '/gallery')
+  await page.getByText('browser-test.png', { exact: true }).first().waitFor()
+  await page.screenshot({ path: 'browser-results/mobile-dark.png', fullPage: true })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), 'mobile horizontal overflow')
+  await context.addCookies([{ name: 'pic_locale', value: 'en', url: base }])
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.reload()
+  await page.getByText('browser-test.png', { exact: true }).first().waitFor()
+  await page.screenshot({ path: 'browser-results/mobile-light-en.png', fullPage: true })
+  assert.deepEqual(errors, [], 'uncaught browser errors')
+  console.log('Browser regression passed: setup, upload, gallery, trash API, settings, token and mobile render')
+} catch (error) {
+  await page.screenshot({ path: 'browser-results/failure.png', fullPage: true }).catch(() => {})
+  throw error
+} finally {
+  await browser.close()
+}

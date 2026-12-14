@@ -1,0 +1,153 @@
+name: v2 acceptance
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: true
+          cache-dependency-path: backend/go.sum
+      - run: npm install -g npm@11.12.1
+      - run: npm ci && npm run build
+      - name: Build native binary
+        run: |
+          cp -R .output/public/. backend/web/
+          mkdir -p dist-v2
+          cd backend
+          CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -trimpath -ldflags="-s -w" -o ../dist-v2/pichost .
+      - name: Native process and resource smoke
+        run: |
+          bash packaging/verify-native.sh dist-v2/pichost | tee native-report.txt
+      - name: Native Docker build and smoke
+        run: |
+          docker build -t pichost-acceptance .
+          docker run -d --name pichost-acceptance -p 127.0.0.1:6893:6892 pichost-acceptance
+          trap 'docker logs pichost-acceptance; docker rm -f pichost-acceptance' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:6893/api/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:6893/api/health
+          curl -fsS http://127.0.0.1:6893/ > /tmp/pichost-index.html
+          grep -q '_nuxt' /tmp/pichost-index.html
+          test "$(docker exec pichost-acceptance id -u)" = 10001
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-${{ matrix.arch }}-report
+          path: native-report.txt
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: backend/go.sum
+      - run: npm install -g npm@11.12.1
+      - run: npm ci && npm run build
+      - run: |
+          cp -R .output/public/. backend/web/
+          cd backend
+          CGO_ENABLED=0 go build -mod=readonly -tags nodynamic -o "$RUNNER_TEMP/pichost" .
+      - name: Install isolated browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser-tools" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/browser-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Browser regression
+        env:
+          PLAYWRIGHT_ROOT: ${{ runner.temp }}/browser-tools
+        run: |
+          mkdir -p browser-results
+          DATA_DIR="$RUNNER_TEMP/browser-data" PORT=6892 "$RUNNER_TEMP/pichost" >browser-results/server.log 2>&1 &
+          pid=$!
+          trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:6892/api/health && break; sleep 1; done
+          node tests/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-regression
+          path: browser-results/
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: backend/go.sum
+      - name: Run repeatable benchmarks
+        working-directory: backend
+        run: |
+          set -o pipefail
+          go version
+          lscpu
+          go test -mod=readonly -tags nodynamic -run '^$' -bench 'Benchmark(Gallery|Upload|ImageDelivery|WebP)$' -benchmem -benchtime=5x -count=1 -timeout=12m | tee ../benchmark.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-results
+          path: benchmark.txt
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: backend/go.sum
+      - run: npm install -g npm@11.12.1
+      - name: npm audit (build-time dependencies included)
+        id: npm
+        continue-on-error: true
+        run: npm audit --audit-level=high --json > npm-audit.json
+      - name: Go vulnerability scan
+        id: govuln
+        continue-on-error: true
+        working-directory: backend
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          set -o pipefail
+          "$(go env GOPATH)/bin/govulncheck" -tags nodynamic ./... | tee ../go-vuln.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports
+          path: |
+            npm-audit.json
+            go-vuln.txt
+      - name: Security gate
+        if: always()
+        env:
+          NPM_RESULT: ${{ steps.npm.outcome }}
+          GO_RESULT: ${{ steps.govuln.outcome }}
+        run: test "$NPM_RESULT" = success && test "$GO_RESULT" = success
