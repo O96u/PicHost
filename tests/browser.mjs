@@ -76,6 +76,29 @@ try {
     await panel.waitFor({ state: 'detached' })
   }
   await page.setViewportSize({ width: 1280, height: 900 })
+  // Review compression before any upload; the default keeps full resolution.
+  await page.getByTestId('upload-preferences-open').click()
+  await page.getByTestId('client-compression-enabled').click()
+  await page.getByTestId('upload-preferences-back').click()
+  const widePNG = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 3000
+    canvas.height = 256
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#1677ff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'compression-review.png', mimeType: 'image/png', buffer: Buffer.from(widePNG, 'base64') })
+  await page.getByTestId('upload-compression-confirm').waitFor()
+  assert.match(await page.getByTestId('upload-compression-dimensions').innerText(), /3000 × 256 → 3000 × 256/)
+  assert.equal((await request('/api/images')).total, 0, 'no upload before review confirmation')
+  await page.getByTestId('upload-compression-cancel').click()
+  await page.getByTestId('upload-compression-confirm').waitFor({ state: 'detached' })
+  assert.equal((await request('/api/images')).total, 0, 'cancelled compression must not upload')
+  await page.getByTestId('upload-preferences-open').click()
+  await page.getByTestId('client-compression-enabled').click()
+  await page.getByTestId('upload-preferences-back').click()
   // One known-valid PNG fixture. Use a browser-generated image to avoid relying on base64 snippets.
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

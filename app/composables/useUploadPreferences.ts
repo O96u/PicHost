@@ -7,6 +7,8 @@ export interface UploadPreferences {
   autoCopyMarkdown: boolean
   copyFormat: CopyFormat
   clientWebpQuality: number
+  clientCompressionMode: 'lossy' | 'lossless'
+  clientMaxWidth: number
   lastTagIds: number[]
 }
 
@@ -15,6 +17,8 @@ const DEFAULTS: UploadPreferences = {
   autoCopyMarkdown: false,
   copyFormat: 'markdown',
   clientWebpQuality: 80,
+  clientCompressionMode: 'lossy',
+  clientMaxWidth: 0,
   lastTagIds: []
 }
 
@@ -40,6 +44,8 @@ function readStored(): UploadPreferences {
       autoCopyMarkdown: parsed.autoCopyMarkdown === true,
       copyFormat: isCopyFormat(parsed.copyFormat) ? parsed.copyFormat : DEFAULTS.copyFormat,
       clientWebpQuality: clampQuality(parsed.clientWebpQuality),
+      clientCompressionMode: parsed.clientCompressionMode === 'lossless' ? 'lossless' : 'lossy',
+      clientMaxWidth: [0, 1280, 1920, 2560, 3840].includes(parsed.clientMaxWidth ?? 0) ? parsed.clientMaxWidth ?? 0 : 0,
       // Tag IDs are account data, not device-wide preferences.
       lastTagIds: []
     }
@@ -58,6 +64,8 @@ export function useUploadPreferences() {
   const autoCopyMarkdown = useState('upload-pref-auto-md', () => DEFAULTS.autoCopyMarkdown)
   const copyFormat = useState<CopyFormat>('upload-pref-copy-format', () => DEFAULTS.copyFormat)
   const clientWebpQuality = useState('upload-pref-webp-quality', () => DEFAULTS.clientWebpQuality)
+  const clientCompressionMode = useState<'lossy' | 'lossless'>('upload-pref-compression-mode', () => DEFAULTS.clientCompressionMode)
+  const clientMaxWidth = useState('upload-pref-max-width', () => DEFAULTS.clientMaxWidth)
   const lastTagIds = useState<number[]>('upload-pref-last-tag-ids', () => DEFAULTS.lastTagIds)
   const loaded = useState('upload-pref-loaded', () => false)
 
@@ -67,6 +75,8 @@ export function useUploadPreferences() {
     autoCopyMarkdown.value = stored.autoCopyMarkdown
     copyFormat.value = stored.copyFormat
     clientWebpQuality.value = stored.clientWebpQuality
+    clientCompressionMode.value = stored.clientCompressionMode
+    clientMaxWidth.value = stored.clientMaxWidth
     loaded.value = true
   }
 
@@ -79,7 +89,9 @@ export function useUploadPreferences() {
       compressEnabled: compressEnabled.value,
       autoCopyMarkdown: autoCopyMarkdown.value,
       copyFormat: copyFormat.value,
-      clientWebpQuality: clampQuality(clientWebpQuality.value)
+      clientWebpQuality: clampQuality(clientWebpQuality.value),
+      clientCompressionMode: clientCompressionMode.value,
+      clientMaxWidth: clientMaxWidth.value
     })
   }
 
@@ -88,10 +100,12 @@ export function useUploadPreferences() {
     autoCopyMarkdown.value = DEFAULTS.autoCopyMarkdown
     copyFormat.value = DEFAULTS.copyFormat
     clientWebpQuality.value = DEFAULTS.clientWebpQuality
+    clientCompressionMode.value = DEFAULTS.clientCompressionMode
+    clientMaxWidth.value = DEFAULTS.clientMaxWidth
     savePreferences()
   }
 
-  watch([compressEnabled, autoCopyMarkdown, copyFormat, clientWebpQuality], () => {
+  watch([compressEnabled, autoCopyMarkdown, copyFormat, clientWebpQuality, clientCompressionMode, clientMaxWidth], () => {
     if (loaded.value) {
       savePreferences()
     }
@@ -102,6 +116,8 @@ export function useUploadPreferences() {
     autoCopyMarkdown,
     copyFormat,
     clientWebpQuality,
+    clientCompressionMode,
+    clientMaxWidth,
     lastTagIds,
     loaded,
     loadPreferences,

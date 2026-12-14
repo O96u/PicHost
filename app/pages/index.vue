@@ -2,7 +2,7 @@
 import type { ImageItem, ImageTag } from '~/types/image'
 import { buildImageBbcode } from '~/utils/image-display'
 
-const { uploading, progressItems, uploadFiles, retryFile, loadPolicy, policy, resetUploads } = useImageUpload()
+const { uploading, awaitingConfirmation, confirmPreparation, progressItems, uploadFiles, retryFile, loadPolicy, policy, resetUploads } = useImageUpload()
 
 const {
   autoCopyMarkdown,
@@ -32,6 +32,7 @@ const showProgress = computed(
     || progressItems.value.some(
       item =>
         item.status === 'pending'
+        || item.status === 'preparing'
         || item.status === 'uploading'
         || item.status === 'error'
     )
@@ -250,6 +251,8 @@ async function confirmBatchTags(tagIds: number[]) {
         v-if="showProgress"
         :items="progressItems"
         :busy="uploading"
+        :awaiting-confirmation="awaitingConfirmation"
+        @confirm="confirmPreparation"
         @retry="handleRetry"
       />
 

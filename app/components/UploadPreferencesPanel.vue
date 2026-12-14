@@ -8,11 +8,20 @@ const {
   autoCopyMarkdown,
   copyFormat,
   clientWebpQuality,
+  clientCompressionMode,
+  clientMaxWidth,
   loadPreferences
 } = useUploadPreferences()
 
 const { t, locale } = useI18n()
 const { routes, selectedCdn, options: cdnOptions, loadCdnRoutes, measureRoutes, selectFastest, measuring } = useCdnRoutes()
+const uploadPolicy = useState<{ compressionMode: string, allowedMimeTypes: string[] } | null>('go-upload-policy', () => null)
+const serverHandlesCompression = computed(() => !!uploadPolicy.value && uploadPolicy.value.compressionMode !== 'original')
+const widthOptions = computed(() => [{ label: locale.value === 'zh-CN' ? '保持原始分辨率' : 'Keep original resolution', value: 0 }, ...[1280, 1920, 2560, 3840].map(value => ({ label: value + ' px', value }))])
+const modeOptions = computed(() => [
+  { label: locale.value === 'zh-CN' ? '有损 WebP' : 'Lossy WebP', value: 'lossy' as const },
+  { label: locale.value === 'zh-CN' ? '无损优先' : 'Prefer lossless', value: 'lossless' as const }
+])
 const backendId = useState<string>('upload-backend-id', () => '')
 const backendItems = ref<Array<{ label: string, value: string }>>([])
 async function loadBackends() {
@@ -166,16 +175,24 @@ onMounted(() => {
           <label class="flex cursor-pointer items-start gap-2.5">
             <UCheckbox
               v-model="compressEnabled"
+              :disabled="serverHandlesCompression"
+              data-testid="client-compression-enabled"
               class="mt-0.5"
             />
             <span>
               <span class="block text-sm">{{ t('preferences.clientCompress') }}</span>
               <span class="mt-1 block text-xs leading-relaxed text-muted">
-                {{ t('preferences.clientCompressHint') }}
+                {{ locale === 'zh-CN' ? '仅处理静态 JPG、PNG，转换为更小的 WebP；上传前确认处理结果。' : 'Convert static JPEG and PNG to smaller WebP files; review the result before uploading.' }}
               </span>
             </span>
           </label>
 
+          <p
+            v-if="serverHandlesCompression"
+            class="text-xs text-muted"
+          >
+            {{ locale === 'zh-CN' ? '服务器已启用图片压缩，本地预压缩自动跳过。' : 'Server compression is enabled; client compression is skipped.' }}
+          </p>
           <div
             v-if="userSettings"
             class="border-t border-default pt-4"
@@ -219,10 +236,29 @@ onMounted(() => {
 
         <div class="min-w-0 space-y-4 rounded-lg border border-default bg-default/60 p-4">
           <h3 class="text-sm font-semibold">
-            {{ t('preferences.webpQuality') }}
+            {{ locale === 'zh-CN' ? 'WebP 预压缩设置' : 'WebP compression settings' }}
           </h3>
+          <UFormField :label="locale === 'zh-CN' ? '压缩模式' : 'Compression mode'">
+            <USelect
+              v-model="clientCompressionMode"
+              :items="modeOptions"
+              :disabled="!compressEnabled || serverHandlesCompression"
+              size="sm"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField :label="locale === 'zh-CN' ? '最大宽度' : 'Maximum width'">
+            <USelect
+              v-model="clientMaxWidth"
+              :items="widthOptions"
+              :disabled="!compressEnabled || serverHandlesCompression || clientCompressionMode === 'lossless'"
+              size="sm"
+              class="w-full"
+              data-testid="client-compression-width"
+            />
+          </UFormField>
           <p class="text-xs leading-relaxed text-muted">
-            {{ t('preferences.webpQualityHint') }}
+            {{ clientCompressionMode === 'lossless' ? (locale === 'zh-CN' ? '保持分辨率，只有浏览器生成真实无损 WebP 且解码像素一致、体积更小时才转换，否则保留原图。元数据可能丢失。' : 'Keep resolution; convert only when a smaller lossless WebP has identical decoded pixels. Metadata may be lost.') : t('preferences.webpQualityHint') }}
           </p>
           <div class="flex items-center justify-between gap-2 text-sm text-muted">
             <span>{{ t('preferences.current', { n: clientWebpQuality }) }}</span>
@@ -233,7 +269,7 @@ onMounted(() => {
             min="1"
             max="100"
             :value="clientWebpQuality"
-            :disabled="!compressEnabled"
+            :disabled="!compressEnabled || serverHandlesCompression || clientCompressionMode === 'lossless'"
             :aria-label="t('preferences.webpQuality')"
             data-testid="upload-preferences-quality"
             class="h-2 w-full cursor-pointer appearance-none rounded-full bg-default accent-primary disabled:cursor-not-allowed disabled:opacity-50"

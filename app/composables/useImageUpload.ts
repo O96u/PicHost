@@ -1,5 +1,7 @@
 import type { UploadProgressItem, UploadResponse } from '~/types/image'
-import { prepareFilesForUpload } from './useClipboardImage'
+import { prepareFileForUpload } from './useClipboardImage'
+import type { ClientCompressionMode } from './useClipboardImage'
+import type { CompressionReport } from '~/types/image'
 
 interface UploadPolicy {
   maxFileSizeMb: number
@@ -12,14 +14,23 @@ interface UploadPolicy {
 export function useImageUpload() {
   const toast = useToast()
   const { t, locale } = useI18n()
-  const { compressEnabled, clientWebpQuality, lastTagIds } = useUploadPreferences()
+  const { compressEnabled, clientWebpQuality, clientCompressionMode, clientMaxWidth, lastTagIds } = useUploadPreferences()
   const { items: tagItems } = useTags()
   const uploading = ref(false)
   const progressItems = ref<UploadProgressItem[]>([])
   const lastUploadResult = ref<UploadResponse | null>(null)
   const backendId = useState<string>('upload-backend-id', () => '')
   const policy = useState<UploadPolicy | null>('go-upload-policy', () => null)
-  const jobs: Array<{ file: File, backend: string, tags: string[], compress: boolean, quality: number }> = []
+  const jobs: Array<{ file: File, backend: string, tags: string[], compress: boolean, quality: number, mode: ClientCompressionMode, maxWidth: number, prepared?: File }> = []
+
+  const awaitingConfirmation = ref(false)
+  let confirmUpload: ((approved: boolean) => void) | null = null
+  function confirmPreparation(approved: boolean) {
+    const resolve = confirmUpload
+    confirmUpload = null
+    awaitingConfirmation.value = false
+    resolve?.(approved)
+  }
 
   let generation = 0
   let activeRequest: XMLHttpRequest | null = null
@@ -68,6 +79,55 @@ export function useImageUpload() {
     const result: UploadResponse = { success: true, items: [], errors: [] }
     try {
       await loadPolicy()
+      if (current !== generation) return
+      let review = false
+      for (const index of indices) {
+        const job = jobs[index]
+        const item = progressItems.value[index]
+        if (!job || !item || job.prepared) continue
+        item.status = 'preparing'
+        const p = policy.value
+        const reason: CompressionReport['reason'] | undefined = !p ? 'policy-unavailable' : p.compressionMode !== 'original' ? 'server-policy' : !p.allowedMimeTypes.includes('image/webp') ? 'webp-disabled' : undefined
+        const prepared = await prepareFileForUpload(job.file, {
+          enabled: job.compress,
+          quality: job.quality,
+          mode: job.mode,
+          maxWidth: job.maxWidth,
+          skipReason: reason
+        })
+        if (current !== generation) return
+        job.prepared = prepared.file
+        item.compression = prepared.report
+        item.status = 'pending'
+        review ||= prepared.file !== job.file
+      }
+      if (review) {
+        awaitingConfirmation.value = true
+        const approved = await new Promise<boolean>((resolve) => {
+          confirmUpload = resolve
+        })
+        if (current !== generation) return
+        if (!approved) {
+          jobs.splice(0)
+          progressItems.value = []
+          return
+        }
+        // Re-read policy after confirmation; server-side processing remains authoritative.
+        await loadPolicy()
+        if (current !== generation) return
+        if (!policy.value || policy.value.compressionMode !== 'original' || !policy.value.allowedMimeTypes.includes('image/webp')) {
+          // The user approved the displayed files, not a different processing policy.
+          // Stop rather than silently sending originals under a changed policy.
+          for (const index of indices) {
+            const item = progressItems.value[index]
+            if (!item) continue
+            item.status = 'error'
+            item.error = locale.value === 'zh-CN' ? '上传策略已变化，请重新选择图片。' : 'Upload policy changed; select the images again.'
+          }
+          jobs.splice(0)
+          return
+        }
+      }
       for (const index of indices) {
         if (current !== generation) return
         const job = jobs[index]
@@ -78,13 +138,11 @@ export function useImageUpload() {
         item.progress = 0
         delete item.error
         try {
-          const [file] = await prepareFilesForUpload([job.file], {
-            enabled: job.compress,
-            quality: job.quality
-          })
-          if (current !== generation) return
-          if (!file) throw new Error(t('upload.uploadFailed'))
+          const file = job.prepared ?? job.file
           const p = policy.value
+          if (file !== job.file && (!p || p.compressionMode !== 'original' || !p.allowedMimeTypes.includes('image/webp'))) {
+            throw new Error(locale.value === 'zh-CN' ? '上传策略已变化，请重新选择图片。' : 'Upload policy changed; select the images again.')
+          }
           const mime = file.type === 'image/vnd.microsoft.icon' ? 'image/x-icon' : file.type
           if (p && file.size > p.maxFileSizeMb * 1024 * 1024) throw new Error(t('upload.uploadFailed') + ': ' + p.maxFileSizeMb + ' MiB')
           if (p && mime && !p.allowedMimeTypes.includes(mime)) throw new Error(locale.value === 'zh-CN' ? '服务器不允许此格式' : 'File format not allowed')
@@ -130,13 +188,14 @@ export function useImageUpload() {
     const ids = options?.tagIds ?? lastTagIds.value
     const tags = ids.map(id => tagItems.value.find(tag => tag.id === id)?.name).filter((name): name is string => Boolean(name))
     lastTagIds.value = ids
-    jobs.splice(0, jobs.length, ...files.map(file => ({ file, tags, backend: backendId.value, compress: compressEnabled.value, quality: clientWebpQuality.value / 100 })))
+    jobs.splice(0, jobs.length, ...files.map(file => ({ file, tags, backend: backendId.value, compress: compressEnabled.value, quality: clientWebpQuality.value / 100, mode: clientCompressionMode.value, maxWidth: clientMaxWidth.value })))
     progressItems.value = files.map(file => ({ name: file.name, status: 'pending', progress: 0 }))
     return run(files.map((_, i) => i))
   }
 
   function resetUploads() {
     generation++
+    confirmPreparation(false)
     activeRequest?.abort()
     activeRequest = null
     uploading.value = false
@@ -154,5 +213,5 @@ export function useImageUpload() {
 
   onScopeDispose(resetUploads)
 
-  return { uploading, progressItems, lastUploadResult, uploadFiles, retryFile, loadPolicy, policy, resetUploads }
+  return { uploading, awaitingConfirmation, confirmPreparation, progressItems, lastUploadResult, uploadFiles, retryFile, loadPolicy, policy, resetUploads }
 }

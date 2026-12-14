@@ -95,9 +95,20 @@ export interface BatchDeleteResponse {
   failed: Array<{ key: string, error: ApiError }>
 }
 
+export interface CompressionReport {
+  reason: 'compressed' | 'lossless' | 'not-smaller' | 'unsupported' | 'animated' | 'limit' | 'encoder' | 'lossless-unavailable' | 'server-policy' | 'policy-unavailable' | 'webp-disabled'
+  beforeBytes: number
+  afterBytes: number
+  beforeWidth?: number
+  beforeHeight?: number
+  afterWidth?: number
+  afterHeight?: number
+}
+
 export interface UploadProgressItem {
   name: string
-  status: 'pending' | 'uploading' | 'success' | 'error'
+  status: 'pending' | 'preparing' | 'uploading' | 'success' | 'error'
+  compression?: CompressionReport
   progress: number
   error?: string
 }
