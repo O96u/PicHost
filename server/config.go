@@ -84,7 +84,7 @@ func(a *app) applyConfig(b M)error{
  if method=="turnstile"&&(tsSite==""||tsSecret==""){return errors.New("Turnstile site key and secret required")}
  if method=="cap"&&(capEndpoint==""||capSecret==""){return errors.New("Cap endpoint and secret required")}
  a.storageMu.Lock();defer a.storageMu.Unlock()
- if _,siteChanged:=changes["siteBaseUrl"];siteChanged||changes["imageBaseUrl"]!= ""||b["imageBaseUrl"]!=nil{
+ if site!=a.setting("siteBaseUrl","")||img!=a.setting("imageBaseUrl",""){
   bs,e:=a.backends();if e!=nil{return e};for _,backend:=range bs{if backend.Mode=="public"&&publicHostConflict(backend.PublicURL,site,img){return errors.New("PicHost domain conflicts with a storage public URL")}}
  }
  tx,e:=a.db.Begin();if e!=nil{return e};defer tx.Rollback()

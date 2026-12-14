@@ -92,6 +92,7 @@ function validBase(raw: string) {
 }
 
 const resolvedEndpoint = computed(() => endpoint.value.trim().replaceAll('{region}', region.value.trim()))
+const endpointError = computed(() => !isTelegram.value && !validBase(resolvedEndpoint.value) ? t('storage.endpointInvalid') : '')
 const publicError = computed(() => {
   if (isTelegram.value || servingMode.value !== 'public') return ''
   if (!validBase(publicUrl.value)) return t('storage.publicUrlInvalid')
@@ -346,6 +347,12 @@ function handleSubmit() {
           class="w-full font-mono text-sm"
           required
         />
+        <p
+          v-if="endpointError"
+          class="text-xs text-muted"
+        >
+          {{ endpointError }}
+        </p>
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2">

@@ -57,7 +57,7 @@ func(a *app) storageTemplates(w http.ResponseWriter,r *http.Request){
  jsonOut(w,200,M{"items":[]M{
   {"id":"r2","name":"Cloudflare R2","type":"s3","config":M{"endpoint":"https://{account_id}.r2.cloudflarestorage.com","region":"auto","forcePathStyle":true}},
   {"id":"oss","name":"Alibaba Cloud OSS","type":"s3","config":M{"endpoint":"https://oss-{region}.aliyuncs.com","region":"cn-hangzhou","forcePathStyle":false}},
-  {"id":"cos","name":"Tencent Cloud COS","type":"s3","config":M{"endpoint":"https://cos.{region}.myqcloud.com","region":"<region>","forcePathStyle":false}},
+  {"id":"cos","name":"Tencent Cloud COS","type":"s3","config":M{"endpoint":"https://cos.{region}.myqcloud.com","region":"ap-guangzhou","forcePathStyle":false}},
   {"id":"aws","name":"Amazon S3","type":"s3","config":M{"endpoint":"https://s3.{region}.amazonaws.com","region":"us-east-1","forcePathStyle":false}},
   {"id":"minio","name":"MinIO","type":"s3","config":M{"endpoint":"https://minio.example.com","region":"us-east-1","forcePathStyle":true}},
  }})

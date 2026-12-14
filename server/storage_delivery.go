@@ -4,6 +4,8 @@ import (
  "bytes"
  "context"
  "errors"
+ "encoding/json"
+ "fmt"
  "image"
  "image/png"
  "io"
@@ -55,7 +57,7 @@ func(a *app) verifyStorage(parent context.Context,b backend)M{
  var raw bytes.Buffer
  if e=png.Encode(&raw,image.NewRGBA(image.Rect(0,0,2,2)));e!=nil{return finish(false,"Cannot create test image")}
  f,e:=a.stage(bytes.NewReader(raw.Bytes()),"connection-test.png");if e!=nil{return finish(false,"Cannot stage test image")};defer os.Remove(f.path)
- key:="pichost-health/"+randomToken(24)+".png"
+ key:="images/2099/01/pichost-health-"+randomToken(24)+".png"
  ref,e:=b.put(ctx,key,f);if e!=nil{return finish(false,"Test upload failed; check endpoint and write permission")}
  checks["upload"]=true
  message:=""
@@ -80,7 +82,7 @@ func(a *app) verifyStorage(parent context.Context,b backend)M{
  }
  // Always attempt cleanup even if request was cancelled or verification failed.
  cleanup,stop:=context.WithTimeout(context.Background(),20*time.Second);defer stop()
- if e=b.remove(cleanup,key,ref);e!=nil{return finish(false,"Test object cleanup failed; remove the test object manually: "+b.objectKey(key))}
+ if e=b.remove(cleanup,key,ref);e!=nil{if b.Type=="telegram"{var msg telegramRef;_ = json.Unmarshal([]byte(ref),&msg);return finish(false,fmt.Sprintf("Test message cleanup failed; delete message %d manually",msg.MessageID))};return finish(false,"Test object cleanup failed; remove the test object manually: "+b.objectKey(key))}
  checks["delete"]=true
  if message!=""{return finish(false,message)}
  return finish(true,"Upload, read and delete verified")

@@ -97,7 +97,7 @@ try {
       assert.ok(await page.getByRole('button', { name: '保存设置' }).isDisabled())
     }
     if (route === '/settings?tab=logs') {
-      const start = page.getByRole('button', { name: "开始日期", exact: true })
+      const start = page.getByRole('button', { name: '开始日期', exact: true })
       await start.click()
       await page.getByRole('button', { name: '今天', exact: true }).waitFor()
       await page.screenshot({ path: 'browser-results/log-calendar.png', fullPage: true })
