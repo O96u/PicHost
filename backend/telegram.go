@@ -1,0 +1,54 @@
+package main
+import (
+ "bytes"
+ "context"
+ "encoding/json"
+ "errors"
+ "io"
+ "mime/multipart"
+ "net/http"
+ "net/url"
+ "os"
+ "strings"
+ "time"
+)
+type telegramRef struct { FileID string `json:"file_id"`; MessageID int64 `json:"message_id"` }
+func (b backend) tgClient()*http.Client{
+ if b.Config.APIProxyURL==""{return remoteHTTP}
+ u,_:=url.Parse(b.Config.APIProxyURL)
+ tr:=http.DefaultTransport.(*http.Transport).Clone();tr.Proxy=http.ProxyURL(u)
+ return &http.Client{Transport:tr,Timeout:90*time.Second,CheckRedirect:remoteHTTP.CheckRedirect}
+}
+func (b backend) tgCall(ctx context.Context,method,contentType string,body io.Reader,out any)error{
+ req,e:=http.NewRequestWithContext(ctx,"POST","https://api.telegram.org/bot"+b.Secret.BotToken+"/"+method,body);if e!=nil{return errors.New("Telegram request invalid")};req.Header.Set("Content-Type",contentType)
+ client:=b.tgClient();if client!=remoteHTTP{defer client.CloseIdleConnections()}
+ resp,e:=client.Do(req);if e!=nil{return errors.New("Telegram request failed")};defer resp.Body.Close()
+ var result struct{OK bool; Result json.RawMessage; Description string}
+ if e=json.NewDecoder(io.LimitReader(resp.Body,1<<20)).Decode(&result);e!=nil||!result.OK||resp.StatusCode!=200{
+  if method=="deleteMessage"&&strings.Contains(result.Description,"message to delete not found"){return nil};return errors.New("Telegram API rejected request")
+ }
+ if out!=nil{return json.Unmarshal(result.Result,out)};return nil
+}
+func (b backend) tgJSON(ctx context.Context,method string,body M,out any)error{raw,_:=json.Marshal(body);return b.tgCall(ctx,method,"application/json",bytes.NewReader(raw),out)}
+func (b backend) telegramPut(ctx context.Context,key string,f staged)(string,error){
+ in,e:=os.Open(f.path);if e!=nil{return "",e};defer in.Close()
+ pr,pw:=io.Pipe();mw:=multipart.NewWriter(pw);defer pr.Close()
+ go func(){e:=mw.WriteField("chat_id",b.Config.ChatID);if e==nil{e=mw.WriteField("caption",key)};if e==nil{var p io.Writer;p,e=mw.CreateFormFile("document",f.name);if e==nil{_,e=io.Copy(p,in)}};if e==nil{e=mw.Close()};_ = pw.CloseWithError(e)}()
+ var msg struct{MessageID int64 `json:"message_id"`; Document struct{FileID string `json:"file_id"`} `json:"document"`}
+ e=b.tgCall(ctx,"sendDocument",mw.FormDataContentType(),pr,&msg);if e!=nil{return "",e}
+ if msg.MessageID==0||msg.Document.FileID==""{return "",errors.New("Invalid Telegram response")}
+ raw,_:=json.Marshal(telegramRef{FileID:msg.Document.FileID,MessageID:msg.MessageID});return string(raw),nil
+}
+func (b backend) telegramRemove(ctx context.Context,ref string)error{
+ var t telegramRef;if e:=json.Unmarshal([]byte(ref),&t);e!=nil||t.MessageID<=0{return errors.New("Invalid Telegram reference")}
+ return b.tgJSON(ctx,"deleteMessage",M{"chat_id":b.Config.ChatID,"message_id":t.MessageID},nil)
+}
+func (b backend) telegramOpen(ctx context.Context,ref string)(io.ReadCloser,error){
+ var t telegramRef;if e:=json.Unmarshal([]byte(ref),&t);e!=nil||t.FileID==""{return nil,errors.New("Invalid Telegram reference")}
+ var info struct{Path string `json:"file_path"`}
+ if e:=b.tgJSON(ctx,"getFile",M{"file_id":t.FileID},&info);e!=nil{return nil,e}
+ if info.Path==""||strings.ContainsAny(info.Path,"?#\\")||strings.Contains(info.Path,"..")||strings.HasPrefix(info.Path,"/"){return nil,errors.New("Invalid Telegram file path")}
+ req,e:=http.NewRequestWithContext(ctx,"GET","https://api.telegram.org/file/bot"+b.Secret.BotToken+"/"+info.Path,nil);if e!=nil{return nil,errors.New("Invalid Telegram download")}
+ client:=b.tgClient();resp,e:=client.Do(req);if client!=remoteHTTP{client.CloseIdleConnections()};if e!=nil{return nil,errors.New("Telegram download failed")};if resp.StatusCode!=200{resp.Body.Close();return nil,errors.New("Telegram download failed")};return resp.Body,nil
+}
+func (b backend) telegramTest(ctx context.Context)error{if e:=b.tgJSON(ctx,"getMe",M{},nil);e!=nil{return e};return b.tgJSON(ctx,"getChat",M{"chat_id":b.Config.ChatID},nil)}

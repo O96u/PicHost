@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.1"
+const version = "2.0.0-alpha.2"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -40,6 +40,7 @@ type app struct {
  db *sql.DB
  dir string
  mu sync.Mutex
+ storageMu sync.Mutex
  limits map[string]window
  captchas map[string]challenge
  uploadSlots chan struct{}
@@ -58,7 +59,13 @@ CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER 
 CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
 CREATE TABLE IF NOT EXISTS tokens(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT UNIQUE NOT NULL, prefix TEXT NOT NULL,scope TEXT NOT NULL CHECK(scope IN ('upload','manage')),created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS storage_backends(id TEXT PRIMARY KEY,name TEXT NOT NULL,type TEXT NOT NULL,config TEXT NOT NULL,secret TEXT NOT NULL,quota INTEGER,enabled INTEGER NOT NULL DEFAULT 1,serving_mode TEXT NOT NULL DEFAULT 'proxy',public_url TEXT NOT NULL DEFAULT '');
+INSERT OR IGNORE INTO storage_backends(id,name,type,config,secret) VALUES('local','Local','local','{}','{}');
+INSERT OR IGNORE INTO settings(key,value) VALUES('default_backend','local');
 CREATE TABLE IF NOT EXISTS images(key TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),original_name TEXT NOT NULL,content_type TEXT NOT NULL,size INTEGER NOT NULL,uploaded_at TEXT NOT NULL,source TEXT NOT NULL CHECK(source IN ('web','api')),backend_id TEXT NOT NULL DEFAULT 'local');
+CREATE TABLE IF NOT EXISTS remote_objects(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,ref TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pending_remote_deletes(key TEXT PRIMARY KEY,backend_id TEXT NOT NULL,ref TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS images_backend ON images(backend_id);
 CREATE INDEX IF NOT EXISTS images_owner_date ON images(user_id,uploaded_at DESC,key);
 CREATE INDEX IF NOT EXISTS images_date ON images(uploaded_at DESC,key);
 CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),name TEXT NOT NULL COLLATE NOCASE,color TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(user_id,name));
@@ -158,13 +165,17 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("DELETE /api/images",a.delete)
  m.HandleFunc("POST /api/images/batch-delete",a.delete)
  m.HandleFunc("GET /api/folders",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"folders":[]string{"images"}})}})
- m.HandleFunc("GET /api/storage-backends",func(w http.ResponseWriter,r *http.Request){if a.require(w,r,false,false,false)!=nil{jsonOut(w,200,M{"backends":[]M{localStorage()}})}})
+ m.HandleFunc("GET /api/storage-backends",a.storageList)
  m.HandleFunc("GET /api/stats",a.stats)
  m.HandleFunc("GET /api/logs",a.logs)
  m.HandleFunc("GET /api/settings",a.settings)
  m.HandleFunc("PATCH /api/settings",a.settings)
  m.HandleFunc("GET /api/user/settings",a.userSettings)
  m.HandleFunc("GET /api/admin/storage",a.storageInfo)
+ m.HandleFunc("POST /api/admin/storage",a.storageChange)
+ m.HandleFunc("PATCH /api/admin/storage/{id}",a.storageChange)
+ m.HandleFunc("DELETE /api/admin/storage/{id}",a.storageChange)
+ m.HandleFunc("POST /api/admin/storage/{id}/test",a.storageTest)
  m.HandleFunc("GET /api/tags",a.tags)
  m.HandleFunc("POST /api/tags",a.tags)
  m.HandleFunc("PATCH /api/tags/{id}",a.tags)
@@ -175,6 +186,8 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("DELETE /api/images/tags",a.imageTags)
  m.HandleFunc("POST /api/images/batch-tags",a.imageTags)
  m.HandleFunc("GET /images/{path...}",a.serveImage)
+ m.HandleFunc("GET /thumb/images/{path...}",a.thumbnail)
+ m.HandleFunc("POST /api/admin/storage/cleanup",a.cleanupRemote)
  m.HandleFunc("/api/",func(w http.ResponseWriter,r *http.Request){fail(w,501,"NOT_IMPLEMENTED","This endpoint is not available in the Go development build")})
  root,_:=fs.Sub(webFS,"web")
  static:=http.FileServer(http.FS(root))

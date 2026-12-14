@@ -14,10 +14,12 @@ The frontend is generated as a Nuxt SPA and embedded into the Go binary. The run
 
 ## API status
 
-Implemented in Go: health, setup, login/logout/register, slider verification, password change/session revocation, personal token regeneration, local image upload (including EasyImage form-token endpoint), public image delivery, listing/search/count/delete, tags and batch tag operations. Basic statistics/settings/logs and local storage overview are partial.
+Implemented in Go: health, setup, login/logout/register, slider verification, password change/session revocation, personal token regeneration, local/S3/Telegram image upload (including EasyImage form-token endpoint), public image delivery, listing/search/count/delete, tags and batch tag operations. Basic statistics/settings/logs and local storage overview are partial.
 
 Security design: fresh SQLite schema, separate session cookie, hashed bearer tokens, bounded request body and streaming temp files, bounded rate limit maps, secure cookie on HTTPS, origin checks, ownership checks, SQL parameters, constrained paths, file compensation. SVG/ICO are deliberately rejected until safe parsing is implemented. The existing slider is not a strong bot defense. Use only a private testing instance.
 
-Not implemented: S3/Telegram, WebP encoding, thumbnails, full image decode validation, hard storage quotas, domain separation and referer protection, Turnstile/Cap, automatic cleanup, reliable backup/restore/migration, recovery of crash-interrupted file operations, complete settings and UI integration, OpenAPI, multi-platform FPK, v2 publish pipeline, dependency lockfile and full regression tests. Unsupported APIs return 501 rather than fake success. Some frontend screens are not yet usable. Do not replace the stable deployment until all gates pass.
+Alpha.2 adds storage CRUD, per-image backend routing, S3 and Telegram adapters, indexed quota enforcement, a remote deletion retry queue and on-demand JPEG thumbnails. Remote providers need real service testing; no remote-to-local silent fallback. Storage secrets are currently in the private database and must not be exported. Thumbnail endpoint has no persistent cache yet.
+
+Not implemented: WebP encoding, domain separation and referer protection, Turnstile/Cap, automatic cleanup, reliable backup/restore/migration, recovery of crash-interrupted file operations, complete settings and UI integration, OpenAPI, multi-platform FPK, v2 publish pipeline, dependency lockfile and full regression tests. Unsupported APIs return 501 rather than fake success. Some frontend screens are not yet usable. Do not replace the stable deployment until all gates pass.
 
 The v1 and v2 databases and backups are not compatible. The v1 branch retains the old code. No release tag or Docker latest publication is performed for this development build.

@@ -45,9 +45,3 @@ func (a *app) logs(w http.ResponseWriter,r *http.Request){
  if e=rows.Err();e!=nil{internal(w,e);return}
  jsonOut(w,200,M{"items":items,"total":total,"page":page,"pageSize":limit,"totalPages":pages,"summary":M{"total":total},"users":[]M{}})
 }
-func (a *app) storageInfo(w http.ResponseWriter,r *http.Request){
- if a.require(w,r,false,false,true)==nil{return}
- var n,bytes int64;if e:=a.db.QueryRow("SELECT COUNT(*),COALESCE(SUM(size),0) FROM images").Scan(&n,&bytes);e!=nil{internal(w,e);return}
- b:=localStorage();b["enabled"]=true;b["isDefault"]=true;b["servingMode"]="proxy";b["publicUrl"]="";b["config"]=M{};b["secretsMasked"]=M{};b["capacity"]=M{"usedBytes":bytes,"totalBytes":nil,"freeBytes":nil,"percent":nil,"source":"disk"};b["imageCount"]=n;b["imageBytes"]=bytes
- jsonOut(w,200,M{"backends":[]M{b},"envOverride":false})
-}

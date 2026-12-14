@@ -9,13 +9,13 @@ const pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8')) as {
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  // The Go development build embeds the static SPA; v1 remains unchanged.
-  ssr: process.env.PICHOST_GO_BUILD !== 'true',
   modules: [
     '@nuxt/eslint',
     '@nuxt/ui',
     '@nuxtjs/i18n'
   ],
+
+  ssr: process.env.PICHOST_GO_BUILD !== 'true',
 
   devtools: {
     enabled: true
