@@ -20,7 +20,7 @@ var usernamePattern=regexp.MustCompile("^[a-zA-Z0-9_]{3,32}$")
 type authBody struct{
  Username string; Password string; CurrentPassword string; NewPassword string
  AllowRegistration bool; DomainSeparation bool; SiteBaseURL string; ImageBaseURL string
- CaptchaID string; ID string; CaptchaPosition float64
+ CaptchaID string; ID string; CaptchaPosition float64; TurnstileToken string; CapToken string
 }
 func validPassword(p string)bool{return len(p)>=8&&len(p)<=256}
 func passwordHash(p string)(string,error){
@@ -38,12 +38,13 @@ func (a *app) createSession(w http.ResponseWriter,r *http.Request,u *user)error{
  return nil
 }
 func (a *app) status(w http.ResponseWriter,r *http.Request){
- jsonOut(w,200,M{"initialized":a.initialized(),"allowRegistration":a.setting("allow_registration","false")=="true","legacyMode":false,"needsMigration":false,"adminSecretConfigured":false,"apiUploadTokenConfigured":true,"loginVerification":M{"method":"slider"},"user":a.current(r)})
+ jsonOut(w,200,M{"initialized":a.initialized(),"allowRegistration":a.setting("allow_registration","false")=="true","legacyMode":false,"needsMigration":false,"adminSecretConfigured":false,"apiUploadTokenConfigured":true,"loginVerification":a.verificationPublic(),"user":a.current(r)})
 }
 func (a *app) account(w http.ResponseWriter,r *http.Request,b authBody,setup bool){
  b.Username=strings.TrimSpace(b.Username)
  if !usernamePattern.MatchString(b.Username)||!validPassword(b.Password){bad(w,"Username or password is invalid");return}
- if setup&&b.DomainSeparation{bad(w,"Domain separation is not yet supported in this development build");return}
+ if !a.authWork(w){return};defer func(){<-a.authSlots}()
+ if setup{a.configMu.Lock();defer a.configMu.Unlock();if e:=validateDomains(b.SiteBaseURL,b.ImageBaseURL,b.DomainSeparation);e!=nil{bad(w,e.Error());return}}
  hash,e:=passwordHash(b.Password);if e!=nil{internal(w,e);return}
  tx,e:=a.db.BeginTx(r.Context(),nil);if e!=nil{internal(w,e);return};defer tx.Rollback()
  var count int
@@ -55,12 +56,12 @@ func (a *app) account(w http.ResponseWriter,r *http.Request,b authBody,setup boo
  }
  res,e:=tx.Exec("INSERT INTO users(username,password_hash,role) VALUES(?,?,?)",b.Username,hash,role);if e!=nil{fail(w,409,"CONFLICT","Username unavailable");return}
  id,e:=res.LastInsertId();if e!=nil{internal(w,e);return}
- if setup{if _,e=tx.Exec("INSERT INTO settings(key,value) VALUES('allow_registration',?)",fmt.Sprint(b.AllowRegistration));e!=nil{internal(w,e);return}}
+ if setup{for k,v:=range map[string]string{"allow_registration":fmt.Sprint(b.AllowRegistration),"siteBaseUrl":strings.TrimRight(b.SiteBaseURL,"/"),"imageBaseUrl":strings.TrimRight(b.ImageBaseURL,"/"),"domainSeparation":fmt.Sprint(b.DomainSeparation)}{if _,e=tx.Exec(settingSQL,k,v);e!=nil{internal(w,e);return}}}
  if e=tx.Commit();e!=nil{internal(w,e);return}
  u:=&user{ID:id,Username:b.Username,Role:role};if e=a.createSession(w,r,u);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"user":u})
 }
 func (a *app) authRate(w http.ResponseWriter,r *http.Request,key string)bool{
- if !a.rate(key+":"+a.ip(r),10,15*time.Minute){fail(w,429,"RATE_LIMIT","Too many attempts");return false};return true
+ if !a.rate(key+":"+a.ip(r),a.intSetting("loginRateMax",10),time.Duration(a.intSetting("loginRateWindowMinutes",15))*time.Minute){fail(w,429,"RATE_LIMIT","Too many attempts");return false};return true
 }
 func (a *app) setup(w http.ResponseWriter,r *http.Request){
  if !a.authRate(w,r,"setup"){return}
@@ -70,11 +71,12 @@ func (a *app) setup(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) register(w http.ResponseWriter,r *http.Request){
  if !a.authRate(w,r,"register"){return};var b authBody;if !readJSON(w,r,&b){return}
- if !a.checkCaptcha(b.CaptchaID,b.CaptchaPosition,true){bad(w,"Captcha invalid");return};a.account(w,r,b,false)
+ if !a.verifyLogin(r,b){bad(w,"Captcha invalid");return};a.account(w,r,b,false)
 }
 func (a *app) login(w http.ResponseWriter,r *http.Request){
  if !a.authRate(w,r,"login"){return};var b authBody;if !readJSON(w,r,&b){return}
- if !a.checkCaptcha(b.CaptchaID,b.CaptchaPosition,true){bad(w,"Captcha invalid");return}
+ if !a.verifyLogin(r,b){bad(w,"Captcha invalid");return}
+ if !a.authWork(w){return};defer func(){<-a.authSlots}()
  var u user;var hash string
  e:=a.db.QueryRow("SELECT id,username,role,password_hash FROM users WHERE username=?",strings.TrimSpace(b.Username)).Scan(&u.ID,&u.Username,&u.Role,&hash)
  if e==sql.ErrNoRows||!verifyPassword(b.Password,hash){fail(w,401,"UNAUTHORIZED","Invalid credentials");return};if e!=nil{internal(w,e);return}
@@ -86,6 +88,7 @@ func (a *app) logout(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) password(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil||!a.authRate(w,r,"password"){return};var b authBody;if !readJSON(w,r,&b){return}
+ if !a.authWork(w){return};defer func(){<-a.authSlots}()
  if !validPassword(b.NewPassword)||b.CurrentPassword==b.NewPassword{bad(w,"Invalid new password");return}
  var old string;if e:=a.db.QueryRow("SELECT password_hash FROM users WHERE id=?",u.ID).Scan(&old);e!=nil{internal(w,e);return}
  if !verifyPassword(b.CurrentPassword,old){fail(w,401,"UNAUTHORIZED","Invalid current password");return}
@@ -116,13 +119,14 @@ func (a *app) confirm(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) tokenInfo(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,false);if u==nil{return}
- var prefix string;_ = a.db.QueryRow("SELECT prefix FROM tokens WHERE user_id=? ORDER BY id DESC LIMIT 1",u.ID).Scan(&prefix)
- jsonOut(w,200,M{"apiUploadToken":"","tokenPrefix":prefix,"tokenSource":"db","envTokenOverride":false,"env":M{"webpQuality":80,"refererConfigured":false,"siteBaseUrl":a.origin(r),"imageBaseUrl":a.origin(r),"hideFolderInUrl":false,"appVersion":version}})
+ var prefix,scope string;_ = a.db.QueryRow("SELECT prefix,scope FROM tokens WHERE user_id=? ORDER BY id DESC LIMIT 1",u.ID).Scan(&prefix,&scope)
+ jsonOut(w,200,M{"apiUploadToken":"","tokenPrefix":prefix,"tokenScope":scope,"hasToken":prefix!="","tokenSource":"db","envTokenOverride":false,"env":M{"webpQuality":80,"refererConfigured":false,"siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}})
 }
 func (a *app) regenerate(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,false,false,strings.HasPrefix(r.URL.Path,"/api/settings/"));if u==nil{return}
+ scope:="upload";if r.ContentLength!=0{var b struct{Scope string};if !readJSON(w,r,&b){return};if b.Scope!=""{scope=b.Scope}};if scope!="upload"&&scope!="manage"{bad(w,"Invalid token scope");return}
  raw:=randomToken(32);tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
  if _,e=tx.Exec("DELETE FROM tokens WHERE user_id=?",u.ID);e!=nil{internal(w,e);return}
- if _,e=tx.Exec("INSERT INTO tokens(user_id,token_hash,prefix,scope,created_at) VALUES(?,?,?,?,?)",u.ID,digest(raw),raw[:8],"manage",now());e!=nil{internal(w,e);return}
- if e=tx.Commit();e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"apiUploadToken":raw,"token":raw,"tokenSource":"db"})
+ if _,e=tx.Exec("INSERT INTO tokens(user_id,token_hash,prefix,scope,created_at) VALUES(?,?,?,?,?)",u.ID,digest(raw),raw[:8],scope,now());e!=nil{internal(w,e);return}
+ if e=tx.Commit();e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"apiUploadToken":raw,"token":raw,"tokenScope":scope,"tokenPrefix":raw[:8],"tokenSource":"db"})
 }

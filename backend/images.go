@@ -30,9 +30,9 @@ type imageRow struct {
 }
 func localStorage()M{return M{"id":"local","name":"Local","type":"local"}}
 func (a *app) item(r *http.Request,i imageRow,tags []M,admin bool)M{
- u:=a.origin(r)+"/"+i.Key
+ u:=a.imageOrigin(r)+"/"+i.Key
  m:=M{"key":i.Key,"url":u,"originalName":i.Name,"contentType":i.Mime,"size":i.Size,"uploadedAt":i.At,"markdown":"![]("+u+")","html":"<img src=\""+html.EscapeString(u)+"\" alt=\""+html.EscapeString(i.Name)+"\">","storage":M{"id":i.BackendID,"name":i.BackendName,"type":i.BackendType},"uploadSource":i.Source,"tags":tags}
- m["thumbnailUrl"]=a.origin(r)+"/thumb/"+i.Key
+ m["thumbnailUrl"]=a.imageOrigin(r)+"/thumb/"+i.Key
  if admin{m["owner"]=M{"userId":i.UserID,"username":i.Username}}
  return m
 }
@@ -56,12 +56,14 @@ func (a *app) stage(part io.Reader,name string)(staged,error){
 func (a *app) upload(w http.ResponseWriter,r *http.Request){
  easy:=r.URL.Path=="/api/index.php"
  replyErr:=func(status int,code,msg string){if easy{jsonOut(w,status,M{"result":"failed","code":status,"message":msg})}else{fail(w,status,code,msg)}}
- if !a.rate("upload:"+a.ip(r),60,15*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}
+ if !a.rate("upload:"+a.ip(r),a.intSetting("uploadRateIpMax",60),time.Duration(a.intSetting("uploadRateWindowMinutes",15))*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}
  var u *user;source:="web"
  if !easy{u=a.require(w,r,true,true,false);if u==nil{return};if r.Header.Get("Auth-Token")!=""{source="api"}}
  select{case a.uploadSlots<-struct{}{}:defer func(){<-a.uploadSlots}();default:replyErr(429,"RATE_LIMIT","Upload capacity reached");return}
- if r.ContentLength>maxRequest{replyErr(413,"FILE_TOO_LARGE","Request too large");return}
- r.Body=http.MaxBytesReader(w,r.Body,maxRequest)
+ limit:=int64(a.intSetting("uploadMaxFileSizeMb",10))<<20
+ requestLimit:=limit*10+(1<<20)
+ if r.ContentLength>requestLimit{replyErr(413,"FILE_TOO_LARGE","Request too large");return}
+ r.Body=http.MaxBytesReader(w,r.Body,requestLimit)
  reader,e:=r.MultipartReader();if e!=nil{replyErr(400,"INVALID_REQUEST","Multipart request required");return}
  files:=[]staged{};uploadErrors:=[]M{};tagNames:=[]string{};token:="";parts:=0;fileCount:=0
  defer func(){for _,f:=range files{os.Remove(f.path)}}()
@@ -71,7 +73,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
   field:=part.FormName()
   if field=="image"||field=="file"||field=="files"{
    fileCount++;if fileCount>10||easy&&fileCount>1{replyErr(400,"TOO_MANY_FILES","Too many images");return}
-   f,e:=a.stage(part,part.FileName());if e!=nil{uploadErrors=append(uploadErrors,M{"name":part.FileName(),"error":M{"code":"INVALID_FILE_SIGNATURE","message":e.Error()}})}else{files=append(files,f)}
+   f,e:=a.stage(part,part.FileName());if e!=nil{uploadErrors=append(uploadErrors,M{"name":part.FileName(),"error":M{"code":"INVALID_FILE_SIGNATURE","message":e.Error()}})}else if f.size>limit||!a.mimeAllowed(f.mime){os.Remove(f.path);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"INVALID_REQUEST","message":"Image rejected by upload policy"}})}else{files=append(files,f)}
   }else{
    b,e:=io.ReadAll(io.LimitReader(part,8193));if e!=nil||len(b)>8192{replyErr(400,"INVALID_REQUEST","Field too large");return}
    if field=="token"{token=strings.TrimSpace(string(b))}
@@ -82,7 +84,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
  if easy{u=a.token(token,true);source="api";if u==nil{replyErr(401,"UNAUTHORIZED","Invalid token");return}}
  if u==nil{replyErr(401,"UNAUTHORIZED","Authentication required");return}
  if fileCount==0{replyErr(400,"INVALID_REQUEST","No image received");return}
- if !a.rate("upload-user:"+strconv.FormatInt(u.ID,10),120,15*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}
+ if !a.rate("upload-user:"+strconv.FormatInt(u.ID,10),a.intSetting("uploadRateTokenMax",120),time.Duration(a.intSetting("uploadRateWindowMinutes",15))*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}
  if len(tagNames)>50{replyErr(400,"INVALID_REQUEST","Too many tags");return}
  items:=[]M{}
  for _,f:=range files{
@@ -154,12 +156,13 @@ func (a *app) list(w http.ResponseWriter,r *http.Request){
  jsonOut(w,200,M{"items":items,"total":total,"page":page,"pageSize":limit,"totalPages":pages})
 }
 func (a *app) serveImage(w http.ResponseWriter,r *http.Request){
+ if !a.allowImage(w,r){return}
  key:=strings.TrimPrefix(r.URL.Path,"/");if !imageKey.MatchString(key){http.NotFound(w,r);return}
  var mime,id,ref string;if e:=a.db.QueryRow("SELECT i.content_type,i.backend_id,COALESCE(o.ref,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&mime,&id,&ref);e!=nil{http.NotFound(w,r);return}
  if id!="local"{b,e:=a.backend(id);if e!=nil{fail(w,503,"UNAVAILABLE","Storage unavailable");return};b.serve(w,r,key,mime,ref);return}
  f,e:=os.Open(a.imagePath(key));if e!=nil{http.NotFound(w,r);return};defer f.Close()
  st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular(){http.NotFound(w,r);return}
- w.Header().Set("Content-Type",mime);w.Header().Set("Cache-Control","public, max-age=3600")
+ w.Header().Set("Content-Type",mime);imageCache(w)
  http.ServeContent(w,r,filepath.Base(key),st.ModTime(),f)
 }
 func (a *app) deleteOne(u *user,key string)(int,string){
@@ -199,6 +202,7 @@ func (a *app) delete(w http.ResponseWriter,r *http.Request){
 }
 
 func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
+ if !a.allowImage(w,r){return}
  key:=strings.TrimPrefix(r.URL.Path,"/thumb/");if !imageKey.MatchString(key){http.NotFound(w,r);return}
  var id,ref,at string;var size int64;if e:=a.db.QueryRow("SELECT i.backend_id,COALESCE(o.ref,''),i.uploaded_at,i.size FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&id,&ref,&at,&size);e!=nil{http.NotFound(w,r);return}
  cache:=filepath.Join(a.dir,"thumbnails",digest(fmt.Sprintf("%s:%s:%s:%d",key,id,at,size))+".jpg")
@@ -215,5 +219,5 @@ func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
  dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Src,nil)
  var encoded bytes.Buffer;if e=jpeg.Encode(&encoded,dst,&jpeg.Options{Quality:80});e!=nil{internal(w,e);return}
  a.saveThumb(cache,encoded.Bytes())
- w.Header().Set("Content-Type","image/jpeg");w.Header().Set("Cache-Control","public, max-age=3600");http.ServeContent(w,r,"thumbnail.jpg",time.Time{},bytes.NewReader(encoded.Bytes()))
+ w.Header().Set("Content-Type","image/jpeg");imageCache(w);http.ServeContent(w,r,"thumbnail.jpg",time.Time{},bytes.NewReader(encoded.Bytes()))
 }

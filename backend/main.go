@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.3"
+const version = "2.0.0-alpha.4"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -41,6 +41,9 @@ type app struct {
  dir string
  mu sync.Mutex
  storageMu sync.Mutex
+ configMu sync.Mutex
+ secretKey []byte
+ authSlots chan struct{}
  thumbMu sync.Mutex
  jobMu sync.Mutex
  jobID string
@@ -93,7 +96,9 @@ func newApp(dir string) (*app,error) {
  db.SetMaxOpenConns(1)
  if _,err=db.Exec(schema);err!=nil{db.Close();return nil,err}
  if err=os.Chmod(filepath.Join(dir,"pichost-v2.db"),0600);err!=nil{db.Close();return nil,err}
- return &app{db:db,dir:dir,limits:map[string]window{},captchas:map[string]challenge{},uploadSlots:make(chan struct{},4),trustedProxy:os.Getenv("TRUST_PROXY")=="true"},nil
+ key,err:=loadSecretKey(dir);if err!=nil{db.Close();return nil,err}
+ a:=&app{secretKey:key,authSlots:make(chan struct{},2),db:db,dir:dir,limits:map[string]window{},captchas:map[string]challenge{},uploadSlots:make(chan struct{},4),trustedProxy:os.Getenv("TRUST_PROXY")=="true"}
+ if err=a.migrateSecrets();err!=nil{db.Close();return nil,err};return a,nil
 }
 func randomToken(n int) string { b:=make([]byte,n);if _,err:=rand.Read(b);err!=nil{panic(err)};return hex.EncodeToString(b) }
 func digest(s string) string { h:=sha256.Sum256([]byte(s));return hex.EncodeToString(h[:]) }
@@ -131,7 +136,7 @@ func (a *app) token(raw string,upload bool)*user{
  if raw==""||len(raw)>256{return nil}
  var u user;var scope string
  e:=a.db.QueryRow("SELECT u.id,u.username,u.role,t.scope FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=?",digest(raw)).Scan(&u.ID,&u.Username,&u.Role,&scope)
- if e!=nil||(!upload&&scope!="manage"){return nil};return &u
+ if e!=nil||(!upload&&scope!="manage"){return nil};u.Role="user";return &u
 }
 func (a *app) require(w http.ResponseWriter,r *http.Request,api,upload,admin bool)*user{
  var u *user
@@ -141,9 +146,10 @@ func (a *app) require(w http.ResponseWriter,r *http.Request,api,upload,admin boo
  return u
 }
 func (a *app) origin(r *http.Request)string{
+ if s:=a.setting("siteBaseUrl","");s!=""{return s}
  if s:=os.Getenv("SITE_BASE_URL");s!=""{return strings.TrimRight(s,"/")}
  scheme:="http";if r.TLS!=nil||(a.trustedProxy&&r.Header.Get("X-Forwarded-Proto")=="https"){scheme="https"}
- return scheme+"://"+r.Host
+ return scheme+"://"+a.requestHost(r)
 }
 func (a *app) sameOrigin(r *http.Request)bool{
  if r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS"{return true}
@@ -178,6 +184,11 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/storage-backends",a.storageList)
  m.HandleFunc("GET /api/stats",a.stats)
  m.HandleFunc("GET /api/logs",a.logs)
+ m.HandleFunc("DELETE /api/logs",a.clearLogs)
+ m.HandleFunc("GET /api/admin/users",a.usersAPI)
+ m.HandleFunc("POST /api/admin/users",a.usersAPI)
+ m.HandleFunc("PATCH /api/admin/users/{id}",a.usersAPI)
+ m.HandleFunc("DELETE /api/admin/users/{id}",a.usersAPI)
  m.HandleFunc("GET /api/settings",a.settings)
  m.HandleFunc("PATCH /api/settings",a.settings)
  m.HandleFunc("GET /api/user/settings",a.userSettings)
@@ -214,6 +225,7 @@ func (a *app) handler()http.Handler{
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
+  if !a.hostAllowed(w,r){return}
   if !a.sameOrigin(r){fail(w,403,"FORBIDDEN","Cross-origin request denied");return}
   m.ServeHTTP(w,r)
  })

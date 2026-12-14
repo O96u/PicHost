@@ -29,15 +29,15 @@ type backendSecrets struct { AccessKeyID string; SecretAccessKey string; BotToke
 type backend struct { ID,Name,Type,Mode,PublicURL string; Config backendConfig; Secret backendSecrets; Quota sql.NullInt64; Enabled bool }
 type scanner interface{Scan(...any)error}
 const backendCols="id,name,type,config,secret,quota,enabled,serving_mode,public_url"
-func scanBackend(row scanner)(backend,error){
+func (a *app) scanBackend(row scanner)(backend,error){
  var b backend;var c,s string;var enabled int
  e:=row.Scan(&b.ID,&b.Name,&b.Type,&c,&s,&b.Quota,&enabled,&b.Mode,&b.PublicURL);if e!=nil{return b,e};b.Enabled=enabled==1
- if e=json.Unmarshal([]byte(c),&b.Config);e!=nil{return b,e};e=json.Unmarshal([]byte(s),&b.Secret);return b,e
+ if e=json.Unmarshal([]byte(c),&b.Config);e!=nil{return b,e};plain,e:=a.unseal("storage:"+b.ID,s);if e!=nil{return b,e};e=json.Unmarshal([]byte(plain),&b.Secret);return b,e
 }
-func (a *app) backend(id string)(backend,error){return scanBackend(a.db.QueryRow("SELECT "+backendCols+" FROM storage_backends WHERE id=?",id))}
+func (a *app) backend(id string)(backend,error){return a.scanBackend(a.db.QueryRow("SELECT "+backendCols+" FROM storage_backends WHERE id=?",id))}
 func (a *app) backends()([]backend,error){
  rows,e:=a.db.Query("SELECT "+backendCols+" FROM storage_backends ORDER BY id!='local',name");if e!=nil{return nil,e};defer rows.Close()
- out:=[]backend{};for rows.Next(){b,e:=scanBackend(rows);if e!=nil{return nil,e};out=append(out,b)};return out,rows.Err()
+ out:=[]backend{};for rows.Next(){b,e:=a.scanBackend(rows);if e!=nil{return nil,e};out=append(out,b)};return out,rows.Err()
 }
 func validHTTP(raw string)bool{u,e:=url.Parse(raw);return e==nil&&(u.Scheme=="http"||u.Scheme=="https")&&u.Hostname()!=""&&u.User==nil&&u.RawQuery==""&&u.Fragment==""}
 func (b backend) validate()error{
@@ -95,9 +95,9 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  makeDefault:=p.IsDefault!=nil&&*p.IsDefault
  if !b.Enabled&&(b.ID==active||makeDefault){bad(w,"Default storage must remain enabled");return}
  if e=b.validate();e!=nil{bad(w,e.Error());return}
- c,_:=json.Marshal(b.Config);s,_:=json.Marshal(b.Secret)
+ c,_:=json.Marshal(b.Config);s,_:=json.Marshal(b.Secret);sealed,e:=a.seal("storage:"+b.ID,string(s));if e!=nil{internal(w,e);return}
  tx,e:=a.db.Begin();if e!=nil{internal(w,e);return};defer tx.Rollback()
- if _,e=tx.Exec("INSERT INTO storage_backends("+backendCols+") VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,config=excluded.config,secret=excluded.secret,quota=excluded.quota,enabled=excluded.enabled,serving_mode=excluded.serving_mode,public_url=excluded.public_url",b.ID,b.Name,b.Type,string(c),string(s),b.Quota,b.Enabled,b.Mode,b.PublicURL);e!=nil{internal(w,e);return}
+ if _,e=tx.Exec("INSERT INTO storage_backends("+backendCols+") VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,config=excluded.config,secret=excluded.secret,quota=excluded.quota,enabled=excluded.enabled,serving_mode=excluded.serving_mode,public_url=excluded.public_url",b.ID,b.Name,b.Type,string(c),sealed,b.Quota,b.Enabled,b.Mode,b.PublicURL);e!=nil{internal(w,e);return}
  if makeDefault{if _,e=tx.Exec("UPDATE settings SET value=? WHERE key='default_backend'",b.ID);e!=nil{internal(w,e);return}}
  if e=tx.Commit();e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true,"id":b.ID})
 }
@@ -130,12 +130,12 @@ func (b backend) serve(w http.ResponseWriter,r *http.Request,key,mime,ref string
   req:=&s3.GetObjectInput{Bucket:aws.String(b.Config.Bucket),Key:aws.String(b.objectKey(key))}
   if v:=r.Header.Get("Range");v!=""{if !strings.HasPrefix(v,"bytes=")||strings.Contains(v,","){w.WriteHeader(416);return};req.Range=aws.String(v)}
   out,e:=c.GetObject(r.Context(),req);if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};defer out.Body.Close()
-  w.Header().Set("Content-Type",mime);w.Header().Set("Cache-Control","public, max-age=3600");w.Header().Set("Accept-Ranges","bytes");if out.ContentLength!=nil{w.Header().Set("Content-Length",strconv.FormatInt(*out.ContentLength,10))}
+  w.Header().Set("Content-Type",mime);imageCache(w);w.Header().Set("Accept-Ranges","bytes");if out.ContentLength!=nil{w.Header().Set("Content-Length",strconv.FormatInt(*out.ContentLength,10))}
   if out.ContentRange!=nil{w.Header().Set("Content-Range",*out.ContentRange);w.WriteHeader(206)}
   _,_=io.Copy(w,out.Body);return
  }
  in,e:=b.open(r.Context(),key,ref);if e!=nil{fail(w,502,"UNAVAILABLE","Storage unavailable");return};defer in.Close()
- w.Header().Set("Content-Type",mime);w.Header().Set("Cache-Control","public, max-age=3600");if r.Method!="HEAD"{_,_=io.Copy(w,in)}
+ w.Header().Set("Content-Type",mime);imageCache(w);if r.Method!="HEAD"{_,_=io.Copy(w,in)}
 }
 func (a *app) storageTest(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};b,e:=a.backend(r.PathValue("id"));if e!=nil{fail(w,404,"INVALID_REQUEST","Storage not found");return}
