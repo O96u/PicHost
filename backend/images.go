@@ -186,22 +186,24 @@ func (a *app) deleteOneLocked(u *user,key string)(int,string){
  var backendID,ref string
  if e:=a.db.QueryRow("SELECT i.backend_id,COALESCE(o.ref,'') FROM images i LEFT JOIN remote_objects o ON o.image_key=i.key WHERE i.key=?",key).Scan(&backendID,&ref);e==sql.ErrNoRows{return 404,"IMAGE_NOT_FOUND"}else if e!=nil{return 500,"DELETE_FAILED"}
  b,e:=a.backend(backendID);if e!=nil{return 500,"DELETE_FAILED"}
- tx,e:=a.db.Begin();if e!=nil{return 500,"DELETE_FAILED"};defer tx.Rollback()
  var i imageRow;i.Key=key
- e=tx.QueryRow("SELECT user_id,original_name,content_type,size,uploaded_at,source FROM images WHERE key=?",key).Scan(&i.UserID,&i.Name,&i.Mime,&i.Size,&i.At,&i.Source)
+ e=a.db.QueryRow("SELECT user_id,original_name,content_type,size,uploaded_at,source FROM images WHERE key=?",key).Scan(&i.UserID,&i.Name,&i.Mime,&i.Size,&i.At,&i.Source)
  if e==sql.ErrNoRows{return 404,"IMAGE_NOT_FOUND"};if e!=nil{return 500,"DELETE_FAILED"}
  if u.Role!="admin"&&u.ID!=i.UserID{return 403,"FORBIDDEN"}
  if b.Type!="local"{
+  tx,e:=a.db.Begin();if e!=nil{return 500,"DELETE_FAILED"};defer tx.Rollback()
   if _,e=tx.Exec("INSERT INTO pending_remote_deletes(key,backend_id,ref) VALUES(?,?,?)",key,b.ID,ref);e!=nil{return 500,"DELETE_FAILED"}
   if _,e=tx.Exec("DELETE FROM images WHERE key=?",key);e!=nil{return 500,"DELETE_FAILED"};if e=record(tx,i,"delete");e!=nil{return 500,"DELETE_FAILED"};if e=tx.Commit();e!=nil{return 500,"DELETE_FAILED"}
   if e=b.remove(context.Background(),key,ref);e==nil{_,_=a.db.Exec("DELETE FROM pending_remote_deletes WHERE key=?",key)};return 200,""
  }
- path:=a.imagePath(key);trash:=filepath.Join(a.dir,"staging","delete-"+randomToken(16))
- moved:=false;if e=os.Rename(path,trash);e==nil{moved=true}else if !os.IsNotExist(e){return 500,"DELETE_FAILED"}
- committed:=false;defer func(){if moved{if committed{_ = os.Remove(trash)}else{_ = os.Rename(trash,path)}}}()
+ path:=a.imagePath(key);stageName:="delete-"+randomToken(16);trash:=filepath.Join(a.dir,"staging",stageName)
+ if e=a.beginLocalJournal(key,"delete",stageName,"");e!=nil{return 500,"DELETE_FAILED"}
+ defer func(){if e:=a.recoverLocalFile(key);e!=nil{slogImageError(e)}}()
+ if e=os.Rename(path,trash);e!=nil&&!os.IsNotExist(e){return 500,"DELETE_FAILED"}
+ tx,e:=a.db.Begin();if e!=nil{return 500,"DELETE_FAILED"};defer tx.Rollback()
  if _,e=tx.Exec("DELETE FROM images WHERE key=?",key);e!=nil{return 500,"DELETE_FAILED"}
  if e=record(tx,i,"delete");e!=nil{return 500,"DELETE_FAILED"}
- if e=tx.Commit();e!=nil{return 500,"DELETE_FAILED"};committed=true;return 200,""
+ if e=tx.Commit();e!=nil{return 500,"DELETE_FAILED"};return 200,""
 }
 func (a *app) delete(w http.ResponseWriter,r *http.Request){
  u:=a.require(w,r,true,false,false);if u==nil{return}

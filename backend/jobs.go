@@ -14,7 +14,7 @@ import (
 )
 
 var errJobBusy=errors.New("Another backup or migration job is running")
-var archivePattern=regexp.MustCompile("^[a-f0-9]{32}\\.phost\\.tar\\.gz(?:\\.age)?$")
+var archivePattern=regexp.MustCompile("^[a-f0-9]{32}\\.phost\\.tar\\.gz(\\.age)?$")
 type jobRow struct{ ID,Type,Status,Message,Payload,Archive,Error,Created,Finished string; Progress,Total int }
 const jobCols="id,type,status,progress,total,message,payload,archive,error,created_at,finished_at"
 func scanJob(s scanner)(jobRow,error){
@@ -44,7 +44,7 @@ func (a *app) startJob(kind string,p M,fn func(context.Context,string)error)(job
   var err error
   func(){defer func(){if recover()!=nil{err=errors.New("Unexpected job failure")}}();if ctx.Err()!=nil{err=ctx.Err();return};err=fn(ctx,id)}()
   status,msg:="done","Completed";detail:=""
-  if err!=nil{status="failed";msg="Failed";detail="Job failed; see server logs";if errors.Is(err,context.Canceled){msg="Cancelled";detail="Cancelled"}else{slogImageError(err)}}
+  if err!=nil{status="failed";msg="Failed";detail=publicJobError(err);if errors.Is(err,context.Canceled){msg="Cancelled";detail="Cancelled"}else{slogImageError(err)}}
   _,_=a.db.Exec("UPDATE backup_jobs SET status=?,message=?,error=?,finished_at=? WHERE id=?",status,msg,detail,now(),id)
  }()
  return j,nil
@@ -57,6 +57,9 @@ func (a *app) jobRoutes(m *http.ServeMux){
  m.HandleFunc("POST /api/admin/backup/site-export",a.siteExportAPI)
  m.HandleFunc("POST /api/admin/backup/site-preview",a.sitePreviewAPI)
  m.HandleFunc("POST /api/admin/storage/audit",a.auditAPI)
+ m.HandleFunc("POST /api/admin/backup/remote-copy",a.remoteBackupAPI)
+ m.HandleFunc("GET /api/admin/storage/retained-copies",a.retainedAPI)
+ m.HandleFunc("POST /api/admin/storage/retained-copies/cleanup",a.retainedCleanupAPI)
  m.HandleFunc("GET /api/admin/backup/jobs/{id}/report",a.reportAPI)
  m.HandleFunc("POST /api/admin/backup/database-check",a.databaseCheckAPI)
  m.HandleFunc("POST /api/admin/backup/restore",a.backupRestore)

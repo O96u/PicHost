@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS image_tags(image_key TEXT NOT NULL REFERENCES images(
 CREATE INDEX IF NOT EXISTS image_tags_tag ON image_tags(tag_id,image_key);
 CREATE TABLE IF NOT EXISTS activity_logs(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,key TEXT NOT NULL,original_name TEXT NOT NULL,size INTEGER NOT NULL,content_type TEXT NOT NULL,source TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS retention_policies(user_id INTEGER PRIMARY KEY,days INTEGER NOT NULL CHECK(days>=0 AND days<=3650),enabled_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS local_file_journal(image_key TEXT PRIMARY KEY,kind TEXT NOT NULL,stage_name TEXT NOT NULL,new_hash TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS backup_reports(job_id TEXT PRIMARY KEY,report TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS retained_copies(image_key TEXT NOT NULL,backend_id TEXT NOT NULL,ref TEXT NOT NULL,sha256 TEXT NOT NULL,size INTEGER NOT NULL,PRIMARY KEY(image_key,backend_id));
 CREATE TABLE IF NOT EXISTS backup_jobs(id TEXT PRIMARY KEY,type TEXT NOT NULL,status TEXT NOT NULL,progress INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',payload TEXT NOT NULL DEFAULT '{}',archive TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,finished_at TEXT NOT NULL DEFAULT '');
@@ -112,7 +113,7 @@ func newApp(dir string) (*app,error) {
  proxies,err:=parseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS"));if err!=nil{db.Close();return nil,err}
  if os.Getenv("TRUST_PROXY")=="true"&&len(proxies)==0{slog.Warn("TRUST_PROXY ignored; configure TRUSTED_PROXY_CIDRS explicitly")}
  a:=&app{secretKey:key,authSlots:make(chan struct{},2),db:db,dir:dir,limits:map[string]window{},captchas:map[string]challenge{},uploadSlots:make(chan struct{},4),trustedProxies:proxies}
- if err=a.migrateSecrets();err!=nil{db.Close();return nil,err};return a,nil
+ if err=a.migrateSecrets();err!=nil{db.Close();return nil,err};if err=a.recoverLocalFiles();err!=nil{db.Close();return nil,err};return a,nil
 }
 func randomToken(n int) string { b:=make([]byte,n);if _,err:=rand.Read(b);err!=nil{panic(err)};return hex.EncodeToString(b) }
 func digest(s string) string { h:=sha256.Sum256([]byte(s));return hex.EncodeToString(h[:]) }

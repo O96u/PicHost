@@ -53,7 +53,9 @@ func (a *app) maintenance(ctx context.Context){
  for{
   if ctx.Err()!=nil{return}
   a.checkStorageHealth(ctx)
+  a.scheduledBackup(ctx)
   if time.Since(lastCleanup)>=time.Hour{lastCleanup=time.Now()
+  if a.storageMu.TryLock(){_,_,_ = a.retryRemoteDeletes(ctx,10);a.storageMu.Unlock()}
   a.backfillImageHashes(ctx)
   a.purgeExpiredTrash(ctx)
   n:=a.cleanupExpired(ctx);if n>0{slog.Info("expired images removed","count",n)}

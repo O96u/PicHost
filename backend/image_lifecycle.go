@@ -107,14 +107,15 @@ func(a *app) replaceLocal(ctx context.Context,u *user,key string,f staged)error{
  if id!="local"||mime!=f.mime{return errors.New("Replacement requires local storage and the same image format")}
  if e:=a.checkUserQuota(owner,f.size-oldSize);e!=nil{return e}
  b,e:=a.backend(id);if e!=nil{return e};if b.Quota.Valid{var used int64;if e=a.db.QueryRow("SELECT COALESCE(SUM(size),0) FROM images WHERE backend_id=?",id).Scan(&used);e!=nil{return e};if used-oldSize+f.size>b.Quota.Int64{return errors.New("Storage quota exceeded")}}
- dest:=a.imagePath(key);old:=filepath.Join(a.dir,"staging","replace-"+randomToken(16))
- if e=os.Link(dest,old);e!=nil{return e};committed:=false;swapped:=false
- defer func(){if swapped&&!committed{_ = os.Rename(old,dest)}else{_ = os.Remove(old)}}()
+ dest:=a.imagePath(key);stageName:="replace-"+randomToken(16);old:=filepath.Join(a.dir,"staging",stageName)
+ if e=a.beginLocalJournal(key,"replace",stageName,f.hash);e!=nil{return e}
+ defer func(){if e:=a.recoverLocalFile(key);e!=nil{slogImageError(e)}}()
+ if e=os.Link(dest,old);e!=nil{return e}
  tx,e:=a.db.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
  if _,e=tx.Exec("UPDATE images SET size=?,original_name=? WHERE key=?",f.size,f.name,key);e!=nil{return e}
  if _,e=tx.Exec("INSERT INTO image_details(image_key,sha256,width,height) VALUES(?,?,?,?) ON CONFLICT(image_key) DO UPDATE SET sha256=excluded.sha256,width=excluded.width,height=excluded.height",key,f.hash,f.width,f.height);e!=nil{return e}
- if e=os.Rename(f.path,dest);e!=nil{return e};swapped=true
- if e=tx.Commit();e!=nil{return e};committed=true;return nil
+ if e=os.Rename(f.path,dest);e!=nil{return e}
+ if e=tx.Commit();e!=nil{return e};return nil
 }
 
 func(a *app) backfillImageHashes(ctx context.Context){

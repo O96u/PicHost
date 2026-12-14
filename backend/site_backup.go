@@ -96,7 +96,7 @@ func readSite(ctx context.Context,path,password string,visit func(archiveImage,[
  h,e=tr.Next();if e!=nil||h.Name!="state.json"||h.Typeflag!=tar.TypeReg||h.Size<=0||h.Size>stateLimit{return m,s,errors.New("Invalid site metadata")}
  raw,e:=io.ReadAll(tr);if e!=nil{return m,s,e}
  dec:=json.NewDecoder(strings.NewReader(string(raw)));dec.UseNumber();if e=dec.Decode(&s);e!=nil{return m,s,e};if len(s.Key)!=32||len(s.Tables)!=len(siteTables){return m,s,errors.New("Invalid site state")}
- for _,spec:=range siteTables{rows,ok:=s.Tables[spec.name];if !ok{return m,s,errors.New("Missing site table")};for _,row:=range rows{if len(row)!=len(strings.Split(spec.columns,",")){return m,s,errors.New("Invalid site table row")}}}
+ for _,spec:=range siteTables{rows,ok:=s.Tables[spec.name];if !ok{return m,s,errors.New("Missing site table")};for _,row:=range rows{if len(row)!=len(strings.Split(spec.columns,",")){return m,s,errors.New("Invalid site table row")};for _,v:=range row{switch v.(type){case nil,string,json.Number:default:return m,s,errors.New("Invalid site value")}}}}
  if len(s.Tables["images"])!=m.ImageCount{return m,s,errors.New("Index count mismatch")}
  indexed:=map[string][]any{};for _,row:=range s.Tables["images"]{key,ok:=row[0].(string);if !ok||!imageKey.MatchString(key)||indexed[key]!=nil{return m,s,errors.New("Invalid index key")};indexed[key]=row}
  users:=map[string]string{};for _,row:=range s.Tables["users"]{uid,ok:=row[0].(json.Number);name,valid:=row[1].(string);if !ok||!valid||!usernamePattern.MatchString(name){return m,s,errors.New("Invalid account metadata")};users[uid.String()]=name}

@@ -20,16 +20,16 @@ const archiveLimit int64=20<<30
 const archiveEntries=100000
 type archiveHeader struct{ FormatVersion int; AppVersion,CreatedAt string; ImageCount int; ImageBytes int64 }
 type archiveImage struct{ Key,Username,Name,Mime,At,Source,Hash string; Size int64 }
-type archiveObject struct{ archiveImage; BackendID,Ref string; UserID int64 }
+type archiveObject struct{ archiveImage; BackendID,Ref,ExpectedHash string; UserID int64 }
 type restoredObject struct{ archiveImage; path string; width,height int }
 type cancelReader struct{ctx context.Context; r io.Reader}
 func(c cancelReader)Read(p []byte)(int,error){if e:=c.ctx.Err();e!=nil{return 0,e};return c.r.Read(p)}
 func (a *app) objects(ctx context.Context,backendID string)([]archiveObject,error){return a.archiveObjects(ctx,backendID,false)}
 func (a *app) archiveObjects(ctx context.Context,backendID string,includeTrash bool)([]archiveObject,error){
- q:="SELECT i.key,u.username,i.original_name,i.content_type,i.uploaded_at,i.source,i.size,i.backend_id,COALESCE(o.ref,''),i.user_id FROM images i JOIN users u ON u.id=i.user_id LEFT JOIN remote_objects o ON o.image_key=i.key"
+ q:="SELECT i.key,u.username,i.original_name,i.content_type,i.uploaded_at,i.source,i.size,i.backend_id,COALESCE(o.ref,''),i.user_id,COALESCE(d.sha256,'') FROM images i JOIN users u ON u.id=i.user_id LEFT JOIN remote_objects o ON o.image_key=i.key LEFT JOIN image_details d ON d.image_key=i.key"
  args:=[]any{};if backendID!=""{q+=" WHERE i.backend_id=?";args=append(args,backendID)}else if !includeTrash{q+=" WHERE NOT EXISTS(SELECT 1 FROM image_trash WHERE image_key=i.key)"};q+=" ORDER BY i.key LIMIT 100001"
  rows,e:=a.db.QueryContext(ctx,q,args...);if e!=nil{return nil,e};defer rows.Close()
- out:=[]archiveObject{};for rows.Next(){var v archiveObject;if e=rows.Scan(&v.Key,&v.Username,&v.Name,&v.Mime,&v.At,&v.Source,&v.Size,&v.BackendID,&v.Ref,&v.UserID);e!=nil{return nil,e};if !imageKey.MatchString(v.Key)||v.Size<=0||v.Size>maxFile{return nil,errors.New("Invalid indexed object")};out=append(out,v)}
+ out:=[]archiveObject{};for rows.Next(){var v archiveObject;if e=rows.Scan(&v.Key,&v.Username,&v.Name,&v.Mime,&v.At,&v.Source,&v.Size,&v.BackendID,&v.Ref,&v.UserID,&v.ExpectedHash);e!=nil{return nil,e};if !imageKey.MatchString(v.Key)||v.Size<=0||v.Size>maxFile{return nil,errors.New("Invalid indexed object")};out=append(out,v)}
  if len(out)>archiveEntries{return nil,errors.New("Too many images in one job")};return out,rows.Err()
 }
 func (a *app) objectReader(ctx context.Context,v archiveObject)(io.ReadCloser,error){
@@ -43,6 +43,7 @@ func (a *app) stageObject(ctx context.Context,v archiveObject)(staged,string,err
  in,e:=a.objectReader(ctx,v);if e!=nil{return staged{},"",e};defer in.Close()
  f,e:=os.CreateTemp(filepath.Join(a.dir,"staging"),"copy-");if e!=nil{return staged{},"",e}
  hash,e:=hashCopy(ctx,f,in,v.Size);ce:=f.Close();if e==nil{e=ce};if e!=nil{os.Remove(f.Name());return staged{},"",e}
+ if v.ExpectedHash!=""&&v.ExpectedHash!=hash{os.Remove(f.Name());return staged{},"",errors.New("Indexed image checksum mismatch")}
  return staged{path:f.Name(),name:v.Name,mime:v.Mime,size:v.Size},hash,nil
 }
 func writeJSONEntry(tw *tar.Writer,name string,v any)error{
@@ -119,7 +120,7 @@ func (a *app) backupRestore(w http.ResponseWriter,r *http.Request){
    default:bad(w,"Invalid field");return
    };if e=part.Close();e!=nil{bad(w,"Invalid multipart");return}
   };if !uploaded{bad(w,"Archive required");return}
- }else{if !readJSON(w,r,&b){return};if !archivePattern.MatchString(b.ArchiveName){bad(w,"Invalid archive name");return};path=filepath.Join(a.dir,"backups",b.ArchiveName)}
+ }else{if !readJSON(w,r,&b){return};if !archivePattern.MatchString(b.ArchiveName)||strings.HasSuffix(b.ArchiveName,".age"){bad(w,"Use the offline restore command for encrypted site archives");return};path=filepath.Join(a.dir,"backups",b.ArchiveName)}
  if b.ConflictMode==""{b.ConflictMode="skip"};if b.ConflictMode!="skip"&&b.ConflictMode!="overwrite"{bad(w,"Invalid conflict mode");return}
  if b.DryRun{
   if !a.storageMu.TryLock(){fail(w,409,"CONFLICT","Storage busy");return};defer a.storageMu.Unlock()

@@ -81,7 +81,7 @@ func (a *app) storageChange(w http.ResponseWriter,r *http.Request){
  id:=r.PathValue("id");active:=a.setting("default_backend","local")
  var b backend;var e error;creating:=r.Method=="POST"
  if creating{b=backend{ID:randomToken(12),Enabled:true,Mode:"proxy"}}else{b,e=a.backend(id);if e!=nil{fail(w,404,"INVALID_REQUEST","Storage backend not found");return}}
- var count int;if e=a.db.QueryRow("SELECT (SELECT COUNT(*) FROM images WHERE backend_id=?)+(SELECT COUNT(*) FROM pending_remote_deletes WHERE backend_id=?)",b.ID,b.ID).Scan(&count);e!=nil{internal(w,e);return}
+ var count int;if e=a.db.QueryRow("SELECT (SELECT COUNT(*) FROM images WHERE backend_id=?)+(SELECT COUNT(*) FROM pending_remote_deletes WHERE backend_id=?)+(SELECT COUNT(*) FROM retained_copies WHERE backend_id=?)",b.ID,b.ID,b.ID).Scan(&count);e!=nil{internal(w,e);return}
  var bound int;if e=a.db.QueryRow("SELECT COUNT(*) FROM user_policies WHERE backend_id=?",b.ID).Scan(&bound);e!=nil{internal(w,e);return}
  if r.Method=="DELETE"{if id=="local"||id==active||count!=0||bound!=0{bad(w,"Storage is in use");return};if _,e=a.db.Exec("DELETE FROM storage_backends WHERE id=?",id);e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":true});return}
  var p backendPatch;if !readJSON(w,r,&p){return}
@@ -150,7 +150,5 @@ func (a *app) storageTest(w http.ResponseWriter,r *http.Request){
 }
 func (a *app) cleanupRemote(w http.ResponseWriter,r *http.Request){
  if a.require(w,r,false,false,true)==nil{return};a.storageMu.Lock();defer a.storageMu.Unlock()
- rows,e:=a.db.Query("SELECT key,backend_id,ref FROM pending_remote_deletes LIMIT 100");if e!=nil{internal(w,e);return};type entry struct{key,id,ref string};items:=[]entry{};for rows.Next(){var v entry;if e=rows.Scan(&v.key,&v.id,&v.ref);e!=nil{rows.Close();internal(w,e);return};items=append(items,v)};e=rows.Err();rows.Close();if e!=nil{internal(w,e);return}
- count:=0;for _,v:=range items{if r.Context().Err()!=nil{break};b,e:=a.backend(v.id);if e==nil&&b.remove(r.Context(),v.key,v.ref)==nil{if _,e=a.db.Exec("DELETE FROM pending_remote_deletes WHERE key=?",v.key);e==nil{count++}}}
- jsonOut(w,200,M{"success":count==len(items),"deleted":count,"remainingInBatch":len(items)-count})
+ count,total,e:=a.retryRemoteDeletes(r.Context(),100);if e!=nil{internal(w,e);return};jsonOut(w,200,M{"success":count==total,"deleted":count,"remainingInBatch":total-count})
 }
