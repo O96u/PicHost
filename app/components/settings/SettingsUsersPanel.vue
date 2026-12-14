@@ -25,6 +25,8 @@ const open = ref(false)
 const selected = ref<Account | null>(null)
 const draft = reactive({ username: '', password: '', role: 'user', quota: 0, disabled: false, backendId: '' })
 const defaultQuota = ref(0)
+const quotaDraft = ref(0)
+const savingQuota = ref(false)
 const backends = ref<Array<{ label: string, value: string }>>([])
 const tr = (zh: string, en: string) => locale.value === 'zh-CN' ? zh : en
 const { formatFileSize } = useFileSize()
@@ -39,12 +41,26 @@ async function load() {
     page.value = data.page
     const settings = await $fetch<{ defaultUserQuotaMiB?: number }>('/api/settings')
     defaultQuota.value = settings.defaultUserQuotaMiB ?? 0
+    quotaDraft.value = defaultQuota.value
     const storage = await $fetch<{ backends: Array<{ id: string, name: string, enabled: boolean }> }>('/api/admin/storage')
     backends.value = [{ label: tr('默认存储', 'Default storage'), value: '' }, ...storage.backends.filter(b => b.enabled).map(b => ({ label: b.name, value: b.id }))]
   } catch {
     toast.add({ title: tr('加载失败', 'Load failed'), color: 'error' })
   } finally {
     loading.value = false
+  }
+}
+async function saveDefaultQuota() {
+  if (!Number.isInteger(quotaDraft.value) || quotaDraft.value < 0 || quotaDraft.value > 1048576) return
+  savingQuota.value = true
+  try {
+    await $fetch('/api/settings', { method: 'PATCH', body: { defaultUserQuotaMiB: quotaDraft.value } })
+    defaultQuota.value = quotaDraft.value
+    toast.add({ title: tr('默认配额已保存', 'Default quota saved'), color: 'success' })
+  } catch {
+    toast.add({ title: tr('保存失败', 'Save failed'), color: 'error' })
+  } finally {
+    savingQuota.value = false
   }
 }
 function edit(account: Account | null) {
@@ -102,6 +118,25 @@ onMounted(load)
 
 <template>
   <section class="space-y-4">
+    <div class="flex flex-wrap items-end gap-3 rounded-xl border border-default p-4">
+      <UFormField :label="tr('新用户默认配额（MiB，0 不限）', 'New user quota (MiB, 0 unlimited)')">
+        <UInput
+          v-model.number="quotaDraft"
+          type="number"
+          :min="0"
+          :max="1048576"
+          :disabled="loading || savingQuota"
+        />
+      </UFormField>
+      <UButton
+        color="neutral"
+        variant="outline"
+        :loading="savingQuota"
+        :disabled="loading || quotaDraft === defaultQuota"
+        :label="tr('保存默认配额', 'Save default quota')"
+        @click="saveDefaultQuota"
+      />
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted">
         {{ tr('管理账号、角色、存储配额和访问权限。', 'Manage accounts, roles, storage quotas and access.') }}

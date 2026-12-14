@@ -32,10 +32,6 @@ interface SettingsResponse {
     currentHost: string
     hostRole: 'site' | 'image' | 'unknown' | 'single'
   }
-  hideFolderInUrl: boolean
-  hideFolderInUrlSource: SettingSource
-  storageUseDatePath: boolean
-  storageUseDatePathSource: SettingSource
   allowRegistration: boolean
   loginVerificationMethod: LoginVerificationMethod
   turnstileSiteKey: string
@@ -57,6 +53,9 @@ interface SettingsResponse {
   loginRateMaxSource: PolicySource
   loginRateWindowMinutes: number
   loginRateWindowMinutesSource: PolicySource
+  compressionMode: string
+  deduplicateImages: boolean
+  stripEXIF: boolean
   preserveOriginalUpload: boolean
   preserveOriginalUploadSource: PolicySource
   mimeTypeOptions: ReadonlyArray<{ mime: MimeType, label: string }>
@@ -90,6 +89,7 @@ const sidebarItems = computed(() => {
   const labels: Record<SettingsTab, { label: string, icon: string }> = {
     users: { label: locale.value === 'zh-CN' ? '用户管理' : 'Users', icon: 'i-lucide-users' },
     maintenance: { label: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', icon: 'i-lucide-wrench' },
+    upload: { label: locale.value === 'zh-CN' ? '上传与图片' : 'Upload & images', icon: 'i-lucide-image' },
     basic: { label: t('settings.navBasic'), icon: 'i-lucide-settings' },
     domains: { label: t('settings.navDomains'), icon: 'i-lucide-globe' },
     access: { label: t('settings.navAccess'), icon: 'i-lucide-shield' },
@@ -103,6 +103,7 @@ const tabPageHeader = computed(() => {
   const headers: Record<SettingsTab, { icon: string, title: string, subtitle: string }> = {
     users: { icon: 'i-lucide-users', title: locale.value === 'zh-CN' ? '用户管理' : 'Users', subtitle: locale.value === 'zh-CN' ? '账号、配额与存储权限' : 'Accounts, quotas and storage access' },
     maintenance: { icon: 'i-lucide-wrench', title: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', subtitle: locale.value === 'zh-CN' ? '图片策略、备份及日志保留' : 'Image policies, backups and log retention' },
+    upload: { icon: 'i-lucide-image', title: locale.value === 'zh-CN' ? '上传与图片' : 'Upload & images', subtitle: locale.value === 'zh-CN' ? '上传限制、浏览器偏好与服务端处理' : 'Upload limits, browser preferences and server processing' },
     basic: {
       icon: 'i-lucide-settings',
       title: t('settings.navBasic'),
@@ -133,7 +134,7 @@ const tabPageHeader = computed(() => {
 })
 
 const showSaveBar = computed(() =>
-  isAdmin.value && ['basic', 'domains', 'access'].includes(activeTab.value)
+  isAdmin.value && ['upload', 'domains', 'access'].includes(activeTab.value)
 )
 
 const checkingRelease = ref(false)
@@ -152,8 +153,6 @@ const savingServer = ref(false)
 const refererDraft = ref('')
 const siteBaseUrlDraft = ref('')
 const imageBaseUrlDraft = ref('')
-const hideFolderInUrlDraft = ref(false)
-const storageUseDatePathDraft = ref(true)
 const allowRegistrationDraft = ref(false)
 const loginVerificationMethodDraft = ref<LoginVerificationMethod>('slider')
 const turnstileSiteKeyDraft = ref('')
@@ -172,7 +171,10 @@ const uploadRateTokenMaxDraft = ref(120)
 const uploadRateWindowMinutesDraft = ref(15)
 const loginRateMaxDraft = ref(10)
 const loginRateWindowMinutesDraft = ref(15)
-const preserveOriginalUploadDraft = ref(false)
+const compressionModeDraft = ref('original')
+const webpQualityDraft = ref(80)
+const deduplicateDraft = ref(true)
+const stripEXIFDraft = ref(false)
 
 interface ReleaseCheckResponse {
   currentVersion: string
@@ -188,29 +190,42 @@ function mimeListsEqual(left: readonly string[], right: readonly string[]): bool
   return left.slice().sort().join(',') === right.slice().sort().join(',')
 }
 
-const hasServerChanges = computed(() => {
-  if (!settings.value) return false
-  return refererDraft.value !== settings.value.allowedRefererHosts
-    || domainSeparationDraft.value !== settings.value.domainSeparation
-    || siteBaseUrlDraft.value !== (settings.value.domainSeparation ? settings.value.siteBaseUrl : '')
-    || imageBaseUrlDraft.value !== settings.value.imageBaseUrl
-    || hideFolderInUrlDraft.value !== settings.value.hideFolderInUrl
-    || storageUseDatePathDraft.value !== settings.value.storageUseDatePath
-    || allowRegistrationDraft.value !== settings.value.allowRegistration
-    || loginVerificationMethodDraft.value !== settings.value.loginVerificationMethod
-    || turnstileSiteKeyDraft.value !== settings.value.turnstileSiteKey
-    || turnstileSecretKeyDraft.value !== settings.value.turnstileSecretKey
-    || capApiEndpointDraft.value !== settings.value.capApiEndpoint
-    || capSecretDraft.value !== settings.value.capSecret
-    || uploadMaxFileSizeMbDraft.value !== settings.value.uploadMaxFileSizeMb
-    || !mimeListsEqual(allowedMimeTypesDraft.value, settings.value.allowedMimeTypes)
-    || uploadRateIpMaxDraft.value !== settings.value.uploadRateIpMax
-    || uploadRateTokenMaxDraft.value !== settings.value.uploadRateTokenMax
-    || uploadRateWindowMinutesDraft.value !== settings.value.uploadRateWindowMinutes
-    || loginRateMaxDraft.value !== settings.value.loginRateMax
-    || loginRateWindowMinutesDraft.value !== settings.value.loginRateWindowMinutes
-    || preserveOriginalUploadDraft.value !== settings.value.preserveOriginalUpload
-})
+function pagePatch(): Record<string, unknown> {
+  if (!settings.value) return {}
+  const s = settings.value
+  const changes: Record<string, unknown> = {}
+  const put = (key: string, value: unknown, previous: unknown) => {
+    if (value !== previous) changes[key] = value
+  }
+  if (activeTab.value === 'domains') {
+    put('domainSeparation', domainSeparationDraft.value, s.domainSeparation)
+    put('siteBaseUrl', siteBaseUrlDraft.value.trim(), s.siteBaseUrl)
+    put('imageBaseUrl', imageBaseUrlDraft.value.trim(), s.imageBaseUrl)
+  } else if (activeTab.value === 'access') {
+    put('allowedRefererHosts', refererDraft.value, s.allowedRefererHosts)
+    put('allowRegistration', allowRegistrationDraft.value, s.allowRegistration)
+    put('loginVerificationMethod', loginVerificationMethodDraft.value, s.loginVerificationMethod)
+    put('turnstileSiteKey', turnstileSiteKeyDraft.value, s.turnstileSiteKey)
+    put('turnstileSecretKey', turnstileSecretKeyDraft.value, s.turnstileSecretKey)
+    put('capApiEndpoint', capApiEndpointDraft.value, s.capApiEndpoint)
+    put('capSecret', capSecretDraft.value, s.capSecret)
+    put('loginRateMax', loginRateMaxDraft.value, s.loginRateMax)
+    put('loginRateWindowMinutes', loginRateWindowMinutesDraft.value, s.loginRateWindowMinutes)
+  } else if (activeTab.value === 'upload') {
+    put('uploadMaxFileSizeMb', uploadMaxFileSizeMbDraft.value, s.uploadMaxFileSizeMb)
+    if (!mimeListsEqual(allowedMimeTypesDraft.value, s.allowedMimeTypes)) changes.allowedMimeTypes = allowedMimeTypesDraft.value
+    put('uploadRateIpMax', uploadRateIpMaxDraft.value, s.uploadRateIpMax)
+    put('uploadRateTokenMax', uploadRateTokenMaxDraft.value, s.uploadRateTokenMax)
+    put('uploadRateWindowMinutes', uploadRateWindowMinutesDraft.value, s.uploadRateWindowMinutes)
+    put('compressionMode', compressionModeDraft.value, s.compressionMode)
+    put('webpQuality', webpQualityDraft.value, s.webpQuality)
+    put('deduplicateImages', deduplicateDraft.value, s.deduplicateImages)
+    put('stripEXIF', stripEXIFDraft.value, s.stripEXIF)
+  }
+  return changes
+}
+
+const hasServerChanges = computed(() => Object.keys(pagePatch()).length > 0)
 
 const domainSeparationWouldActivate = computed(() =>
   willActivateDomainSeparation(
@@ -223,7 +238,7 @@ const domainSeparationWouldActivate = computed(() =>
 const domainSeparationFieldsChanged = computed(() => {
   if (!settings.value) return false
   return domainSeparationDraft.value !== settings.value.domainSeparation
-    || siteBaseUrlDraft.value !== (settings.value.domainSeparation ? settings.value.siteBaseUrl : '')
+    || siteBaseUrlDraft.value !== settings.value.siteBaseUrl
     || imageBaseUrlDraft.value !== settings.value.imageBaseUrl
 })
 
@@ -254,10 +269,8 @@ function errorStatus(error: unknown): number {
 function applySettings(data: SettingsResponse) {
   settings.value = data
   refererDraft.value = data.allowedRefererHosts
-  siteBaseUrlDraft.value = data.domainSeparation ? data.siteBaseUrl : ''
+  siteBaseUrlDraft.value = data.siteBaseUrl
   imageBaseUrlDraft.value = data.imageBaseUrl
-  hideFolderInUrlDraft.value = data.hideFolderInUrl
-  storageUseDatePathDraft.value = data.storageUseDatePath
   allowRegistrationDraft.value = data.allowRegistration
   loginVerificationMethodDraft.value = data.loginVerificationMethod
   turnstileSiteKeyDraft.value = data.turnstileSiteKey
@@ -272,7 +285,10 @@ function applySettings(data: SettingsResponse) {
   uploadRateWindowMinutesDraft.value = data.uploadRateWindowMinutes
   loginRateMaxDraft.value = data.loginRateMax
   loginRateWindowMinutesDraft.value = data.loginRateWindowMinutes
-  preserveOriginalUploadDraft.value = data.preserveOriginalUpload
+  compressionModeDraft.value = data.compressionMode
+  webpQualityDraft.value = data.webpQuality
+  deduplicateDraft.value = data.deduplicateImages
+  stripEXIFDraft.value = data.stripEXIF
 }
 
 async function patchSettings(body: Record<string, unknown>) {
@@ -314,7 +330,6 @@ function onDomainSeparationDraftChange(next: boolean | 'indeterminate') {
 
 function confirmDisableDomainSeparation() {
   domainSeparationDraft.value = false
-  siteBaseUrlDraft.value = ''
   disableDomainSeparationOpen.value = false
   pendingDomainSeparationDisable.value = false
 }
@@ -327,14 +342,14 @@ function cancelDisableDomainSeparation() {
 async function saveServerSettings() {
   if (!isAuthenticated.value || !hasServerChanges.value) return
 
-  if (domainSeparationDraft.value) {
+  if (activeTab.value === 'domains' && domainSeparationDraft.value) {
     if (!siteBaseUrlDraft.value.trim() || !imageBaseUrlDraft.value.trim()) {
       toast.add({ title: t('settings.domainSeparationRequired'), color: 'error' })
       return
     }
   }
 
-  if (needsDomainSeparationSaveConfirm.value) {
+  if (activeTab.value === 'domains' && needsDomainSeparationSaveConfirm.value) {
     domainSeparationSaveConfirmOpen.value = true
     return
   }
@@ -348,33 +363,12 @@ async function performSaveServerSettings() {
 
   savingServer.value = true
   try {
-    if (allowedMimeTypesDraft.value.length === 0) {
+    if (activeTab.value === 'upload' && allowedMimeTypesDraft.value.length === 0) {
       toast.add({ title: t('settings.allowedMimeTypesHint'), color: 'error' })
       return
     }
 
-    await patchSettings({
-      allowedRefererHosts: refererDraft.value,
-      domainSeparation: domainSeparationDraft.value,
-      siteBaseUrl: domainSeparationDraft.value ? siteBaseUrlDraft.value : '',
-      imageBaseUrl: imageBaseUrlDraft.value,
-      hideFolderInUrl: hideFolderInUrlDraft.value,
-      storageUseDatePath: storageUseDatePathDraft.value,
-      allowRegistration: allowRegistrationDraft.value,
-      loginVerificationMethod: loginVerificationMethodDraft.value,
-      turnstileSiteKey: turnstileSiteKeyDraft.value,
-      turnstileSecretKey: turnstileSecretKeyDraft.value,
-      capApiEndpoint: capApiEndpointDraft.value,
-      capSecret: capSecretDraft.value,
-      uploadMaxFileSizeMb: uploadMaxFileSizeMbDraft.value,
-      allowedMimeTypes: allowedMimeTypesDraft.value,
-      uploadRateIpMax: uploadRateIpMaxDraft.value,
-      uploadRateTokenMax: uploadRateTokenMaxDraft.value,
-      uploadRateWindowMinutes: uploadRateWindowMinutesDraft.value,
-      loginRateMax: loginRateMaxDraft.value,
-      loginRateWindowMinutes: loginRateWindowMinutesDraft.value,
-      ...(preserveOriginalUploadDraft.value !== settings.value?.preserveOriginalUpload ? { preserveOriginalUpload: preserveOriginalUploadDraft.value } : {})
-    })
+    await patchSettings(pagePatch())
     toast.add({ title: t('settings.saved'), color: 'success' })
   } catch (error: unknown) {
     handlePatchError(error, t('settings.saveFailed'))
@@ -451,7 +445,7 @@ const loginVerificationOptions = computed(() => [
 ])
 
 function restoreDefaults() {
-  if (activeTab.value === 'basic') {
+  if (activeTab.value === 'upload') {
     resetUploadPreferences()
     void reloadUserSettings()
   }
@@ -549,18 +543,37 @@ watch(isAdmin, () => {
                 v-if="activeTab === 'basic' && isAdmin"
               >
                 <SettingsPanel v-if="settings">
-                  <SettingsSection :title="t('settings.featureToggles')">
+
+                  <SettingsSection :title="t('settings.systemInfo')">
                     <SettingsGroup>
-                      <SettingsToggleRow
-                        v-model="allowRegistrationDraft"
-                        :title="t('settings.allowRegistration')"
-                        :hint="t('settings.allowRegistrationHint')"
+                      <SettingsSystemInfo
+                        :app-version="settings.appVersion"
+                        :update-available="!!releaseCheck?.updateAvailable"
+                        :latest-version="releaseCheck?.latestVersion ?? null"
+                        :release-url="releaseCheck?.releaseUrl ?? null"
+                        :checking="checkingRelease"
+                        :check-failed="!!releaseCheck?.checkFailed"
+                        @check-update="checkLatestRelease({ notify: true, refresh: true })"
                       />
                     </SettingsGroup>
                   </SettingsSection>
+                  <SettingsMaintenancePanel mode="runtime" />
+                </SettingsPanel>
+                <div
+                  v-else
+                  class="flex justify-center py-16"
+                >
+                  <UIcon
+                    name="i-lucide-loader-circle"
+                    class="size-6 animate-spin text-muted"
+                  />
+                </div>
+              </div>
 
+              <div v-else-if="activeTab === 'upload' && isAdmin">
+                <SettingsPanel v-if="settings">
                   <SettingsSection
-                    :title="t('preferences.title')"
+                    :title="locale === 'zh-CN' ? '上传限制' : 'Upload limits'"
                     :hint="t('settings.uploadLimitsHint')"
                   >
                     <SettingsGroup>
@@ -578,47 +591,47 @@ watch(isAdmin, () => {
                         :upload-rate-window-minutes-source="settings.uploadRateWindowMinutesSource"
                         :mime-type-options="settings.mimeTypeOptions"
                       />
-                      <SettingsUserPreferencesFields part="upload-preference" />
                     </SettingsGroup>
                   </SettingsSection>
 
-                  <SettingsSection
-                    :title="t('preferences.processing')"
-                    :hint="t('settings.imageProcessingHint')"
-                  >
+                  <SettingsSection :title="locale === 'zh-CN' ? '服务端图片处理' : 'Server image processing'">
                     <SettingsGroup>
-                      <SettingsUploadPolicyFields
-                        v-model:preserve-original-upload="preserveOriginalUploadDraft"
-                        part="image-processing"
-                        :preserve-original-upload-source="settings.preserveOriginalUploadSource"
+                      <div class="grid gap-4 py-4 sm:grid-cols-2">
+                        <UFormField :label="locale === 'zh-CN' ? '压缩策略' : 'Compression'">
+                          <USelect
+                            v-model="compressionModeDraft"
+                            :items="[{ label: locale === 'zh-CN' ? '保留原图' : 'Original', value: 'original' }, { label: 'WebP', value: 'webp' }, { label: locale === 'zh-CN' ? '智能压缩' : 'Smart compression', value: 'smart' }]"
+                            class="w-full"
+                          />
+                        </UFormField>
+                        <UFormField label="WebP">
+                          <UInput
+                            v-model.number="webpQualityDraft"
+                            type="number"
+                            :min="1"
+                            :max="100"
+                            :disabled="compressionModeDraft === 'original'"
+                            class="w-full"
+                          />
+                        </UFormField>
+                      </div>
+                      <SettingsToggleRow
+                        v-model="deduplicateDraft"
+                        :title="locale === 'zh-CN' ? '图片去重' : 'Deduplicate images'"
                       />
+                      <SettingsToggleRow
+                        v-model="stripEXIFDraft"
+                        :title="locale === 'zh-CN' ? '清理 EXIF' : 'Strip EXIF'"
+                      />
+                    </SettingsGroup>
+                  </SettingsSection>
+                  <SettingsSection :title="locale === 'zh-CN' ? '个人上传偏好' : 'Personal upload preferences'">
+                    <SettingsGroup>
+                      <SettingsUserPreferencesFields part="upload-preference" />
                       <SettingsUserPreferencesFields part="image-processing" />
                     </SettingsGroup>
                   </SettingsSection>
-
-                  <SettingsSection :title="t('settings.systemInfo')">
-                    <SettingsGroup>
-                      <SettingsSystemInfo
-                        :app-version="settings.appVersion"
-                        :update-available="!!releaseCheck?.updateAvailable"
-                        :latest-version="releaseCheck?.latestVersion ?? null"
-                        :release-url="releaseCheck?.releaseUrl ?? null"
-                        :checking="checkingRelease"
-                        :check-failed="!!releaseCheck?.checkFailed"
-                        @check-update="checkLatestRelease({ notify: true, refresh: true })"
-                      />
-                    </SettingsGroup>
-                  </SettingsSection>
                 </SettingsPanel>
-                <div
-                  v-else
-                  class="flex justify-center py-16"
-                >
-                  <UIcon
-                    name="i-lucide-loader-circle"
-                    class="size-6 animate-spin text-muted"
-                  />
-                </div>
               </div>
 
               <div
@@ -679,60 +692,8 @@ watch(isAdmin, () => {
                     </div>
                   </SettingsSection>
 
-                  <SettingsSection :title="t('settings.pathAndLink')">
-                    <SettingsGroup>
-                      <SettingsToggleRow
-                        :model-value="hideFolderInUrlDraft"
-                        :disabled="settings.hideFolderInUrlSource === 'env'"
-                        @update:model-value="(v) => hideFolderInUrlDraft = v"
-                      >
-                        <template #title>
-                          <span class="inline-flex flex-wrap items-center gap-2">
-                            {{ t('settings.hideFolderInUrl') }}
-                            <UBadge
-                              v-if="settings.hideFolderInUrlSource === 'env'"
-                              :color="sourceBadge(settings.hideFolderInUrlSource).color"
-                              variant="subtle"
-                              size="xs"
-                            >
-                              {{ sourceBadge(settings.hideFolderInUrlSource).label }}
-                            </UBadge>
-                          </span>
-                        </template>
-                        <template #hint>
-                          {{ t('settings.hideFolderInUrlHint') }}
-                        </template>
-                      </SettingsToggleRow>
-                      <SettingsToggleRow
-                        :model-value="storageUseDatePathDraft"
-                        :disabled="settings.storageUseDatePathSource === 'env'"
-                        @update:model-value="(v) => storageUseDatePathDraft = v"
-                      >
-                        <template #title>
-                          <span class="inline-flex flex-wrap items-center gap-2">
-                            {{ t('settings.storageUseDatePath') }}
-                            <UBadge
-                              v-if="settings.storageUseDatePathSource === 'env'"
-                              :color="sourceBadge(settings.storageUseDatePathSource).color"
-                              variant="subtle"
-                              size="xs"
-                            >
-                              {{ sourceBadge(settings.storageUseDatePathSource).label }}
-                            </UBadge>
-                          </span>
-                        </template>
-                        <template #hint>
-                          {{ t('settings.storageUseDatePathHint') }}
-                        </template>
-                      </SettingsToggleRow>
-                    </SettingsGroup>
-                  </SettingsSection>
-
                   <SettingsSection :title="t('settings.imageDomainSection')">
-                    <div
-                      v-if="domainSeparationDraft"
-                      class="grid gap-4 sm:grid-cols-2 sm:divide-x sm:divide-default"
-                    >
+                    <div class="grid gap-4 sm:grid-cols-2 sm:divide-x sm:divide-default">
                       <SettingsGroup>
                         <div class="space-y-3 py-4 sm:pr-4">
                           <div class="flex flex-wrap items-center gap-2">
@@ -748,7 +709,7 @@ watch(isAdmin, () => {
                             </UBadge>
                           </div>
                           <p class="text-xs leading-relaxed text-muted">
-                            {{ t('settings.siteBaseUrlRoleHint') }}
+                            {{ domainSeparationDraft ? t('settings.siteBaseUrlRoleHint') : (locale === 'zh-CN' ? '可选：填写实际公网访问地址（含 HTTPS），留空自动检测。' : 'Optional public site origin (including HTTPS); leave empty to detect.') }}
                           </p>
                           <div class="flex gap-2">
                             <UInput
@@ -792,7 +753,7 @@ watch(isAdmin, () => {
                             </UBadge>
                           </div>
                           <p class="text-xs leading-relaxed text-muted">
-                            {{ t('settings.imageBaseUrlRoleHint') }}
+                            {{ domainSeparationDraft ? t('settings.imageBaseUrlRoleHint') : t('settings.imageBaseUrlSingleHint') }}
                           </p>
                           <UInput
                             v-model="imageBaseUrlDraft"
@@ -811,46 +772,6 @@ watch(isAdmin, () => {
                       </SettingsGroup>
                     </div>
 
-                    <SettingsGroup v-else>
-                      <div class="space-y-3 py-4">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <p class="text-sm font-medium text-highlighted">
-                            {{ t('settings.imageBaseUrl') }}
-                          </p>
-                          <UBadge
-                            color="success"
-                            variant="subtle"
-                            size="xs"
-                          >
-                            {{ t('settings.badgeOptional') }}
-                          </UBadge>
-                          <UBadge
-                            v-if="settings.imageBaseUrlSource === 'env'"
-                            :color="sourceBadge(settings.imageBaseUrlSource).color"
-                            variant="subtle"
-                            size="xs"
-                          >
-                            {{ sourceBadge(settings.imageBaseUrlSource).label }}
-                          </UBadge>
-                        </div>
-                        <p class="text-xs leading-relaxed text-muted">
-                          {{ t('settings.imageBaseUrlSingleHint') }}
-                        </p>
-                        <UInput
-                          v-model="imageBaseUrlDraft"
-                          size="sm"
-                          :placeholder="t('settings.imageBaseUrlPlaceholder')"
-                          class="w-full font-mono"
-                        />
-                        <p
-                          v-if="settings.effectiveImageBaseUrl"
-                          class="truncate rounded-lg bg-muted/30 px-3 py-2 text-xs text-muted"
-                          :title="settings.effectiveImageBaseUrl"
-                        >
-                          {{ t('settings.imageBaseUrlActive', { url: settings.effectiveImageBaseUrl }) }}
-                        </p>
-                      </div>
-                    </SettingsGroup>
                   </SettingsSection>
                 </SettingsPanel>
                 <div
@@ -869,6 +790,16 @@ watch(isAdmin, () => {
                 class="settings-referer-section"
               >
                 <SettingsPanel v-if="settings">
+                  <SettingsSection :title="t('settings.featureToggles')">
+                    <SettingsGroup>
+                      <SettingsToggleRow
+                        v-model="allowRegistrationDraft"
+                        :title="t('settings.allowRegistration')"
+                        :hint="t('settings.allowRegistrationHint')"
+                      />
+                    </SettingsGroup>
+                  </SettingsSection>
+
                   <SettingsPlainSection
                     :title="t('settings.refererProtection')"
                     :hint="t('settings.refererHint')"

@@ -35,7 +35,7 @@ func verifyPassword(p,hash string)bool{
 func (a *app) createSession(w http.ResponseWriter,r *http.Request,u *user)error{
  raw:=randomToken(32);res,e:=a.db.Exec("INSERT INTO sessions(token_hash,user_id,expires) SELECT ?,id,? FROM users WHERE id=? AND NOT EXISTS(SELECT 1 FROM user_policies WHERE user_id=users.id AND disabled=1)",digest(raw),time.Now().Add(7*24*time.Hour).Unix(),u.ID);if e!=nil{return e};if n,_:=res.RowsAffected();n!=1{return sql.ErrNoRows}
  _,_=a.db.Exec("DELETE FROM sessions WHERE expires<=?",time.Now().Unix())
- http.SetCookie(w,&http.Cookie{Name:sessionCookie,Value:raw,Path:"/",HttpOnly:true,Secure:strings.HasPrefix(a.origin(r),"https://"),SameSite:http.SameSiteLaxMode,MaxAge:604800})
+ http.SetCookie(w,&http.Cookie{Name:sessionCookie,Value:raw,Path:"/",HttpOnly:true,Secure:strings.HasPrefix(a.browserOrigin(r),"https://"),SameSite:http.SameSiteLaxMode,MaxAge:604800})
  return nil
 }
 func (a *app) status(w http.ResponseWriter,r *http.Request){

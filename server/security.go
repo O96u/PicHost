@@ -53,7 +53,7 @@ func(a *app) migrateSecrets()error{
 }
 func(a *app) authWork(w http.ResponseWriter)bool{select{case a.authSlots<-struct{}{}:return true;default:fail(w,429,"RATE_LIMIT","Authentication busy");return false}}
 func originURL(raw string)(*url.URL,error){
- u,e:=url.Parse(raw);if e!=nil||!validHTTP(raw)||u.Path!=""&&u.Path!="/"{return nil,errors.New("Expected HTTP(S) origin without path")};return u,nil
+ u,e:=url.Parse(raw);if e!=nil||!validHTTP(raw)||u.ForceQuery||!validHostname(u.Hostname())||u.Path!=""&&u.Path!="/"{return nil,errors.New("Expected HTTP(S) origin without path")};return u,nil
 }
 func validateDomains(site,img string,separation bool)error{
  var s,i *url.URL;var e error
@@ -63,7 +63,7 @@ func validateDomains(site,img string,separation bool)error{
  return nil
 }
 func(a *app) requestHost(r *http.Request)string{
- if a.trustsPeer(r){if v:=strings.TrimSpace(r.Header.Get("X-Forwarded-Host"));v!=""&&!strings.ContainsAny(v,",/\\?# \r\n"){return v}}
+ if a.trustsPeer(r){if v:=strings.TrimSpace(r.Header.Get("X-Forwarded-Host"));v!=""&&!strings.ContainsAny(v,",/\\?# \r\n"){if _,e:=originURL("http://"+v);e==nil{return v}}}
  return r.Host
 }
 func hostname(raw string)string{u,e:=url.Parse(raw);if e!=nil{return ""};return strings.ToLower(u.Hostname())}
@@ -80,13 +80,13 @@ func(a *app) hostAllowed(w http.ResponseWriter,r *http.Request)bool{
 func(a *app) allowImage(w http.ResponseWriter,r *http.Request)bool{
  raw:=a.setting("allowedRefererHosts","");if raw==""{return true}
  // Missing Referer is intentionally allowed for direct links. This is not authentication.
- w.Header().Set("Vary","Referer");w.Header().Set("Cache-Control","private, no-store")
+ w.Header().Add("Vary","Referer");w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Cloudflare-CDN-Cache-Control","no-store")
  ref:=r.Header.Get("Referer");if ref==""{return true};h:=hostname(ref)
  if h!=""&&(h==hostname(a.origin(r))||h==hostname(a.imageOrigin(r))){return true}
  for _,v:=range strings.Split(raw,","){if h!=""&&h==v{return true}}
  fail(w,403,"FORBIDDEN","Referer not allowed");return false
 }
-func imageCache(w http.ResponseWriter){if w.Header().Get("Vary")=="Referer"{w.Header().Set("Cache-Control","private, no-store")}else{w.Header().Set("Cache-Control","public, max-age=0, must-revalidate")}}
+func imageCache(w http.ResponseWriter){if w.Header().Get("Cloudflare-CDN-Cache-Control")=="no-store"{w.Header().Set("Cache-Control","private, no-store")}else{w.Header().Set("Cache-Control","public, max-age=0, must-revalidate")}}
 func(a *app) verificationPublic()M{return M{"method":a.setting("loginVerificationMethod","slider"),"turnstileSiteKey":a.setting("turnstileSiteKey",""),"capApiEndpoint":a.setting("capApiEndpoint","")}}
 func(a *app) secretSetting(k string)string{v:=a.setting(k,"");if v==""{return ""};p,e:=a.unseal("setting:"+k,v);if e!=nil{return ""};return p}
 var verifyHTTP=&http.Client{Timeout:5*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}

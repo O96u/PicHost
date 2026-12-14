@@ -191,6 +191,16 @@ func migrateLegacyWithProgress(ctx context.Context,source,target string,archive 
  for k,n:=range map[string]string{"site_base_url":"siteBaseUrl","image_base_url":"imageBaseUrl","allowed_referer_hosts":"allowedRefererHosts","turnstile_site_key":"turnstileSiteKey","turnstile_secret_key":"turnstileSecretKey","cap_api_endpoint":"capApiEndpoint","cap_secret":"capSecret","login_verification_method":"loginVerificationMethod"}{
   if v:=settings[k];v!=""{config[n]=v}
  }
+ // Legacy separation was derived from distinct configured hostnames, not a stored flag.
+ // Database settings (including explicit empty values) take precedence over old env.
+ if !archive{
+  for oldKey,newKey:=range map[string]string{"site_base_url":"siteBaseUrl","image_base_url":"imageBaseUrl"}{
+   if _,ok:=settings[oldKey];!ok{envKey:=strings.ToUpper(oldKey);if v:=strings.TrimSpace(os.Getenv(envKey));v!=""{config[newKey]=v}}
+  }
+ }
+ site,_:=config["siteBaseUrl"].(string);image,_:=config["imageBaseUrl"].(string)
+ if e=validateDomains(site,image,false);e!=nil{return fmt.Errorf("legacy domain configuration: %w",e)}
+ config["domainSeparation"]=hostname(site)!=""&&hostname(image)!=""&&hostname(site)!=hostname(image)
  if settings["allow_registration"]=="true"{config["allowRegistration"]=true}
  if v:=settings["webp_quality"];v!=""{var n float64;if _,e=fmt.Sscan(v,&n);e!=nil{return errors.New("invalid legacy quality")};config["webpQuality"]=n}
  if e=a.applyConfig(config);e!=nil{return fmt.Errorf("legacy settings require review: %w",e)}

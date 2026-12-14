@@ -165,20 +165,40 @@ func (a *app) require(w http.ResponseWriter,r *http.Request,api,upload,admin boo
  if admin&&u.Role!="admin"{fail(w,403,"FORBIDDEN","Administrator required");return nil}
  return u
 }
-func (a *app) origin(r *http.Request)string{
- if s:=a.setting("siteBaseUrl","");s!=""{return s}
- if s:=os.Getenv("SITE_BASE_URL");s!=""{return strings.TrimRight(s,"/")}
+// requestOrigin reports the actual incoming origin, not the configured URL.
+func(a *app) requestOrigin(r *http.Request)string{
  scheme:="http";if r.TLS!=nil||(a.trustsPeer(r)&&r.Header.Get("X-Forwarded-Proto")=="https"){scheme="https"}
  return scheme+"://"+a.requestHost(r)
 }
-func (a *app) sameOrigin(r *http.Request)bool{
+func(a *app) configuredSite()string{
+ if s:=a.setting("siteBaseUrl","");s!=""{return s}
+ if s:=strings.TrimSpace(os.Getenv("SITE_BASE_URL"));s!=""{if u,e:=originURL(s);e==nil{return strings.TrimRight(u.String(),"/")}}
+ return ""
+}
+func(a *app) origin(r *http.Request)string{
+ if s:=a.configuredSite();s!=""{return s}
+ return a.requestOrigin(r)
+}
+// A preserved Host plus an explicitly configured HTTPS site supports TLS
+// termination without trusting arbitrary forwarding headers. Different
+// hosts never inherit this exception, and a trusted proxy's proto wins.
+func(a *app) browserOrigin(r *http.Request)string{
+ actual:=a.requestOrigin(r)
+ if r.TLS==nil&&!a.trustsPeer(r){
+  configured:=a.configuredSite()
+  if u,e:=originURL(configured);e==nil&&u.Scheme=="https"&&strings.EqualFold(u.Host,a.requestHost(r)){return strings.TrimRight(configured,"/")}
+ }
+ return actual
+}
+func(a *app) sameOrigin(r *http.Request)bool{
  if r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS"{return true}
  if r.Header.Get("Sec-Fetch-Site")=="cross-site"{return false}
- if raw:=r.Header.Get("Origin");raw!=""{u,e:=url.Parse(raw);expected,e2:=url.Parse(a.origin(r));return e==nil&&e2==nil&&strings.EqualFold(u.Host,expected.Host)&&u.Scheme==expected.Scheme}
+ if raw:=r.Header.Get("Origin");raw!=""{u,e:=originURL(raw);expected,e2:=originURL(a.browserOrigin(r));return e==nil&&e2==nil&&strings.EqualFold(u.Host,expected.Host)&&u.Scheme==expected.Scheme}
  return true
 }
 func (a *app) handler()http.Handler{
  m:=http.NewServeMux()
+ m.HandleFunc("GET /api/startup",func(w http.ResponseWriter,r *http.Request){jsonOut(w,200,M{"stage":"ready"})})
  m.HandleFunc("GET /api/health",func(w http.ResponseWriter,r *http.Request){if e:=a.db.PingContext(r.Context());e!=nil{fail(w,503,"UNAVAILABLE","Database unavailable");return};jsonOut(w,200,M{"ok":true,"status":"ok","version":version})})
  m.HandleFunc("GET /api/auth/status",a.status)
  m.HandleFunc("GET /api/auth/config",a.status)
@@ -258,6 +278,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /api/{$}",spa)
  m.HandleFunc("/",spa)
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  w.Header().Set("Cache-Control","no-store")
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
   r=a.rewriteLegacyImage(r)

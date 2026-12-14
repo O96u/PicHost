@@ -19,11 +19,11 @@ func(g *startupGate)setStage(stage string){g.mu.Lock();defer g.mu.Unlock();g.sta
 func(g *startupGate)publish(h http.Handler){g.mu.Lock();defer g.mu.Unlock();g.app=h;g.stage="ready"}
 func(g *startupGate)ServeHTTP(w http.ResponseWriter,r *http.Request){
  g.mu.RLock();stage,h:=g.stage,g.app;g.mu.RUnlock()
+ if h!=nil{h.ServeHTTP(w,r);return}
  if r.URL.Path=="/api/startup"&&(r.Method=="GET"||r.Method=="HEAD"){
   w.Header().Set("Cache-Control","no-store")
   jsonOut(w,200,M{"stage":stage});return
  }
- if h!=nil{h.ServeHTTP(w,r);return}
  w.Header().Set("Cache-Control","no-store")
  w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Retry-After","3")

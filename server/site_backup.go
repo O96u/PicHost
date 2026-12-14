@@ -168,6 +168,7 @@ func restoreSite(ctx context.Context,path,target,password string)error{
  return os.Rename(temp,target)
 }
 func offlineCommand(args []string)error{
+ if len(args)>0&&args[0]=="clear-domains"{return clearDomainsCommand(args)}
  if len(args)>0&&args[0]=="init-admin"{return initAdminCommand(args)}
  if len(args)==3&&args[0]=="migrate-legacy"{return migrateLegacy(context.Background(),args[1],args[2],false)}
  if len(args)==3&&args[0]=="import-legacy"{return importLegacyArchive(context.Background(),args[1],args[2])}

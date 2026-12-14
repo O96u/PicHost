@@ -56,7 +56,7 @@ function isMimeChecked(mime: MimeType): boolean {
 function clampUploadMaxFileSizeMb(value: unknown): number {
   const num = Number(value)
   if (!Number.isFinite(num)) return uploadMaxFileSizeMbDraft.value ?? 10
-  return Math.min(100, Math.max(1, Math.round(num)))
+  return Math.min(10, Math.max(1, Math.round(num)))
 }
 
 function onUploadMaxFileSizeInput(event: Event) {
@@ -96,7 +96,7 @@ function onUploadMaxFileSizeNumberInput(value: string | number) {
         <input
           type="range"
           min="1"
-          max="100"
+          max="10"
           :value="uploadMaxFileSizeMbDraft"
           class="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-muted accent-primary"
           :disabled="uploadMaxFileSizeMbSource === 'env'"
