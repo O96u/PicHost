@@ -24,7 +24,7 @@ const busy = ref(false)
 const open = ref(false)
 const selected = ref<Account | null>(null)
 const DEFAULT_BACKEND = '__default__'
-const draft = reactive({ username: '', password: '', role: 'user', quota: 0, disabled: false, backendId: '' })
+const draft = reactive({ username: '', password: '', role: 'user', quota: 0, disabled: false, backendId: DEFAULT_BACKEND })
 const defaultQuota = ref(0)
 const quotaDraft = ref(0)
 const savingQuota = ref(false)
@@ -280,7 +280,10 @@ onMounted(load)
                 class="w-full"
               />
             </UFormField>
-            <UFormField :label="tr('角色', 'Role')" required>
+            <UFormField
+              :label="tr('角色', 'Role')"
+              required
+            >
               <USelect
                 v-model="draft.role"
                 :items="[{ label: tr('普通用户', 'User'), value: 'user' }, { label: tr('管理员', 'Administrator'), value: 'admin' }]"

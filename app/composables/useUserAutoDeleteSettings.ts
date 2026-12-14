@@ -41,7 +41,10 @@ export function useUserAutoDeleteSettings() {
 
     const days = enabled.value ? daysDraft.value : 0
     if (!Number.isInteger(days) || (enabled.value && (days < 1 || days > 3650))) return
-    if (saving.value) { queued = true; return }
+    if (saving.value) {
+      queued = true
+      return
+    }
 
     saving.value = true
     try {
@@ -60,7 +63,10 @@ export function useUserAutoDeleteSettings() {
       }
     } finally {
       saving.value = false
-      if (queued) { queued = false; void save() }
+      if (queued) {
+        queued = false
+        void save()
+      }
     }
   }
 

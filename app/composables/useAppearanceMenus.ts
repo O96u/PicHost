@@ -94,12 +94,20 @@ export function useAppearanceMenus() {
   }
 
   function resetTheme() {
-    try { localStorage.setItem('pichost-appearance-theme', 'default') } catch { /* unavailable */ }
+    try {
+      localStorage.setItem('pichost-appearance-theme', 'default')
+    } catch {
+      // Browser storage may be unavailable.
+    }
     colorMode.preference = branding.value.defaultTheme
   }
 
   async function resetLocale() {
-    try { localStorage.removeItem('pichost-appearance-locale') } catch { /* unavailable */ }
+    try {
+      localStorage.removeItem('pichost-appearance-locale')
+    } catch {
+      // Browser storage may be unavailable.
+    }
     await setLocale(branding.value.defaultLocale === 'browser' ? (navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en') : branding.value.defaultLocale)
   }
 

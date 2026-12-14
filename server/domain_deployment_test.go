@@ -88,9 +88,12 @@ func TestLegacyDomainMigrationAndRecovery(t *testing.T){
   w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET",link,nil));requireCode(t,w,200)
   if !bytes.Equal(w.Body.Bytes(),raw){t.Fatal("uploaded original changed")}
  }
+ if e=a.applyConfig(M{"loginVerificationMethod":"cap","capApiEndpoint":"https://cap.example","capSecret":"recovery-secret"});e!=nil{t.Fatal(e)}
  a.db.Close()
+ if e=recoverConfig(dir,true);e!=nil{t.Fatal(e)}
  if e=clearDomains(dir);e!=nil{t.Fatal(e)}
  a,e=newApp(target);if e!=nil{t.Fatal(e)};defer a.db.Close()
+ if a.setting("loginVerificationMethod","")!="slider"||a.secretSetting("capSecret")!="recovery-secret"{t.Fatal("login recovery did not preserve credentials")}
  if a.setting("domainSeparation","")!="false"||a.setting("siteBaseUrl","")!=""||a.setting("imageBaseUrl","")!=""{t.Fatal("recovery did not clear domains")}
  var count int;if e=a.db.QueryRow("SELECT COUNT(*) FROM images").Scan(&count);e!=nil||count!=len(items)+2{t.Fatal("recovery changed image index")}
  after,e:=os.ReadFile(filepath.Join(dir,"pichost.db"));if e!=nil||!bytes.Equal(original,after){t.Fatal("legacy source changed")}

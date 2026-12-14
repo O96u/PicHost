@@ -24,3 +24,7 @@ Download the developer-signed FPK for your device architecture (x86_64 or ARM64)
 [Project website & documentation](https://muxui.com/projects/pichost) · [Acceptance](packaging/ACCEPTANCE.md) · [中文](README.md)
 
 GPL-3.0-only
+
+### Settings and backup safety
+
+For a login verification lockout, back up data and restrict public access before running `docker exec pichost pichost reset-login-verification` to restore slider verification while preserving provider credentials. Domain recovery still uses `clear-domains`. Image archives contain images and basic indexes only. Encrypted site restoration targets a new directory, restores images to local storage, and requires rebinding storage and regenerating API tokens. Limits: 100,000 images / 20 GiB per archive, 64 MiB site metadata. Writes may pause during jobs. Remote copies use multipart upload and read-back verification; configure an S3 lifecycle rule for incomplete multipart uploads after unexpected termination. File deletion is permanent; job history is retained.

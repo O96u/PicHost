@@ -10,6 +10,7 @@ import (
  "net/http/httptest"
  "mime/multipart"
  "os"
+ "path/filepath"
  "strings"
  "testing"
  "time"
@@ -81,6 +82,22 @@ func TestRealS3(t *testing.T){
  requireCode(t,deliveryRequest(h,"GET",img,"",nil,""),404)
  if in,e=b.open(ctx,remoteKey,"");e==nil{in.Close();t.Fatal("permanently deleted image remains in bucket")}
  response,e=remoteHTTP.Get(publicURL+"/"+remoteKey);if e!=nil{t.Fatal(e)};response.Body.Close();if response.StatusCode!=404&&response.StatusCode!=403{t.Fatalf("public object not removed: %d",response.StatusCode)}
+ // The copy path treats the encrypted archive as opaque bytes. Exercise both
+ // single PUT and multipart on a real disposable bucket, including verification.
+ for _,size:=range []int{1024,9<<20}{
+  name:=randomToken(16)+".phost.tar.gz.age"
+  data:=bytes.Repeat([]byte{0x42},size)
+  if e=os.WriteFile(filepath.Join(a.dir,"backups",name),data,0600);e!=nil{t.Fatal(e)}
+  object:="pichost-backups/"+name
+  defer func(){c,stop:=context.WithTimeout(context.Background(),15*time.Second);defer stop();_,_=client.DeleteObject(c,&s3.DeleteObjectInput{Bucket:aws.String(bucket),Key:aws.String(object)})}()
+  job,e:=a.startJob("backup_remote",M{"archiveName":name,"backendId":created.ID},func(ctx context.Context,id string)error{return a.copyBackupToS3(ctx,id,name,created.ID)});if e!=nil{t.Fatal(e)}
+  a.jobWG.Wait()
+  result,e:=a.job(job.ID);if e!=nil||result.Status!="done"{t.Fatalf("remote copy failed: %v %v",result,e)}
+  out,e:=client.GetObject(ctx,&s3.GetObjectInput{Bucket:aws.String(bucket),Key:aws.String(object)});if e!=nil{t.Fatal(e)}
+  got,e:=io.ReadAll(out.Body);out.Body.Close();if e!=nil||!bytes.Equal(data,got){t.Fatal("remote backup bytes mismatch")}
+  var report string;if e=a.db.QueryRow("SELECT report FROM backup_reports WHERE job_id=?",job.ID).Scan(&report);e!=nil||!strings.Contains(report,`"verified":true`){t.Fatal("missing verified backup report",e)}
+ }
+
 }
 
 type testTransport func(*http.Request)(*http.Response,error)

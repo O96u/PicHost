@@ -44,3 +44,7 @@ bash packaging/build-linux.sh
 [项目官网与使用文档](https://muxui.com/projects/pichost) · [验收记录](packaging/ACCEPTANCE.md) · [English](README.en.md)
 
 GPL-3.0-only
+
+### 设置与备份安全说明
+
+误配置人机验证无法登录时，请先备份数据、限制公网访问，再使用本地命令 `docker exec pichost pichost reset-login-verification` 恢复滑块验证（保留第三方密钥）。双域名恢复仍使用 `clear-domains`。普通图片备份仅含图片与基础索引；加密整站备份恢复到不存在的新目录，图片统一落本地，需重新绑定存储和生成 Token。单次上限 10 万张 / 20 GiB，整站元数据上限 64 MiB。任务期间存储写入可能暂停。远程复制使用分片上传及读取校验；请在 S3 配置未完成分片生命周期清理以处理进程异常退出。备份文件删除不可撤销，任务记录仍保留。

@@ -230,7 +230,7 @@ function loadBackend(backend: StorageBackendItem | null | undefined) {
   servingMode.value = backend.servingMode
   publicUrl.value = backend.publicUrl
   const quota = bytesToQuotaInput(backend.quotaBytes)
-    quotaLimited.value = !!backend.quotaBytes
+  quotaLimited.value = !!backend.quotaBytes
   quotaValue.value = quota.value
   quotaUnit.value = quota.unit
   accessKeyId.value = ''
