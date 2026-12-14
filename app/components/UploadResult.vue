@@ -3,9 +3,11 @@ import type { UploadProgressItem } from '~/types/image'
 
 defineProps<{
   items: UploadProgressItem[]
+  busy?: boolean
 }>()
 
-const { t } = useI18n()
+const emit = defineEmits<{ retry: [index: number] }>()
+const { t, locale } = useI18n()
 
 function statusLabel(status: UploadProgressItem['status']) {
   switch (status) {
@@ -30,8 +32,8 @@ function statusLabel(status: UploadProgressItem['status']) {
       {{ t('upload.progress') }}
     </p>
     <div
-      v-for="item in items"
-      :key="item.name"
+      v-for="(item, index) in items"
+      :key="index"
       class="space-y-1"
     >
       <div class="flex items-center justify-between gap-2 text-sm">
@@ -47,6 +49,15 @@ function statusLabel(status: UploadProgressItem['status']) {
       <UProgress
         :model-value="item.progress"
         size="xs"
+      />
+      <UButton
+        v-if="item.status === 'error'"
+        size="xs"
+        variant="ghost"
+        icon="i-lucide-refresh-cw"
+        :disabled="busy"
+        :label="locale === 'zh-CN' ? '重试' : 'Retry'"
+        @click="emit('retry', index)"
       />
       <p
         v-if="item.error"

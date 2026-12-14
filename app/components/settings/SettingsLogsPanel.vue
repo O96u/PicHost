@@ -167,6 +167,23 @@ function formatSize(action: LogAction, size: number) {
   return formatFileSize(size)
 }
 
+const clearing = ref(false)
+async function clearLogs() {
+  if (!window.confirm(locale.value === 'zh-CN' ? '清空可访问范围内的全部活动日志？此操作不可撤销。' : 'Clear all accessible activity logs? This cannot be undone.')) return
+  clearing.value = true
+  try {
+    await $fetch('/api/logs', { method: 'DELETE' })
+    page.value = 1
+    await loadLogs()
+    toast.add({ title: locale.value === 'zh-CN' ? '日志已清空' : 'Logs cleared', color: 'success' })
+  } catch (error) {
+    handleAuthError(error)
+    toast.add({ title: locale.value === 'zh-CN' ? '清空失败' : 'Clear failed', color: 'error' })
+  } finally {
+    clearing.value = false
+  }
+}
+
 async function loadLogs() {
   loading.value = true
   try {
@@ -242,6 +259,17 @@ onMounted(() => {
 
 <template>
   <div class="min-w-0">
+    <div class="mb-3 flex justify-end">
+      <UButton
+        color="error"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-trash-2"
+        :loading="clearing"
+        :label="locale === 'zh-CN' ? '清空日志' : 'Clear logs'"
+        @click="clearLogs"
+      />
+    </div>
     <div class="mb-6 flex items-start justify-between gap-4">
       <div class="min-w-0">
         <div class="flex items-center gap-2">

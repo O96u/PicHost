@@ -5,7 +5,10 @@ export interface StorageCapacity {
   usedBytes: number
   freeBytes: number | null
   percent: number | null
-  source: 'disk' | 'quota'
+  source: 'disk' | 'quota' | 'unknown'
+  warning?: 'normal' | 'warning' | 'critical' | 'full' | 'unknown'
+  diskTotalBytes?: number
+  diskFreeBytes?: number
 }
 
 export interface StorageBackendItem {
@@ -33,6 +36,7 @@ export interface StorageBackendItem {
   isDefault: boolean
   usage: { count: number, bytes: number }
   capacity: StorageCapacity
+  health?: { status: 'healthy' | 'unhealthy' | 'unknown', latencyMs: number | null, checkedAt: string | null }
 }
 
 export interface StorageListResponse {

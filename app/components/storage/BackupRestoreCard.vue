@@ -27,9 +27,7 @@ const preview = ref<BackupRestorePreview | null>(null)
 const previewLoading = ref(false)
 const confirmOpen = ref(false)
 
-const conflictItems = computed(() => props.imageOnly
-  ? [{ label: t('storage.backup.conflictSkip'), value: 'skip' }]
-  : [
+const conflictItems = computed(() => [
       { label: t('storage.backup.conflictSkip'), value: 'skip' },
       { label: t('storage.backup.conflictOverwrite'), value: 'overwrite' }
     ])
@@ -104,7 +102,7 @@ function confirmRestore() {
   emit('restore', {
     file: selectedFile.value ?? undefined,
     archiveName: selectedPackage.value || undefined,
-    conflictMode: props.imageOnly ? 'skip' : conflictMode.value
+    conflictMode: conflictMode.value
   })
   confirmOpen.value = false
   selectedFile.value = null
@@ -129,7 +127,7 @@ const sourceLabel = computed(() => selectedFile.value?.name || selectedPackage.v
           {{ t('storage.backup.restoreTitle') }}
         </h3>
         <p class="mt-0.5 text-sm text-muted">
-          {{ imageOnly ? (locale === 'zh-CN' ? '恢复到本地磁盘；须先创建同名用户，已有图片将跳过。' : 'Restore to local storage. Matching user accounts must exist; existing images are skipped.') : t('storage.backup.restoreSubtitle') }}
+          {{ imageOnly ? (locale === 'zh-CN' ? '恢复到本地磁盘；须先创建同名用户。覆盖仅限同用户、同格式的本地图片。' : 'Restore to local storage. Matching accounts must exist. Overwrite requires same owner and format.') : t('storage.backup.restoreSubtitle') }}
         </p>
       </div>
     </div>
@@ -280,7 +278,7 @@ const sourceLabel = computed(() => selectedFile.value?.name || selectedPackage.v
           </dl>
 
           <UAlert
-            v-if="!imageOnly && conflictMode === 'overwrite'"
+            v-if="conflictMode === 'overwrite'"
             class="mt-4"
             color="warning"
             variant="subtle"

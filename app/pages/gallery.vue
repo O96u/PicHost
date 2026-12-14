@@ -646,6 +646,7 @@ watch(isAuthenticated, async (authed, prev) => {
           :deleting="previewImage ? deletingKeys.has(previewImage.key) : false"
           :allow-delete="true"
           @delete="requestPreviewDelete"
+          @changed="reloadGallery"
         />
 
         <PaginationBar

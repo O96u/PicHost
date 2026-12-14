@@ -12,6 +12,7 @@ type LoginVerificationMethod = 'slider' | 'turnstile' | 'cap'
 type MimeType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'image/svg+xml' | 'image/x-icon'
 
 interface SettingsResponse {
+  goFeatures?: boolean
   apiUploadToken: string
   tokenSource: SettingSource
   envTokenOverride: boolean
@@ -90,6 +91,8 @@ const activeTab = computed<SettingsTab>({
 
 const sidebarItems = computed(() => {
   const labels: Record<SettingsTab, { label: string, icon: string }> = {
+    users: { label: locale.value === 'zh-CN' ? '用户管理' : 'Users', icon: 'i-lucide-users' },
+    maintenance: { label: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', icon: 'i-lucide-wrench' },
     basic: { label: t('settings.navBasic'), icon: 'i-lucide-settings' },
     domains: { label: t('settings.navDomains'), icon: 'i-lucide-globe' },
     access: { label: t('settings.navAccess'), icon: 'i-lucide-shield' },
@@ -101,6 +104,8 @@ const sidebarItems = computed(() => {
 
 const tabPageHeader = computed(() => {
   const headers: Record<SettingsTab, { icon: string, title: string, subtitle: string }> = {
+    users: { icon: 'i-lucide-users', title: locale.value === 'zh-CN' ? '用户管理' : 'Users', subtitle: locale.value === 'zh-CN' ? '账号、配额与存储权限' : 'Accounts, quotas and storage access' },
+    maintenance: { icon: 'i-lucide-wrench', title: locale.value === 'zh-CN' ? '数据维护' : 'Maintenance', subtitle: locale.value === 'zh-CN' ? '图片策略、备份及日志保留' : 'Image policies, backups and log retention' },
     basic: {
       icon: 'i-lucide-settings',
       title: t('settings.navBasic'),
@@ -370,7 +375,7 @@ async function performSaveServerSettings() {
       uploadRateWindowMinutes: uploadRateWindowMinutesDraft.value,
       loginRateMax: loginRateMaxDraft.value,
       loginRateWindowMinutes: loginRateWindowMinutesDraft.value,
-      preserveOriginalUpload: preserveOriginalUploadDraft.value
+      ...(!settings.value?.goFeatures || preserveOriginalUploadDraft.value !== settings.value.preserveOriginalUpload ? { preserveOriginalUpload: preserveOriginalUploadDraft.value } : {})
     })
     toast.add({ title: t('settings.saved'), color: 'success' })
   } catch (error: unknown) {
@@ -1021,6 +1026,8 @@ watch(isAdmin, () => {
                 </div>
               </div>
 
+              <SettingsUsersPanel v-else-if="activeTab === 'users' && isAdmin" />
+              <SettingsMaintenancePanel v-else-if="activeTab === 'maintenance' && isAdmin" />
               <SettingsTagsPanel v-else-if="activeTab === 'tags'" />
 
               <SettingsLogsPanel v-else-if="activeTab === 'logs'" />

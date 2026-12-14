@@ -221,6 +221,7 @@ async function testBackend(backend: StorageBackendItem) {
       description: result.message,
       color: result.ok ? 'success' : 'error'
     })
+    await loadStorage()
   } catch {
     toast.add({ title: t('storage.testFailed'), color: 'error' })
   } finally {

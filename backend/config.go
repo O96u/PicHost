@@ -96,5 +96,16 @@ func(a *app) fillConfig(r *http.Request,m M){
  m["siteBaseUrlConfigured"]=m["siteBaseUrl"];m["imageBaseUrlConfigured"]=m["imageBaseUrl"];m["effectiveSiteBaseUrl"]=a.origin(r);m["effectiveImageBaseUrl"]=a.imageOrigin(r)
  m["domainSeparation"]=a.setting("domainSeparation","false")=="true";m["loginVerificationMethod"]=a.setting("loginVerificationMethod","slider");m["allowedMimeTypes"]=strings.Split(a.setting("allowedMimeTypes",defaultMimes),",")
  m["compressionMode"]=a.setting("compressionMode","original");m["preserveOriginalUpload"]=m["compressionMode"]=="original";m["deduplicateImages"]=a.setting("deduplicateImages","true")=="true";m["stripEXIF"]=a.setting("stripEXIF","false")=="true";m["trashEnabled"]=a.setting("trashEnabled","true")=="true"
+ m["goFeatures"]=true
+ m["runtime"]=M{"currentOrigin":a.origin(r),"currentHost":a.requestHost(r),"hostRole":"single"};if m["domainSeparation"]==true{m["runtime"].(M)["hostRole"]="site"}
+ for _,k:=range []string{"webpQuality","uploadMaxFileSizeMb","allowedMimeTypes","uploadRateIpMax","uploadRateTokenMax","uploadRateWindowMinutes","loginRateMax","loginRateWindowMinutes","preserveOriginalUpload","storageUseDatePath","hideFolderInUrl"}{m[k+"Source"]="db"}
+ m["mimeTypeOptions"]=[]M{{"mime":"image/jpeg","label":"JPEG"},{"mime":"image/png","label":"PNG"},{"mime":"image/webp","label":"WebP"},{"mime":"image/gif","label":"GIF"},{"mime":"image/svg+xml","label":"SVG"},{"mime":"image/x-icon","label":"ICO"}}
  m["env"]=M{"webpQuality":a.intSetting("webpQuality",80),"refererConfigured":m["allowedRefererHosts"]!="","siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}
+}
+
+func(a *app) uploadPolicyAPI(w http.ResponseWriter,r *http.Request){
+ u:=a.require(w,r,false,false,false);if u==nil{return}
+ p,e:=a.policy(u.ID);if e!=nil{internal(w,e);return}
+ var free any;if p.Quota>0{free=max(int64(0),p.Quota-p.Used)}
+ jsonOut(w,200,M{"maxFileSizeMb":a.intSetting("uploadMaxFileSizeMb",10),"allowedMimeTypes":strings.Split(a.setting("allowedMimeTypes",defaultMimes),","),"freeBytes":free,"compressionMode":a.setting("compressionMode","original"),"deduplicateImages":a.setting("deduplicateImages","true")=="true"})
 }

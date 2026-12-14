@@ -1,129 +1,126 @@
-import type {
-  UploadProgressItem,
-  UploadResponse
-} from '~/types/image'
-import { isUnauthorizedError } from './useAuth'
+import type { UploadProgressItem, UploadResponse } from '~/types/image'
 import { prepareFilesForUpload } from './useClipboardImage'
 
-const MAX_FILES = 10
+interface UploadPolicy {
+  maxFileSizeMb: number
+  allowedMimeTypes: string[]
+  freeBytes: number | null
+  compressionMode: string
+  deduplicateImages: boolean
+}
 
 export function useImageUpload() {
   const toast = useToast()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { compressEnabled, clientWebpQuality, lastTagIds } = useUploadPreferences()
   const { items: tagItems } = useTags()
   const uploading = ref(false)
   const progressItems = ref<UploadProgressItem[]>([])
   const lastUploadResult = ref<UploadResponse | null>(null)
+  const backendId = useState<string>('upload-backend-id', () => '')
+  const policy = useState<UploadPolicy | null>('go-upload-policy', () => null)
+  const jobs: Array<{ file: File, backend: string, tags: string[], compress: boolean, quality: number }> = []
 
-  async function uploadFiles(
-    files: File[],
-    options?: { notify?: boolean, tagIds?: number[] }
-  ) {
-    if (uploading.value) return
-
-    if (!files.length) {
-      toast.add({ title: t('upload.selectImages'), color: 'warning' })
-      return
-    }
-
-    if (files.length > MAX_FILES) {
-      toast.add({
-        title: t('upload.maxFiles', { n: MAX_FILES }),
-        color: 'warning'
-      })
-      return
-    }
-
-    uploading.value = true
-    progressItems.value = files.map(file => ({
-      name: file.name,
-      status: 'pending',
-      progress: 0
-    }))
-
+  async function loadPolicy() {
     try {
-      const prepared = await prepareFilesForUpload(files, {
-        enabled: compressEnabled.value,
-        quality: clientWebpQuality.value / 100
-      })
+      policy.value = await $fetch<UploadPolicy>('/api/user/upload-policy')
+    } catch {
+      policy.value = null
+    }
+  }
 
-      progressItems.value = prepared.map((file, index) => ({
-        name: file.name,
-        status: 'uploading',
-        progress: Math.round(((index + 1) / prepared.length) * 50)
-      }))
-
-      const formData = new FormData()
-      for (const file of prepared) {
-        formData.append('files', file, file.name)
+  function send(form: FormData, onProgress: (n: number) => void): Promise<UploadResponse> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', '/api/images/upload')
+      xhr.withCredentials = true
+      xhr.timeout = 180000
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(Math.min(99, Math.round(event.loaded / event.total * 100)))
       }
-
-      const tagIds = options?.tagIds ?? lastTagIds.value
-      if (tagIds.length) {
-        const names = tagIds
-          .map(id => tagItems.value.find(tag => tag.id === id)?.name)
-          .filter((name): name is string => Boolean(name))
-        if (names.length) {
-          formData.append('tagNames', JSON.stringify(names))
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText)
+          if (Array.isArray(data.items) && Array.isArray(data.errors)) resolve(data)
+          else reject(new Error(data.error?.message || t('upload.uploadFailed')))
+        } catch {
+          reject(new Error(t('upload.uploadFailed')))
         }
-        lastTagIds.value = tagIds
       }
+      xhr.onerror = xhr.ontimeout = () => reject(new Error(t('upload.uploadFailed')))
+      xhr.send(form)
+    })
+  }
 
-      const response = await $fetch<UploadResponse>('/api/images/upload', {
-        method: 'POST',
-        body: formData
-      })
-
-      lastUploadResult.value = response
-
-      progressItems.value = prepared.map((file) => {
-        const failed = response.errors.find(error => error.name === file.name)
-        return {
-          name: file.name,
-          status: failed ? 'error' : 'success',
-          progress: 100,
-          error: failed?.error.message
+  async function run(indices: number[]) {
+    uploading.value = true
+    const result: UploadResponse = { success: true, items: [], errors: [] }
+    try {
+      await loadPolicy()
+      for (const index of indices) {
+        const job = jobs[index]
+        if (!job) continue
+        const item = progressItems.value[index]
+        if (!item) continue
+        item.status = 'pending'
+        item.progress = 0
+        delete item.error
+        try {
+          const [file] = await prepareFilesForUpload([job.file], {
+            enabled: job.compress,
+            quality: job.quality
+          })
+          if (!file) throw new Error(t('upload.uploadFailed'))
+          const p = policy.value
+          const mime = file.type === 'image/vnd.microsoft.icon' ? 'image/x-icon' : file.type
+          if (p && file.size > p.maxFileSizeMb * 1024 * 1024) throw new Error(t('upload.uploadFailed') + ': ' + p.maxFileSizeMb + ' MiB')
+          if (p && mime && !p.allowedMimeTypes.includes(mime)) throw new Error(locale.value === 'zh-CN' ? '服务器不允许此格式' : 'File format not allowed')
+          // Final quota checks are server-side because deduplication/compression can change usage.
+          const form = new FormData()
+          form.append('files', file, file.name)
+          if (job.backend) form.append('backendId', job.backend)
+          if (job.tags.length) form.append('tagNames', JSON.stringify(job.tags))
+          item.status = 'uploading'
+          const response = await send(form, n => { item.progress = n })
+          if (!response.items.length || response.errors.length) throw new Error(response.errors[0]?.error.message || t('upload.uploadFailed'))
+          result.items.push(...response.items)
+          item.status = 'success'
+          item.progress = 100
+        } catch (error) {
+          item.status = 'error'
+          item.error = error instanceof Error ? error.message : t('upload.uploadFailed')
+          result.errors.push({ name: job.file.name, error: { code: 'UPLOAD_FAILED', message: item.error } })
         }
-      })
-
-      if (response.items.length && options?.notify !== false) {
-        toast.add({
-          title: t('upload.uploadSuccess', { n: response.items.length }),
-          color: 'success'
-        })
       }
-
-      if (response.errors.length) {
-        toast.add({
-          title: t('upload.uploadPartialFail', { n: response.errors.length }),
-          color: 'warning'
-        })
-      }
-
-      return response
-    } catch (error: unknown) {
-      if (isUnauthorizedError(error)) {
-        throw error
-      }
-      const message = error instanceof Error ? error.message : t('upload.uploadFailed')
-      progressItems.value = progressItems.value.map(item => ({
-        ...item,
-        status: 'error',
-        progress: 100,
-        error: message
-      }))
-      toast.add({ title: message, color: 'error' })
-      throw error
+      result.success = result.errors.length === 0
+      lastUploadResult.value = result
+      if (result.items.length) toast.add({ title: t('upload.uploadSuccess', { n: result.items.length }), color: 'success' })
+      if (result.errors.length) toast.add({ title: t('upload.uploadPartialFail', { n: result.errors.length }), color: 'warning' })
+      await loadPolicy()
+      return result
     } finally {
       uploading.value = false
     }
   }
 
-  return {
-    uploading,
-    progressItems,
-    lastUploadResult,
-    uploadFiles
+  async function uploadFiles(files: File[], options?: { notify?: boolean, tagIds?: number[] }) {
+    if (uploading.value) return
+    if (!files.length || files.length > 10) {
+      toast.add({ title: t('upload.maxFiles', { n: 10 }), color: 'warning' })
+      return
+    }
+    const ids = options?.tagIds ?? lastTagIds.value
+    const tags = ids.map(id => tagItems.value.find(tag => tag.id === id)?.name).filter((name): name is string => Boolean(name))
+    lastTagIds.value = ids
+    jobs.splice(0, jobs.length, ...files.map(file => ({ file, tags, backend: backendId.value, compress: compressEnabled.value, quality: clientWebpQuality.value / 100 })))
+    progressItems.value = files.map(file => ({ name: file.name, status: 'pending', progress: 0 }))
+    return run(files.map((_, i) => i))
   }
+
+  async function retryFile(index: number) {
+    if (uploading.value || progressItems.value[index]?.status !== 'error') return
+    return run([index])
+  }
+
+  return { uploading, progressItems, lastUploadResult, uploadFiles, retryFile, loadPolicy, policy }
 }

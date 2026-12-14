@@ -15,6 +15,8 @@ export function useImageList() {
   const loading = ref(false)
   const totalCount = ref<number | null>(null)
   const loadingTotal = ref(false)
+  let listRequest = 0
+  let countRequest = 0
   const searchQuery = ref('')
   const activeSearch = ref('')
   const activeStorageBackend = ref('all')
@@ -79,21 +81,23 @@ export function useImageList() {
   }
 
   async function fetchTotal() {
+    const request = ++countRequest
     loadingTotal.value = true
     try {
       const data = await $fetch<{ total: number }>('/api/images/count', {
         credentials: 'include',
         query: listQueryParams()
       })
-      totalCount.value = data.total
+      if (request === countRequest) totalCount.value = data.total
     } catch {
-      totalCount.value = null
+      if (request === countRequest) totalCount.value = null
     } finally {
-      loadingTotal.value = false
+      if (request === countRequest) loadingTotal.value = false
     }
   }
 
   async function fetchList(targetPage = 1) {
+    const request = ++listRequest
     loading.value = true
     try {
       const response = await $fetch<ImageListResponse>('/api/images', {
@@ -105,12 +109,15 @@ export function useImageList() {
         }
       })
 
+      if (request !== listRequest) return
       items.value = response.items
       page.value = response.page
       totalPages.value = response.totalPages
       total.value = response.total
+    } catch (error) {
+      if (request === listRequest) throw error
     } finally {
-      loading.value = false
+      if (request === listRequest) loading.value = false
     }
   }
 
@@ -121,6 +128,7 @@ export function useImageList() {
       return
     }
 
+    const request = ++listRequest
     loading.value = true
     try {
       const response = await $fetch<ImageListResponse>('/api/images/search', {
@@ -133,12 +141,15 @@ export function useImageList() {
         }
       })
 
+      if (request !== listRequest) return
       items.value = response.items
       page.value = response.page
       totalPages.value = response.totalPages
       total.value = response.total
+    } catch (error) {
+      if (request === listRequest) throw error
     } finally {
-      loading.value = false
+      if (request === listRequest) loading.value = false
     }
   }
 
@@ -270,7 +281,12 @@ export function useImageList() {
   }
 
   function prependItems(newItems: ImageItem[]) {
-    const matched = newItems.filter(item => matchesActiveStorage(item))
+    const seen = new Set(items.value.map(item => item.key))
+    const matched = newItems.filter((item) => {
+      if (seen.has(item.key) || !matchesActiveStorage(item)) return false
+      seen.add(item.key)
+      return true
+    })
     if (!matched.length || page.value !== 1) return
     items.value = [...matched, ...items.value]
     total.value += matched.length

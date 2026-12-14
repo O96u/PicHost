@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:open': [value: boolean]
   'delete': []
+  'changed': []
 }>()
 
 const toast = useToast()
@@ -27,6 +28,48 @@ const { formatFileSize } = useFileSize()
 const { t, locale } = useI18n()
 const { copyFormat } = useUploadPreferences()
 
+const detailName = ref('')
+const detailExpiry = ref('')
+const detailBusy = ref(false)
+const editOpen = ref(false)
+function beginDetails() {
+  detailName.value = props.image?.displayName || ''
+  const at = props.image?.expiresAt ? new Date(props.image.expiresAt) : null
+  detailExpiry.value = at && Number.isFinite(at.getTime()) ? new Date(at.getTime() - at.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
+  editOpen.value = true
+}
+async function saveDetails() {
+  if (!props.image) return
+  detailBusy.value = true
+  try {
+    await $fetch('/api/images/details', { method: 'PATCH', body: { key: props.image.key, displayName: detailName.value, expiresAt: detailExpiry.value ? new Date(detailExpiry.value).toISOString() : '' } })
+    editOpen.value = false
+    emit('changed')
+    emit('update:open', false)
+  } catch {
+    toast.add({ title: locale.value === 'zh-CN' ? '保存失败' : 'Save failed', color: 'error' })
+  } finally {
+    detailBusy.value = false
+  }
+}
+async function replaceImage(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !props.image || !window.confirm(locale.value === 'zh-CN' ? '替换原图并保留直链？' : 'Replace original and keep its URL?')) return
+  detailBusy.value = true
+  try {
+    const body = new FormData()
+    body.append('file', file)
+    await $fetch('/api/images/replace', { method: 'POST', query: { key: props.image.key }, body })
+    emit('changed')
+    emit('update:open', false)
+  } catch {
+    toast.add({ title: locale.value === 'zh-CN' ? '替换失败（仅限本地同格式）' : 'Replacement failed (local, same format only)', color: 'error' })
+  } finally {
+    detailBusy.value = false
+  }
+}
 const naturalWidth = ref<number | null>(null)
 const naturalHeight = ref<number | null>(null)
 const dimensionsLoaded = ref(false)
@@ -123,7 +166,7 @@ const uploadSourceIcon = computed(() => {
 })
 
 const dimensionsLabel = computed(() => {
-  const formatted = formatImageDimensions(naturalWidth.value, naturalHeight.value)
+  const formatted = formatImageDimensions(props.image?.width || naturalWidth.value, props.image?.height || naturalHeight.value)
   if (formatted) return formatted
   return dimensionsLoaded.value ? '—' : t('image.previewDimensionsUnknown')
 })
@@ -377,6 +420,22 @@ function onImageLoad(event: Event) {
             </div>
           </dl>
 
+          <div v-if="image.sha256 !== undefined && allowDelete" class="space-y-3 border-t border-default pt-4">
+            <UButton size="sm" variant="outline" :label="locale === 'zh-CN' ? '编辑图片信息' : 'Edit image details'" @click="beginDetails" />
+            <div v-if="editOpen" class="space-y-3">
+              <UFormField :label="locale === 'zh-CN' ? '显示名称' : 'Display name'">
+                <UInput v-model="detailName" maxlength="255" class="w-full" />
+              </UFormField>
+              <UFormField :label="locale === 'zh-CN' ? '有效期（留空永久）' : 'Expiry (empty for unlimited)'">
+                <input v-model="detailExpiry" type="datetime-local" class="w-full rounded border border-default bg-default p-2" >
+              </UFormField>
+              <UButton :loading="detailBusy" :label="locale === 'zh-CN' ? '保存' : 'Save'" @click="saveDetails" />
+            </div>
+            <label v-if="image.storage?.type === 'local'" class="block text-xs text-muted">
+              {{ locale === 'zh-CN' ? '替换原图（同格式）' : 'Replace original (same format)' }}
+              <input type="file" :accept="image.contentType" :disabled="detailBusy" class="mt-1 block w-full" @change="replaceImage" >
+            </label>
+          </div>
           <div class="border-t border-default pt-4">
             <p class="mb-2.5 text-sm font-medium">
               {{ t('image.previewLinks') }}

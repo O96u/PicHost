@@ -27,7 +27,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0-alpha.7"
+const version = "2.0.0-alpha.8"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -188,6 +188,8 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("DELETE /api/user/api-token",a.revokeToken)
  m.HandleFunc("PATCH /api/user/api-token",a.changeTokenScope)
  m.HandleFunc("GET /api/user/quota",a.quotaAPI)
+ m.HandleFunc("GET /api/user/upload-policy",a.uploadPolicyAPI)
+ m.HandleFunc("GET /api/admin/runtime",a.runtimeAPI)
  m.HandleFunc("POST /api/user/api-token/regenerate",a.regenerate)
  m.HandleFunc("POST /api/settings/api-token/regenerate",a.regenerate)
  m.HandleFunc("GET /api/images",a.list)

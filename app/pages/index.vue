@@ -2,7 +2,7 @@
 import type { ImageItem, ImageTag } from '~/types/image'
 import { buildImageBbcode } from '~/utils/image-display'
 
-const { uploading, progressItems, uploadFiles } = useImageUpload()
+const { uploading, progressItems, uploadFiles, retryFile, loadPolicy, policy } = useImageUpload()
 
 const {
   autoCopyMarkdown,
@@ -39,6 +39,7 @@ const showProgress = computed(
 async function loadPage() {
   try {
     loadPreferences()
+    await loadPolicy()
   } catch (error: unknown) {
     handleAuthError(error)
   }
@@ -109,7 +110,7 @@ async function handleUpload(files: File[]) {
   try {
     const result = await uploadFiles(files)
     if (result?.items.length) {
-      sessionItems.value = [...result.items, ...sessionItems.value]
+      sessionItems.value = [...new Map([...result.items, ...sessionItems.value].map(item => [item.key, item])).values()]
       if (autoCopyMarkdown.value && result.items[0]) {
         const first = result.items[0]
         const text
@@ -126,6 +127,11 @@ async function handleUpload(files: File[]) {
   } catch (error: unknown) {
     handleAuthError(error)
   }
+}
+
+async function handleRetry(index: number) {
+  const result = await retryFile(index)
+  if (result?.items.length) sessionItems.value = [...new Map([...result.items, ...sessionItems.value].map(item => [item.key, item])).values()]
 }
 
 async function handleDelete(key: string) {
@@ -230,9 +236,15 @@ async function confirmBatchTags(tagIds: number[]) {
         @upload="handleUpload"
       />
 
+      <p v-if="policy && policy.freeBytes !== null" class="text-center text-xs text-muted">
+        {{ (policy.freeBytes / 1048576).toFixed(1) }} MiB {{ t('storage.freeSpace') }}
+      </p>
+
       <UploadResult
         v-if="showProgress"
         :items="progressItems"
+        :busy="uploading"
+        @retry="handleRetry"
       />
 
       <section

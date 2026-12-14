@@ -19,7 +19,11 @@ const emit = defineEmits<{
   migrateOut: []
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const healthLabel = computed(() => {
+  const status = props.backend.health?.status
+  return status === 'healthy' ? (locale.value === 'zh-CN' ? '连接正常' : 'Healthy') : status === 'unhealthy' ? (locale.value === 'zh-CN' ? '连接异常' : 'Unhealthy') : (locale.value === 'zh-CN' ? '未检测' : 'Unchecked')
+})
 
 const typeIcon = computed(() => {
   if (props.backend.type === 'local') return 'i-lucide-hard-drive'
@@ -99,6 +103,14 @@ function canDelete() {
       </div>
     </div>
 
+    <div v-if="backend.health" class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+      <UBadge :color="backend.health.status === 'healthy' ? 'success' : backend.health.status === 'unhealthy' ? 'error' : 'neutral'" variant="subtle">{{ healthLabel }}</UBadge>
+      <span v-if="backend.health.latencyMs !== null">{{ backend.health.latencyMs }} ms</span>
+      <span v-if="backend.health.checkedAt">{{ new Date(backend.health.checkedAt).toLocaleString(locale) }}</span>
+    </div>
+    <p v-if="backend.capacity.warning === 'warning' || backend.capacity.warning === 'critical' || backend.capacity.warning === 'full'" class="mt-2 text-xs text-warning">
+      {{ locale === 'zh-CN' ? '存储容量预警，请检查剩余空间。' : 'Capacity warning: check free space.' }}
+    </p>
     <div class="mt-4">
       <StorageUsageBar
         :capacity="backend.capacity"

@@ -11,7 +11,19 @@ const {
   loadPreferences
 } = useUploadPreferences()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const backendId = useState<string>('upload-backend-id', () => '')
+const backendItems = ref<Array<{ label: string, value: string }>>([])
+async function loadBackends() {
+  try {
+    const data = await $fetch<{ backends: Array<{ id: string, name: string, uploadAllowed?: boolean }>, defaultUploadBackendId?: string }>('/api/storage-backends')
+    backendItems.value = data.backends.filter(b => b.uploadAllowed === true).map(b => ({ label: b.name, value: b.id }))
+    if (!backendItems.value.some(b => b.value === backendId.value)) backendId.value = data.defaultUploadBackendId || ''
+  } catch {
+    backendItems.value = []
+    backendId.value = ''
+  }
+}
 
 const {
   userSettings,
@@ -45,6 +57,7 @@ function onClientQualityInput(event: Event) {
 onMounted(() => {
   loadPreferences()
   void loadUserSettings()
+  void loadBackends()
 })
 </script>
 
@@ -78,6 +91,10 @@ onMounted(() => {
     </div>
 
     <div class="flex flex-1 flex-col justify-center p-5 sm:p-6">
+      <div v-if="backendItems.length" class="mb-4 flex flex-wrap items-center gap-2">
+        <span class="text-sm">{{ locale === 'zh-CN' ? '上传存储' : 'Upload storage' }}</span>
+        <USelect v-model="backendId" :items="backendItems" size="sm" />
+      </div>
       <div class="grid gap-5 sm:grid-cols-3 sm:gap-6">
         <div class="space-y-4">
           <h3 class="text-sm font-semibold">

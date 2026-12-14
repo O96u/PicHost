@@ -26,7 +26,10 @@ function typeLabel(type: BackupJobItem['type']): string {
   const map: Record<BackupJobItem['type'], string> = {
     full_export: t('storage.backup.jobTypeExport'),
     full_restore: t('storage.backup.jobTypeRestore'),
-    backend_sync: t('storage.backup.jobTypeSync')
+    backend_sync: t('storage.backup.jobTypeSync'),
+    storage_audit: locale.value === 'zh-CN' ? '存储检测' : 'Storage audit',
+    database_check: locale.value === 'zh-CN' ? '数据库检测' : 'Database check',
+    backup_remote: locale.value === 'zh-CN' ? '远程备份' : 'Remote backup'
   }
   return map[type]
 }
@@ -67,7 +70,7 @@ function jobMessage(job: BackupJobItem): string {
 }
 
 function canRetry(job: BackupJobItem): boolean {
-  return job.type === 'backend_sync' && job.status === 'failed'
+  return job.status === 'failed' && job.type !== 'database_check' && job.payload.scope !== 'encrypted-site'
 }
 
 function canCancel(job: BackupJobItem): boolean {
@@ -75,7 +78,7 @@ function canCancel(job: BackupJobItem): boolean {
 }
 
 function canView(job: BackupJobItem): boolean {
-  return job.type === 'full_restore' && job.status === 'done' && Boolean(job.message)
+  return ['full_restore', 'storage_audit', 'database_check', 'backup_remote'].includes(job.type) && job.status === 'done'
 }
 
 function formatTime(value: string) {

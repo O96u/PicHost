@@ -28,8 +28,8 @@ const newToken = ref('')
 const tokenScope = ref<'upload' | 'manage'>('upload')
 const goTokenMode = computed(() => tokenSettings.value?.hasToken !== undefined)
 const scopeOptions = computed(() => [
-  { label: locale.value === 'zh-CN' ? '仅上传' : 'Upload only', value: 'upload' },
-  { label: locale.value === 'zh-CN' ? '上传及管理自己的图片' : 'Upload and manage own images', value: 'manage' }
+  { label: locale.value === 'zh-CN' ? '仅上传' : 'Upload only', value: 'upload' as const },
+  { label: locale.value === 'zh-CN' ? '上传及管理自己的图片' : 'Upload and manage own images', value: 'manage' as const }
 ])
 const activeEndpointId = ref('upload')
 
@@ -60,6 +60,26 @@ const apiDocs = computed(() =>
 const activeEndpoint = computed(() =>
   apiDocs.value.find(endpoint => endpoint.id === activeEndpointId.value) ?? apiDocs.value[0]
 )
+
+async function revokeToken() {
+  if (!window.confirm(locale.value === 'zh-CN' ? '撤销 Token？现有客户端将无法继续调用。' : 'Revoke the token? Existing clients will stop working.')) return
+  try {
+    await $fetch('/api/user/api-token', { method: 'DELETE' })
+    newToken.value = ''
+    await loadTokenSettings()
+  } catch {
+    toast.add({ title: t('api.regenerateFailed'), color: 'error' })
+  }
+}
+
+async function changeScope(scope: 'upload' | 'manage') {
+  try {
+    await $fetch('/api/user/api-token', { method: 'PATCH', body: { scope } })
+    await loadTokenSettings()
+  } catch {
+    toast.add({ title: t('api.regenerateFailed'), color: 'error' })
+  }
+}
 
 async function loadTokenSettings() {
   loading.value = true
@@ -178,6 +198,23 @@ watch(isAuthenticated, async (authed, prev) => {
               {{ locale === 'zh-CN' ? '令牌已配置，仅创建时显示完整值。' : 'Token configured; the full value is shown only at creation.' }} {{ tokenSettings.tokenPrefix }}…
             </p>
 
+            <div v-if="goTokenMode && tokenSettings?.hasToken" class="flex flex-wrap items-center gap-2 px-5 py-3">
+              <UButton
+                v-for="option in scopeOptions"
+                :key="option.value"
+                size="xs"
+                :variant="tokenSettings.tokenScope === option.value ? 'solid' : 'outline'"
+                :label="option.label"
+                @click="changeScope(option.value)"
+              />
+              <UButton
+                size="xs"
+                color="error"
+                variant="outline"
+                :label="locale === 'zh-CN' ? '撤销 Token' : 'Revoke token'"
+                @click="revokeToken"
+              />
+            </div>
             <ApiDocView
               v-if="activeEndpoint"
               :endpoint="activeEndpoint"
