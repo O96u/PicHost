@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.0.1
+
+- Fix HTTPS termination with preserved Host and same-origin browser requests, including non-standard ports.
+- Separate explicit token authentication on image API mutations from cookie CSRF checks; retain token scopes and ownership.
+- Add optional no-captcha mode, localized origin errors and bounded proxy diagnostics.
+
+[Release notes](docs/releases/v2.0.1.md)
+
 ## v2.0.0
 
 - Replace the Node.js server with Go + SQLite and an embedded Nuxt UI SPA, delivered as a single native executable.

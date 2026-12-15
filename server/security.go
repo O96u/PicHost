@@ -55,6 +55,11 @@ func(a *app) authWork(w http.ResponseWriter)bool{select{case a.authSlots<-struct
 func originURL(raw string)(*url.URL,error){
  u,e:=url.Parse(raw);if e!=nil||!validHTTP(raw)||u.ForceQuery||!validHostname(u.Hostname())||u.Path!=""&&u.Path!="/"{return nil,errors.New("Expected HTTP(S) origin without path")};return u,nil
 }
+func equalOrigin(left,right string)bool{
+ a,e:=originURL(left);b,e2:=originURL(right);if e!=nil||e2!=nil{return false}
+ port:=func(u *url.URL)string{if p:=u.Port();p!=""{return p};if u.Scheme=="https"{return "443"};return "80"}
+ return a.Scheme==b.Scheme&&strings.EqualFold(a.Hostname(),b.Hostname())&&port(a)==port(b)
+}
 func validateDomains(site,img string,separation bool)error{
  var s,i *url.URL;var e error
  if site!=""{s,e=originURL(site);if e!=nil{return e}}
@@ -91,7 +96,7 @@ func(a *app) verificationPublic()M{return M{"method":a.setting("loginVerificatio
 func(a *app) secretSetting(k string)string{v:=a.setting(k,"");if v==""{return ""};p,e:=a.unseal("setting:"+k,v);if e!=nil{return ""};return p}
 var verifyHTTP=&http.Client{Timeout:5*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
 func(a *app) verifyLogin(r *http.Request,b authBody)bool{
- method:=a.setting("loginVerificationMethod","slider");if method=="slider"{return a.checkCaptcha(b.CaptchaID,b.CaptchaPosition,true)}
+ method:=a.setting("loginVerificationMethod","slider");if method=="none"{return true};if method=="slider"{return a.checkCaptcha(b.CaptchaID,b.CaptchaPosition,true)}
  var target,kind,token,secret string;var body io.Reader
  switch method{
  case "turnstile":

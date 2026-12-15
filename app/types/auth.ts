@@ -1,4 +1,4 @@
-export type LoginVerificationMethod = 'slider' | 'turnstile' | 'cap'
+export type LoginVerificationMethod = 'slider' | 'turnstile' | 'cap' | 'none'
 
 export interface LoginVerificationPublicConfig {
   method: LoginVerificationMethod
@@ -7,6 +7,8 @@ export interface LoginVerificationPublicConfig {
 }
 
 export type LoginVerificationPayload = {
+  method: 'none'
+} | {
   method: 'slider'
   captchaId: string
   captchaPosition: number

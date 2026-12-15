@@ -4,6 +4,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const toast = useToast()
 
 const THUMB_SIZE = 40
 const TRACK_INSET = 4
@@ -91,7 +92,10 @@ async function tryConfirm() {
       id: challengeId.value,
       positionPercent: position
     })
-  } catch {
+  } catch (error: unknown) {
+    if (getFetchErrorMessage(error, '') === 'Cross-origin request denied') {
+      toast.add({ title: t('auth.crossOriginDenied'), color: 'error' })
+    }
     shake.value = true
     sliderPercent.value = 0
     window.setTimeout(() => {

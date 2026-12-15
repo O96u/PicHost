@@ -8,7 +8,7 @@ import SettingsUploadPolicyFields from '~/components/settings/SettingsUploadPoli
 type SettingSource = 'env' | 'db' | 'none'
 type WebpQualitySource = 'env' | 'db' | 'default'
 type PolicySource = 'env' | 'db' | 'default'
-type LoginVerificationMethod = 'slider' | 'turnstile' | 'cap'
+type LoginVerificationMethod = 'slider' | 'turnstile' | 'cap' | 'none'
 type MimeType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'image/svg+xml' | 'image/x-icon'
 
 interface SettingsResponse {
@@ -33,6 +33,7 @@ interface SettingsResponse {
     currentHost: string
     hostRole: 'site' | 'image' | 'unknown' | 'single'
     trustedProxy?: boolean
+    proxyPeer?: string
   }
   allowRegistration: boolean
   loginVerificationMethod: LoginVerificationMethod
@@ -420,6 +421,11 @@ async function checkLatestRelease(options: { notify?: boolean, refresh?: boolean
 
 const loginVerificationOptions = computed(() => [
   {
+    value: 'none' as const,
+    label: t('settings.loginVerificationNone'),
+    description: t('settings.loginVerificationNoneHint')
+  },
+  {
     value: 'slider' as const,
     label: t('settings.loginVerificationSlider'),
     description: t('settings.loginVerificationSliderHint')
@@ -666,6 +672,9 @@ watch(isAdmin, () => {
                       </p>
                       <p class="py-3 text-xs leading-relaxed text-muted">
                         {{ settings.runtime.trustedProxy ? (locale === 'zh-CN' ? '可信反向代理已识别；仍需确保转发头由代理覆盖。' : 'Trusted reverse proxy detected; ensure forwarded headers are overwritten.') : (locale === 'zh-CN' ? '当前未识别可信代理。若经 HTTPS 反代，请保留原 Host，填写公网地址；若需识别转发头和真实 IP，请配置可信代理地址。' : 'No trusted proxy detected. Preserve Host and configure the public URL for HTTPS termination; configure trusted proxies for forwarded headers and client IP.') }}
+                      </p>
+                      <p v-if="settings.runtime.proxyPeer" class="pb-3 text-xs text-muted break-all">
+                        {{ t('settings.proxyPeer') }}: {{ settings.runtime.proxyPeer }} · TRUSTED_PROXY_CIDRS
                       </p>
                       <SettingsToggleRow
                         :model-value="domainSeparationDraft"

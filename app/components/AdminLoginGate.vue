@@ -22,7 +22,7 @@ const loginVerification = computed(() =>
 )
 
 const canSubmit = computed(() =>
-  Boolean(verificationPayload.value)
+  (loginVerification.value.method === 'none' || verificationPayload.value?.method === loginVerification.value.method)
   && Boolean(username.value && password.value)
 )
 
@@ -50,11 +50,12 @@ onMounted(async () => {
 })
 
 async function submit() {
-  if (!canSubmit.value || loading.value || !verificationPayload.value) return
+  if (!canSubmit.value || loading.value) return
+  const verification: LoginVerificationPayload | null = loginVerification.value.method === 'none' ? { method: 'none' } : verificationPayload.value
+  if (!verification) return
   loading.value = true
 
   try {
-    const verification = verificationPayload.value
     const result = await login({ username: username.value.trim(), password: password.value }, verification)
 
     if (result.ok) {
@@ -152,6 +153,7 @@ async function submit() {
         </div>
 
         <LoginVerification
+          v-if="loginVerification.method !== 'none'"
           :key="verificationMountKey"
           ref="verificationRef"
           :method="loginVerification.method"

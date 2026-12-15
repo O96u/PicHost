@@ -88,7 +88,7 @@ func(a *app) applyConfigChecked(b M,authorize func()bool)error{
  if _,ok:=b["compressionMode"];ok{changes["compressionMode"]=b["compressionMode"].(string)}
  if e:=validateDomains(site,img,sep);e!=nil{return e}
  if e:=validateCDNRoutes(routes,site,img,sep);e!=nil{return e}
- if method!="slider"&&method!="turnstile"&&method!="cap"{return errors.New("Invalid verification method")}
+ if method!="none"&&method!="slider"&&method!="turnstile"&&method!="cap"{return errors.New("Invalid verification method")}
  if method=="turnstile"&&(tsSite==""||tsSecret==""){return errors.New("Turnstile site key and secret required")}
  if method=="cap"&&(capEndpoint==""||capSecret==""){return errors.New("Cap endpoint and secret required")}
  a.storageMu.Lock();defer a.storageMu.Unlock()
@@ -126,7 +126,7 @@ func(a *app) fillConfig(r *http.Request,m M){
  m["compressionMode"]=a.setting("compressionMode","original");m["preserveOriginalUpload"]=m["compressionMode"]=="original";m["deduplicateImages"]=a.setting("deduplicateImages","true")=="true";m["stripEXIF"]=a.setting("stripEXIF","false")=="true";m["trashEnabled"]=a.setting("trashEnabled","true")=="true"
  m["cdnRoutes"]=a.cdnRoutes()
  m["goFeatures"]=true
- m["runtime"]=M{"currentOrigin":a.requestOrigin(r),"currentHost":a.requestHost(r),"hostRole":"single","trustedProxy":a.trustsPeer(r)};if m["domainSeparation"]==true{role:="unknown";h:=hostname("http://"+a.requestHost(r));if h==hostname(a.setting("siteBaseUrl","")){role="site"}else if h==hostname(a.setting("imageBaseUrl","")){role="image"};m["runtime"].(M)["hostRole"]=role}
+ m["runtime"]=M{"currentOrigin":a.requestOrigin(r),"currentHost":a.requestHost(r),"hostRole":"single","trustedProxy":a.trustsPeer(r),"proxyPeer":peerIP(r).String()};if m["domainSeparation"]==true{role:="unknown";h:=hostname("http://"+a.requestHost(r));if h==hostname(a.setting("siteBaseUrl","")){role="site"}else if h==hostname(a.setting("imageBaseUrl","")){role="image"};m["runtime"].(M)["hostRole"]=role}
  for _,k:=range []string{"webpQuality","uploadMaxFileSizeMb","allowedMimeTypes","uploadRateIpMax","uploadRateTokenMax","uploadRateWindowMinutes","loginRateMax","loginRateWindowMinutes","preserveOriginalUpload","storageUseDatePath","hideFolderInUrl"}{m[k+"Source"]="db"}
  m["mimeTypeOptions"]=[]M{{"mime":"image/jpeg","label":"JPEG"},{"mime":"image/png","label":"PNG"},{"mime":"image/webp","label":"WebP"},{"mime":"image/gif","label":"GIF"},{"mime":"image/svg+xml","label":"SVG"},{"mime":"image/x-icon","label":"ICO"}}
  m["env"]=M{"webpQuality":a.intSetting("webpQuality",80),"refererConfigured":m["allowedRefererHosts"]!="","siteBaseUrl":a.origin(r),"imageBaseUrl":a.imageOrigin(r),"hideFolderInUrl":false,"appVersion":version}

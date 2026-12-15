@@ -87,6 +87,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
   if e=part.Close();e!=nil{replyErr(400,"INVALID_REQUEST","Invalid multipart body");return}
  }
  if easy||r.Header.Get("Auth-Token")==""&&token!=""{u=a.token(token,true);source="api";if u==nil{replyErr(401,"UNAUTHORIZED","Invalid token");return}}
+ if source=="web"&&!a.sameOrigin(r){a.logOriginDenied(r);replyErr(403,"FORBIDDEN","Cross-origin request denied");return}
  if u==nil{replyErr(401,"UNAUTHORIZED","Authentication required");return}
  if fileCount==0{replyErr(400,"INVALID_REQUEST","No image received");return}
  if !a.rate("upload-user:"+strconv.FormatInt(u.ID,10),a.intSetting("uploadRateTokenMax",120),time.Duration(a.intSetting("uploadRateWindowMinutes",15))*time.Minute){replyErr(429,"RATE_LIMIT","Too many uploads");return}

@@ -25,7 +25,7 @@ import (
  _ "modernc.org/sqlite"
 )
 
-const version = "2.0.0"
+const version = "2.0.1"
 const maxFile = int64(10 << 20)
 const maxRequest = int64(101 << 20)
 const sessionCookie = "pic_v2_session"
@@ -211,16 +211,37 @@ func(a *app) origin(r *http.Request)string{
 func(a *app) browserOrigin(r *http.Request)string{
  actual:=a.requestOrigin(r)
  if r.TLS==nil&&!a.trustsPeer(r){
+  // Same-origin browser metadata cannot be forged by cross-origin script.
+  // Only infer HTTPS with a matching preserved Host; never trust proxy IP headers here.
+  if r.Header.Get("Sec-Fetch-Site")=="same-origin"{
+   if u,e:=originURL(r.Header.Get("Origin"));e==nil&&u.Scheme=="https"&&equalOrigin(u.Scheme+"://"+u.Host,"https://"+a.requestHost(r)){return u.Scheme+"://"+u.Host}
+  }
   configured:=a.configuredSite()
-  if u,e:=originURL(configured);e==nil&&u.Scheme=="https"&&strings.EqualFold(u.Host,a.requestHost(r)){return strings.TrimRight(configured,"/")}
+  if u,e:=originURL(configured);e==nil&&u.Scheme=="https"&&equalOrigin("https://"+u.Host,"https://"+a.requestHost(r)){return strings.TrimRight(configured,"/")}
  }
  return actual
 }
 func(a *app) sameOrigin(r *http.Request)bool{
  if r.Method=="GET"||r.Method=="HEAD"||r.Method=="OPTIONS"{return true}
- if r.Header.Get("Sec-Fetch-Site")=="cross-site"{return false}
- if raw:=r.Header.Get("Origin");raw!=""{u,e:=originURL(raw);expected,e2:=originURL(a.browserOrigin(r));return e==nil&&e2==nil&&strings.EqualFold(u.Host,expected.Host)&&u.Scheme==expected.Scheme}
+ site:=r.Header.Get("Sec-Fetch-Site")
+ if site=="cross-site"||site=="same-site"{return false}
+ if raw:=r.Header.Get("Origin");raw!=""{return equalOrigin(raw,a.browserOrigin(r))}
  return true
+}
+// Only endpoints whose handlers authenticate explicit tokens skip cookie CSRF.
+// Invalid tokens never fall back to a session.
+func tokenMutation(r *http.Request)bool{
+ if r.Header.Get("Auth-Token")==""{return false}
+ switch r.Method+" "+r.URL.Path{
+ case "DELETE /api/images","POST /api/images/batch-delete","POST /api/images/trash/restore","DELETE /api/images/trash","PATCH /api/images/details","POST /api/images/replace":return true
+ }
+ return false
+}
+func(a *app) logOriginDenied(r *http.Request){
+ if !a.rate("origin-denied-log",20,time.Minute){return}
+ safe:=func(raw string)string{u,e:=originURL(raw);if e!=nil||len(raw)>512{return "(missing or invalid)"};return u.Scheme+"://"+u.Host}
+ site:=r.Header.Get("Sec-Fetch-Site");switch site{case "same-origin","same-site","cross-site","none":default:site="(missing or invalid)"}
+ slog.Warn("cross-origin request denied","method",r.Method,"origin",safe(r.Header.Get("Origin")),"expected_origin",safe(a.browserOrigin(r)),"peer",peerIP(r).String(),"trusted_proxy",a.trustsPeer(r),"fetch_site",site)
 }
 func (a *app) handler()http.Handler{
  m:=http.NewServeMux()
@@ -318,7 +339,9 @@ func (a *app) handler()http.Handler{
   w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
   r=a.rewriteLegacyImage(r)
   if !a.hostAllowed(w,r){return}
-  if !a.sameOrigin(r){fail(w,403,"FORBIDDEN","Cross-origin request denied");return}
+  // Multipart upload checks the actual auth source inside its handler.
+  isUpload:=r.Method=="POST"&&(r.URL.Path=="/api/images/upload"||r.URL.Path=="/api/index.php")
+  if !isUpload&&!tokenMutation(r)&&!a.sameOrigin(r){a.logOriginDenied(r);fail(w,403,"FORBIDDEN","Cross-origin request denied");return}
   m.ServeHTTP(w,r)
  })
 }

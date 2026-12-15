@@ -21,7 +21,7 @@ const loginVerification = computed(() =>
 )
 
 const canSubmit = computed(() =>
-  Boolean(verificationPayload.value)
+  (loginVerification.value.method === 'none' || verificationPayload.value?.method === loginVerification.value.method)
   && Boolean(username.value && password.value && confirmPassword.value)
   && password.value === confirmPassword.value
   && isPasswordValid(password.value)
@@ -53,7 +53,9 @@ onMounted(async () => {
 })
 
 async function submit() {
-  if (!canSubmit.value || loading.value || !verificationPayload.value) return
+  if (!canSubmit.value || loading.value) return
+  const verification: LoginVerificationPayload | null = loginVerification.value.method === 'none' ? { method: 'none' } : verificationPayload.value
+  if (!verification) return
 
   if (password.value !== confirmPassword.value) {
     toast.add({ title: t('auth.passwordMismatch'), color: 'error' })
@@ -65,7 +67,7 @@ async function submit() {
     const result = await register(
       username.value.trim(),
       password.value,
-      verificationPayload.value
+      verification
     )
     if (result.ok) {
       toast.add({ title: t('auth.registerSuccess'), color: 'success' })
@@ -169,6 +171,7 @@ async function submit() {
         </div>
 
         <LoginVerification
+           v-if="loginVerification.method !== 'none'"
           ref="verificationRef"
           :method="loginVerification.method"
           :turnstile-site-key="loginVerification.turnstileSiteKey"

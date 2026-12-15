@@ -1,6 +1,6 @@
 {
   "name": "pichost",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Self-hosted image hosting with a Go backend and embedded Nuxt UI.",
   "homepage": "https://muxui.com/projects/pichost",
   "repository": {

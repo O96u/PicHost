@@ -11,7 +11,7 @@ export interface AuthUser {
 }
 
 export interface LoginVerificationPublicConfig {
-  method: 'slider' | 'turnstile' | 'cap'
+  method: 'slider' | 'turnstile' | 'cap' | 'none'
   turnstileSiteKey?: string
   capApiEndpoint?: string
 }
@@ -76,6 +76,7 @@ export type AuthActionResult = { ok: true } | { ok: false, error: string }
 export type { LoginVerificationPayload }
 
 function buildVerificationBody(verification: LoginVerificationPayload): Record<string, unknown> {
+  if (verification.method === 'none') return {}
   if (verification.method === 'slider') {
     return {
       captchaId: verification.captchaId,
@@ -90,6 +91,10 @@ function buildVerificationBody(verification: LoginVerificationPayload): Record<s
 
 export function useAuth() {
   const { t } = useI18n()
+  function authErrorMessage(error: unknown, fallback: string) {
+    const message = getFetchErrorMessage(error, fallback)
+    return message === 'Cross-origin request denied' ? t('auth.crossOriginDenied') : message
+  }
   const status = useState<AuthStatus>('auth-status', () => 'checking')
   const user = useState<AuthUser | null>('auth-user', () => null)
   const authStatus = useState<AuthStatusResponse | null>('auth-status-response', () => null)
@@ -202,7 +207,7 @@ export function useAuth() {
     } catch (error: unknown) {
       return {
         ok: false,
-        error: getFetchErrorMessage(error, t('auth.loginFailed'))
+        error: authErrorMessage(error, t('auth.loginFailed'))
       }
     }
   }
@@ -237,7 +242,7 @@ export function useAuth() {
     } catch (error: unknown) {
       return {
         ok: false,
-        error: getFetchErrorMessage(error, t('auth.registerFailed'))
+        error: authErrorMessage(error, t('auth.registerFailed'))
       }
     }
   }
