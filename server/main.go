@@ -326,8 +326,8 @@ func (a *app) handler()http.Handler{
   if r.Method!="GET"&&r.Method!="HEAD"{w.WriteHeader(405);return}
   name:=strings.TrimPrefix(r.URL.Path,"/");if name==""{name="index.html"}
   if f,e:=fs.Stat(root,name);e==nil&&!f.IsDir(){static.ServeHTTP(w,r);return}
-  if strings.Contains(filepath.Base(name),".")||strings.HasPrefix(name,"_nuxt/"){http.NotFound(w,r);return}
-  b,e:=fs.ReadFile(root,"index.html");if e!=nil{http.NotFound(w,r);return};w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-store");_,_=w.Write(b)
+  if !spaRoute(r.URL.Path){http.NotFound(w,r);return}
+  b,e:=fs.ReadFile(root,"index.html");if e!=nil{internal(w,e);return};w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-store");if r.Method!="HEAD"{_,_=w.Write(b)}
  }
  // The Nuxt API documentation page is /api. Do not redirect it to the API catch-all.
  m.HandleFunc("GET /api",spa)
@@ -338,6 +338,9 @@ func (a *app) handler()http.Handler{
   w.Header().Set("X-Content-Type-Options","nosniff")
   w.Header().Set("Referrer-Policy","strict-origin-when-cross-origin")
   r=a.rewriteLegacyImage(r)
+  // Negotiate only document responses, after legacy image URL rewriting.
+  // APIs, images and static assets retain their original wire contracts.
+  if wantsErrorHTML(r){w=&documentErrorWriter{ResponseWriter:w,request:r}}
   if !a.hostAllowed(w,r){return}
   // Multipart upload checks the actual auth source inside its handler.
   isUpload:=r.Method=="POST"&&(r.URL.Path=="/api/images/upload"||r.URL.Path=="/api/index.php")

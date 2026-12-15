@@ -3,7 +3,6 @@ package main
 import (
  "io/fs"
  "net/http"
- "strings"
  "sync"
 )
 
@@ -30,7 +29,8 @@ func(g *startupGate)ServeHTTP(w http.ResponseWriter,r *http.Request){
  if (r.Method=="GET"||r.Method=="HEAD")&&r.URL.Path=="/favicon.png"{
   if raw,e:=fs.ReadFile(webFS,"web/favicon.png");e==nil{w.Header().Set("Content-Type","image/png");_,_=w.Write(raw);return}
  }
- if (r.Method=="GET"||r.Method=="HEAD")&&(r.URL.Path=="/"||strings.Contains(r.Header.Get("Accept"),"text/html"))&&!strings.HasPrefix(r.URL.Path,"/api/")&&!strings.HasPrefix(r.URL.Path,"/images/")&&!strings.HasPrefix(r.URL.Path,"/thumb/"){
+ if wantsErrorHTML(r)||((r.Method=="GET"||r.Method=="HEAD")&&r.URL.Path=="/"&&r.Header.Get("Accept")==""){
+  if stage=="failed"{writeErrorHTML(w,r,http.StatusServiceUnavailable);return}
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   w.Header().Set("Content-Security-Policy","default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
   w.WriteHeader(http.StatusServiceUnavailable)
