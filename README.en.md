@@ -10,8 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/O96u/PicHost/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/PicHost?style=flat-square&color=22c55e&label=version" alt="version" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/FPK-7.4--8.1%20MiB-64748b?style=flat-square" alt="FPK size (2.0.1)" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/Linux-7.1--7.9%20MiB-64748b?style=flat-square" alt="Linux archive size (2.0.1)" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/FPK-7.4--8.1%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.1)" /></a>
   <a href="https://github.com/O96u/PicHost/actions/workflows/ci.yml"><img src="https://github.com/O96u/PicHost/actions/workflows/ci.yml/badge.svg?branch=v2" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
   <img src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" />
@@ -29,8 +28,6 @@
 </p>
 
 ---
-
-> See [Releases](https://github.com/O96u/PicHost/releases/latest) for the latest stable version. Back up your data before upgrading.
 
 ## Screenshots
 
@@ -148,10 +145,10 @@ Open fnOS App Center, search for **PicHost图床 (PicHost)** and install if list
 
 ### Native Linux (optional)
 
-| Architecture | Size | Download |
-| --- | ---: | --- |
-| AMD64 | 7.9 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-amd64.tar.gz) |
-| ARM64 | 7.1 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-arm64.tar.gz) |
+| Architecture | Download |
+| --- | --- |
+| AMD64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-amd64.tar.gz) |
+| ARM64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-arm64.tar.gz) |
 
 [SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.1/SHA256SUMS). Extract and run:
 
@@ -175,20 +172,33 @@ See [CDN configuration](docs/cdn-routes.md), [deployment and backups](packaging/
 
 ## Local development
 
-Build baseline: Node.js 22, pnpm 10.34.10, Go 1.27.5.
+Windows (PowerShell): Node.js 22, pnpm 10.34.10, Go 1.27.5.
 
-```bash
-npm install -g pnpm@10.34.10
-pnpm install --frozen-lockfile
-pnpm build
-bash packaging/build-linux.sh
+Install dependencies from the project root:
+
+```powershell
+npm.cmd install -g pnpm@10.34.10
+pnpm.cmd install --frozen-lockfile
 ```
 
-Native artifacts are written to `dist-v2/`. For development, run `go run -mod=readonly -tags nodynamic .` in `server/` and `pnpm dev` at the root. Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and Go tests before submitting changes.
+Terminal 1: start the Go backend (6892).
 
-## Documentation and feedback
+```powershell
+cd server
+go run -mod=readonly -tags nodynamic .
+```
 
-[Report an issue](https://github.com/O96u/PicHost/issues/new/choose): bug reports require only version, deployment method and problem description. Include environment, reproduction details, redacted logs and screenshots when available. Search existing issues first and never publish credentials.
+Terminal 2: start the frontend from the project root.
+
+```powershell
+pnpm.cmd dev
+```
+
+Open `http://127.0.0.1:3000` to develop and debug.
+
+Before committing, run `pnpm.cmd lint`, `pnpm.cmd typecheck`, `pnpm.cmd test`, and `go test -mod=readonly -tags nodynamic ./...` in the `server` directory.
+
+## Branches
 
 | Branch | Notes |
 | ------ | ----- |

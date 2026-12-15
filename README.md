@@ -10,8 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/O96u/PicHost/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/PicHost?style=flat-square&color=22c55e&label=version" alt="version" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/FPK-7.4--8.1%20MiB-64748b?style=flat-square" alt="FPK size (2.0.1)" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/Linux-7.1--7.9%20MiB-64748b?style=flat-square" alt="Linux archive size (2.0.1)" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/FPK-7.4--8.1%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.1)" /></a>
   <a href="https://github.com/O96u/PicHost/actions/workflows/ci.yml"><img src="https://github.com/O96u/PicHost/actions/workflows/ci.yml/badge.svg?branch=v2" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
   <img src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" />
@@ -29,8 +28,6 @@
 </p>
 
 ---
-
-> 最新正式版见 [Releases](https://github.com/O96u/PicHost/releases/latest)。升级前请完整备份数据。
 
 ## 界面预览
 
@@ -148,10 +145,10 @@ docker compose up -d
 
 ### Linux 原生（可选）
 
-| 架构 | 包大小 | 下载 |
-| --- | ---: | --- |
-| AMD64 | 7.9 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-amd64.tar.gz) |
-| ARM64 | 7.1 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-arm64.tar.gz) |
+| 架构 | 下载 |
+| --- | --- |
+| AMD64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-amd64.tar.gz) |
+| ARM64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-arm64.tar.gz) |
 
 [SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.1/SHA256SUMS)。解压后运行：
 
@@ -175,20 +172,33 @@ DATA_DIR=./data PORT=6892 ./pichost
 
 ## 本地开发
 
-构建基线：Node.js 22、pnpm 10.34.10、Go 1.27.5。
+Windows（PowerShell）：Node.js 22、pnpm 10.34.10、Go 1.27.5。
 
-```bash
-npm install -g pnpm@10.34.10
-pnpm install --frozen-lockfile
-pnpm build
-bash packaging/build-linux.sh
+在项目根目录安装依赖：
+
+```powershell
+npm.cmd install -g pnpm@10.34.10
+pnpm.cmd install --frozen-lockfile
 ```
 
-原生构建产物位于 `dist-v2/`。开发时在 `server/` 运行 `go run -mod=readonly -tags nodynamic .`，根目录运行 `pnpm dev`。提交前运行 `pnpm lint`、`pnpm typecheck`、`pnpm test` 及 Go 测试。
+终端 1：启动 Go 后端（6892）。
 
-## 文档与反馈
+```powershell
+cd server
+go run -mod=readonly -tags nodynamic .
+```
 
-[提交 Issue](https://github.com/O96u/PicHost/issues/new/choose)：Bug 反馈只需版本、部署方式及问题描述；环境、复现细节、日志和截图按需提供。请先搜索已有问题，勿公开 Token、密码和存储密钥。
+终端 2：在项目根目录启动前端。
+
+```powershell
+pnpm.cmd dev
+```
+
+打开 `http://127.0.0.1:3000` 即可开发调试。
+
+提交前可运行 `pnpm.cmd lint`、`pnpm.cmd typecheck`、`pnpm.cmd test`，以及在 `server` 目录执行 `go test -mod=readonly -tags nodynamic ./...`。
+
+## 分支
 
 | 分支 | 说明 |
 | ---- | ---- |
