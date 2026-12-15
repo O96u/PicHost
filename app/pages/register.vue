@@ -171,7 +171,7 @@ async function submit() {
         </div>
 
         <LoginVerification
-           v-if="loginVerification.method !== 'none'"
+          v-if="loginVerification.method !== 'none'"
           ref="verificationRef"
           :method="loginVerification.method"
           :turnstile-site-key="loginVerification.turnstileSiteKey"
