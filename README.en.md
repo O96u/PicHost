@@ -9,7 +9,9 @@
 <p align="center">Go + SQLite · Self-hosted / Multi-user / Docker / fnOS / API · Local disk or object storage</p>
 
 <p align="center">
-  <a href="https://github.com/O96u/PicHost/blob/v2/package.json"><img src="https://img.shields.io/github/package-json/v/O96u/PicHost/v2?style=flat-square&color=22c55e" alt="version" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/PicHost?style=flat-square&color=22c55e&label=version" alt="version" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/FPK-7.4--8.1%20MiB-64748b?style=flat-square" alt="FPK size (2.0.1)" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/Linux-7.1--7.9%20MiB-64748b?style=flat-square" alt="Linux archive size (2.0.1)" /></a>
   <a href="https://github.com/O96u/PicHost/actions/workflows/ci.yml"><img src="https://github.com/O96u/PicHost/actions/workflows/ci.yml/badge.svg?branch=v2" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
   <img src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" />
@@ -18,7 +20,6 @@
 </p>
 
 <p align="center">
-  <a href="https://muxui.com/projects/pichost">Docs</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#tech-stack">Tech Stack</a> ·
@@ -29,22 +30,37 @@
 
 ---
 
-> The `v2` branch is the Go rewrite, version `v2.0.0`. See [Releases](https://github.com/O96u/PicHost/releases) for publication status. Back up and validate on a separate instance before upgrading.
+> See [Releases](https://github.com/O96u/PicHost/releases/latest) for the latest stable version. Back up your data before upgrading.
 
 ## Screenshots
 
-PicHost includes responsive upload, grid/list gallery, image details, API documentation and administration pages, with English and Simplified Chinese and light/dark themes.
+Previous-version screenshots for reference; the current interface may differ.
 
-- [Project website and interface overview](https://muxui.com/projects/pichost)
-- [User guides](https://muxui.com/projects/pichost#product-setup)
+| Upload | Gallery |
+| :----: | :-----: |
+| ![Upload](docs/screenshots/upload.png) | ![Gallery](docs/screenshots/gallery.png) |
 
-Updated screenshots will be added after stable acceptance. The [v1 screenshots](https://github.com/O96u/PicHost/tree/v1#screenshots) are historical references only.
+| API | Tag management |
+| :-: | :------------: |
+| ![API](docs/screenshots/api.png) | ![Tags](docs/screenshots/tags.png) |
+
+| Storage | Settings |
+| :-----: | :-------: |
+| ![Storage](docs/screenshots/storage.png) | ![Settings](docs/screenshots/settings-en.png) |
+
+| First-time setup | Restore from backup |
+| :--------------: | :-----------------: |
+| ![Setup](docs/screenshots/setup.png) | ![Setup restore](docs/screenshots/setup-restore.png) |
+
+| Activity log |
+| :----------: |
+| ![Activity log](docs/screenshots/logs.png) |
 
 ## Features
 
 - **Lightweight native runtime** — Go + SQLite and embedded static frontend in one executable; no Node.js at runtime. Docker, Linux AMD64 / ARM64 and fnOS.
 - **Uploads** — drag, click, Ctrl+V paste and batch upload; original/WebP/smart server processing and optional browser pre-compression; direct, Markdown, HTML and BBCode links.
-- **Multi-user permissions** — administrator/user isolation, optional registration, quotas and storage assignment; slider, Turnstile and Cap login verification.
+- **Multi-user permissions** — administrator/user isolation, optional registration, quotas and storage assignment; slider, Turnstile, Cap or optional no-captcha login.
 - **Multiple storage backends** — local disk, Cloudflare R2, Alibaba OSS, Tencent COS, Amazon S3, MinIO, custom S3-compatible storage and Telegram; proxy/public redirect, health checks and storage migration.
 - **Gallery and tags** — search, filters, grid/list, batch operations, per-user tags, thumbnails, image details, expiration, trash and permanent deletion.
 - **Domains and CDN** — separate management/image domains, Referer protection, multiple HTTPS CDN routes, browser latency and origin checks; native Cloudflare, EdgeOne and Tencent CDN purge, custom webhooks for others. [CDN guide](docs/cdn-routes.md).
@@ -62,77 +78,100 @@ Updated screenshots will be added after stable acceptance. The [v1 screenshots](
 | Images | [gen2brain/webp](https://github.com/gen2brain/webp) · Go image |
 | Storage | Local disk · [AWS SDK for Go v2](https://aws.amazon.com/sdk-for-go/) · S3-compatible services · Telegram |
 | i18n | [@nuxtjs/i18n](https://i18n.nuxtjs.org) (zh-CN / English) |
-| Quality & docs | Go tests / race · Node.js tests · Playwright · [project website](https://muxui.com/projects/pichost) |
+| Quality & docs | Go tests / race · Node.js tests · Playwright |
 | Deploy | Docker · Linux AMD64 / ARM64 · fnOS FPK |
 
 ## Quick Start
 
-### Docker
-
-After confirming the stable image is available on [Docker Hub](https://hub.docker.com/r/muxui/pichost/tags), run (example version `v2.0.0`; preserve the existing mount when upgrading):
+### 1. Docker
 
 ```bash
 mkdir -p data
 docker run -d \
   --name pichost \
-  -p 127.0.0.1:6892:6892 \
-  -v ./data:/data \
+  -p 6892:6892 \
+  -v "$(pwd)/data:/data" \
   --restart unless-stopped \
   --security-opt no-new-privileges:true \
   --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER \
-  muxui/pichost:2.0.0
+  muxui/pichost:latest
 ```
 
-Alternatively, build from source:
+Open `http://<host>:6892` and complete the administrator setup. Do not expose setup publicly; bind `127.0.0.1:6892:6892` for local-only access.
+
+### 2. Docker Compose
+
+Create `docker-compose.yml`:
+
+```yaml
+services:
+  pichost:
+    image: muxui/pichost:latest
+    container_name: pichost
+    ports:
+      - "6892:6892"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+      - FOWNER
+```
 
 ```bash
-git clone -b v2 https://github.com/O96u/PicHost.git
-cd PicHost
 mkdir -p data
-docker compose up -d --build
+docker compose up -d
 ```
 
-Open `http://127.0.0.1:6892` for the CLI example, or `http://127.0.0.1:6893` for the repository Compose example, and complete setup. The internal port is 6892 and the default persistent mount is `./data:/data`. Explicitly change the host port binding for LAN access; do not expose setup publicly.
+Open `http://<host>:6892`. Upgrade with `docker compose pull && docker compose up -d`, retaining the existing `/data` mount. See [Docker Hub](https://hub.docker.com/r/muxui/pichost/tags) for image tags.
 
-When upgrading Docker, reuse the original data mount and port mapping. Do not substitute an empty directory for existing data. [Docker guide](https://muxui.com/projects/pichost#docker).
+### 3. fnOS · Manual download
 
-### fnOS
+Developer-signed packages for stable 2.0.1. See [Releases](https://github.com/O96u/PicHost/releases/latest) for newer versions.
 
-1. Download the developer-signed FPK for your architecture (x86_64 or ARM64) from [Releases](https://github.com/O96u/PicHost/releases).
-2. In App Center, choose Manual installation, select the package and available storage volume.
-3. For a fresh install, enter the administrator username, password and confirmation, port (default 6892), and public registration preference (disabled by default).
-4. Open PicHost on the desktop. Configure domain separation and CDN in application settings.
+| Architecture | Size | Download |
+| --- | ---: | --- |
+| x86_64 | 8.1 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost_2.0.1_x86_64.fpk) |
+| ARM64 | 7.4 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost_2.0.1_arm64.fpk) |
 
-[fnOS guide](https://muxui.com/projects/pichost#fnos).
+[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.1/FPK-SHA256SUMS)
 
-### Native Linux
+In App Center, choose Manual installation, select the package and storage volume, and complete administrator, port (default 6892) and registration settings.
 
-Download the published stable Linux archive for your architecture from [Releases](https://github.com/O96u/PicHost/releases) and verify SHA256. Extract and run on a trusted network:
+### 4. fnOS · App Store
+
+Open fnOS App Center, search for **PicHost图床 (PicHost)** and install if listed for your device. Otherwise use the manual FPK installation above. Store availability and versions depend on the actual App Center listing.
+
+### Native Linux (optional)
+
+| Architecture | Size | Download |
+| --- | ---: | --- |
+| AMD64 | 7.9 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-amd64.tar.gz) |
+| ARM64 | 7.1 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-arm64.tar.gz) |
+
+[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.1/SHA256SUMS). Extract and run:
 
 ```bash
 DATA_DIR=./data PORT=6892 ./pichost
 ```
 
-No Node.js, separate database service or Docker is required at runtime.
+### Release channels
 
-### Downloads and release channels
-
-| Channel | GitHub Releases | Docker Hub |
-| ------- | --------------- | ---------- |
-| Stable | Signed FPKs and native Linux archives for both architectures, SHA256 checksums | Stable version image |
-| Beta / RC | Signed FPKs for both architectures, FPK-SHA256SUMS | No new preview images |
-
-New release notes include direct architecture-specific downloads. Historical preview assets are unchanged. Docker `latest` promotion is explicit after stable acceptance; select an actually published image tag.
+Stable releases provide Docker, signed FPKs and native Linux archives. Beta / RC releases provide only signed FPKs and checksums, with no Docker updates. Package sizes refer to actual 2.0.1 release assets and may change in subsequent versions.
 
 ## Upgrade and data safety
 
 - **Docker/native v1 upgrade** — stop the old service and back up the full original directory. Known v1 layouts can be converted at startup into a separate `current/` directory, preserving the original data. On failure, inspect logs rather than deleting the database or initializing again.
-- **fnOS v1 upgrade** — do not overwrite the old FPK directly. Back up and follow the [upgrade guide](https://muxui.com/projects/pichost#upgrade) in a test environment; real-device upgrade validation remains outstanding.
+- **fnOS v1 upgrade** — do not overwrite the old FPK directly. Back up and verify migration and reinstall in a test environment; real-device upgrade validation remains outstanding.
 - **Backups** — image archives are not full-site backups. Restore encrypted site backups offline into a new directory; images are restored locally and remote storage and tokens need reconfiguration. Keep the database and `secret.key` when backing up the full data directory.
 - **API tokens** — legacy hash-only tokens remain valid but cannot be retrieved. Regenerate once to enable password-protected retrieval; the old token stops working. API uploads never require manual confirmation.
 - **Pre-compression** — disabled by default. The development branch supports original resolution, a selectable maximum width, original fallback when compression does not save space, and verified lossless-first mode. Conversion may remove metadata. Browser upload review follows the current implementation when enabled; API uploads are unaffected.
 
-[Upgrade](https://muxui.com/projects/pichost#upgrade) · [Backup](https://muxui.com/projects/pichost#backup) · [API](https://muxui.com/projects/pichost#api) · [Acceptance](packaging/ACCEPTANCE.md).
+See [CDN configuration](docs/cdn-routes.md), [deployment and backups](packaging/README.md), and [acceptance](packaging/ACCEPTANCE.md).
 
 ## Local development
 
@@ -149,8 +188,6 @@ Native artifacts are written to `dist-v2/`. For development, run `go run -mod=re
 
 ## Documentation and feedback
 
-**Full user guide** (installation, upgrades, storage, CDN, API and backup): [MuxUI · PicHost](https://muxui.com/projects/pichost).
-
 [Report an issue](https://github.com/O96u/PicHost/issues/new/choose): bug reports require only version, deployment method and problem description. Include environment, reproduction details, redacted logs and screenshots when available. Search existing issues first and never publish credentials.
 
 | Branch | Notes |
@@ -163,6 +200,3 @@ Native artifacts are written to `dist-v2/`. For development, run `go run -mod=re
 
 [GPL-3.0-only](LICENSE)
 
-## Friend links
-
-[LINUX DO](https://linux.do/)
