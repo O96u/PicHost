@@ -40,7 +40,7 @@ def release_notes(tag, repo, original):
         lines.extend(["", "> Beta / RC 仅提供飞牛签名 FPK，不更新 Docker 镜像。请先备份数据再测试。"])
     else:
         lines.extend(["", "> Docker 正式版本镜像在 Release 公开后由独立工作流发布；以 Docker Hub 实际发布状态为准。"])
-    return "\n".join(lines) + "\n\n" + original.rstrip() + "\n"
+    return original.rstrip() + "\n\n" + "\n".join(lines) + "\n"
 
 
 def prepare(tag, source, notes, destination, output, repo):

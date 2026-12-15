@@ -34,6 +34,15 @@ class Distribution(unittest.TestCase):
         for name in names:
             self.assertIn(f"/releases/download/{tag}/{name}", body)
 
+    def test_quick_downloads_are_last_in_release_body(self):
+        original = "# Changes\n\n- Fix login\n"
+        for tag in ("v2.0.1", "v2.0.2-beta.1", "v2.0.2-rc.1"):
+            with self.subTest(tag=tag):
+                body = release.release_notes(tag, "O96u/PicHost", original)
+                self.assertTrue(body.startswith(original.rstrip() + "\n\n## 快捷下载\n"))
+                self.assertEqual(body.count("## 快捷下载"), 1)
+                self.assertEqual(body.splitlines()[-1].startswith("> "), True)
+
     def test_actual_staging_and_missing_asset(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
