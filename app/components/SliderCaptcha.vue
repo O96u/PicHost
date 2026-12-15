@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getFetchErrorMessage } from '~/composables/useAuth'
+
 const emit = defineEmits<{
   verified: [payload: { id: string, positionPercent: number }]
 }>()

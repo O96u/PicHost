@@ -54,3 +54,25 @@ func TestOriginTokenAndCaptchaRegression(t *testing.T){
   w:=httptest.NewRecorder();h.ServeHTTP(w,r);requireCode(t,w,v.status)
  }
 }
+
+func TestNoCaptchaLoginOverTerminatedTLS(t *testing.T){
+ t.Setenv("TRUSTED_PROXY_CIDRS","")
+ t.Setenv("SITE_BASE_URL","")
+ t.Setenv("SETUP_TOKEN","")
+ a,e:=newApp(t.TempDir());if e!=nil{t.Fatal(e)};defer a.db.Close()
+ h:=a.handler()
+ w:=invoke(h,"POST","/api/setup",`{"username":"admin","password":"test-password"}`,nil);requireCode(t,w,200)
+ c:=w.Result().Cookies()[0]
+ requireCode(t,invoke(h,"PATCH","/api/settings",`{"loginVerificationMethod":"none"}`,c),200)
+ login:=func(site,origin,password string)*httptest.ResponseRecorder{
+  r:=httptest.NewRequest("POST","http://s.example:8015/api/auth/login",strings.NewReader(`{"username":"admin","password":"`+password+`"}`))
+  r.Header.Set("Content-Type","application/json");r.Header.Set("Sec-Fetch-Site",site);r.Header.Set("Origin",origin)
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r);return w
+ }
+ w=login("same-origin","https://s.example:8015","test-password");requireCode(t,w,200)
+ cookies:=w.Result().Cookies();if len(cookies)==0||!cookies[0].Secure||!cookies[0].HttpOnly{t.Fatal("TLS-terminated login did not issue secure session cookie")}
+ requireCode(t,login("same-origin","https://s.example:8015","wrong-password"),401)
+ requireCode(t,login("cross-site","https://evil.example","test-password"),403)
+ requireCode(t,invoke(h,"PATCH","/api/settings",`{"loginVerificationMethod":"slider"}`,c),200)
+ requireCode(t,login("same-origin","https://s.example:8015","test-password"),400)
+}
