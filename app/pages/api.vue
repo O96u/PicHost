@@ -20,6 +20,7 @@ const { t, locale } = useI18n()
 const tokenSettings = ref<UserTokenResponse | null>(null)
 const loading = ref(false)
 const regenerating = ref(false)
+const changingToken = ref(false)
 const confirmRegenerateOpen = ref(false)
 const regenerateResultOpen = ref(false)
 const newToken = ref('')
@@ -108,7 +109,7 @@ const baseUrl = computed(() => {
   return tokenSettings.value?.env.imageBaseUrl ?? ''
 })
 
-const canRegenerate = computed(() => !loading.value && !regenerating.value)
+const canRegenerate = computed(() => !loading.value && !regenerating.value && !changingToken.value)
 
 const authHeader = 'YOUR-TOKEN'
 
@@ -124,22 +125,30 @@ const activeEndpoint = computed(() =>
 )
 
 async function revokeToken() {
+  if (changingToken.value || loading.value || regenerating.value) return
   if (!window.confirm(locale.value === 'zh-CN' ? '撤销 Token？现有客户端将无法继续调用。' : 'Revoke the token? Existing clients will stop working.')) return
+  changingToken.value = true
   try {
     await $fetch('/api/user/api-token' as string, { method: 'DELETE' })
     clearToken()
     await loadTokenSettings()
   } catch {
     toast.add({ title: t('api.regenerateFailed'), color: 'error' })
+  } finally {
+    changingToken.value = false
   }
 }
 
 async function changeScope(scope: 'upload' | 'manage') {
+  if (changingToken.value || loading.value || regenerating.value || tokenSettings.value?.tokenScope === scope) return
+  changingToken.value = true
   try {
     await $fetch('/api/user/api-token' as string, { method: 'PATCH', body: { scope } })
     await loadTokenSettings()
   } catch {
     toast.add({ title: t('api.regenerateFailed'), color: 'error' })
+  } finally {
+    changingToken.value = false
   }
 }
 
@@ -269,39 +278,43 @@ watch(isAuthenticated, async (authed, prev) => {
               :recoverable="tokenSettings?.recoverable"
               :configured="tokenSettings?.hasToken"
               :token-prefix="tokenSettings?.tokenPrefix"
-              :loading="loading"
+              :loading="loading || changingToken"
               :regenerating="regenerating"
               :can-regenerate="canRegenerate"
               @regenerate="requestRegenerate"
               @reveal="requestReveal"
             />
 
-            <p
-              v-if="tokenSettings?.hasToken"
-              class="px-5 py-2 text-xs text-muted"
-            >
-              {{ tokenSettings.recoverable ? t('api.recoverableHint') : t('api.legacyTokenHint') }}
-            </p>
-
-            <div
-              v-if="tokenSettings?.hasToken"
-              class="flex flex-wrap items-center gap-2 px-5 py-3"
-            >
-              <UButton
-                v-for="option in scopeOptions"
-                :key="option.value"
-                size="xs"
-                :variant="tokenSettings.tokenScope === option.value ? 'solid' : 'outline'"
-                :label="option.label"
-                @click="changeScope(option.value)"
-              />
-              <UButton
-                size="xs"
-                color="error"
-                variant="outline"
-                :label="locale === 'zh-CN' ? '撤销 Token' : 'Revoke token'"
-                @click="revokeToken"
-              />
+            <div v-if="tokenSettings?.hasToken" class="space-y-4 border-b border-default bg-default px-5 pb-5 sm:px-6">
+              <div class="flex items-start gap-2 rounded-lg bg-elevated p-3 text-xs leading-relaxed text-muted">
+                <UIcon name="i-lucide-shield-check" class="mt-0.5 size-4 shrink-0 text-primary" />
+                {{ tokenSettings.recoverable ? t('api.recoverableHint') : t('api.legacyTokenHint') }}
+              </div>
+              <div>
+                <h3 class="mb-2 text-sm font-medium text-highlighted">{{ locale === 'zh-CN' ? 'Token 权限' : 'Token permissions' }}</h3>
+                <div class="grid gap-2 sm:grid-cols-2" role="group" :aria-label="locale === 'zh-CN' ? 'Token 权限' : 'Token permissions'">
+                  <button
+                    v-for="option in scopeOptions"
+                    :key="option.value"
+                    type="button"
+                    :aria-pressed="tokenSettings.tokenScope === option.value"
+                    :disabled="loading || regenerating || changingToken"
+                    class="flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                    :class="tokenSettings.tokenScope === option.value ? 'border-primary bg-primary/5' : 'border-default hover:bg-elevated'"
+                    @click="changeScope(option.value)"
+                  >
+                    <UIcon :name="tokenSettings.tokenScope === option.value ? 'i-lucide-circle-check' : 'i-lucide-circle'" class="mt-0.5 size-4 shrink-0" :class="tokenSettings.tokenScope === option.value ? 'text-primary' : 'text-muted'" />
+                    <span class="min-w-0">
+                      <span class="block text-sm font-medium">{{ option.label }}</span>
+                      <span class="mt-1 block text-xs leading-relaxed text-muted">{{ option.value === 'upload' ? (locale === 'zh-CN' ? '仅允许上传图片' : 'Upload images only') : (locale === 'zh-CN' ? '上传、查询和管理自己的图片' : 'Upload, query and manage own images') }}</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-3">
+                <span class="text-xs text-muted">{{ locale === 'zh-CN' ? '撤销后，现有 Token 将立即失效。' : 'Revoking immediately invalidates the existing token.' }}</span>
+                <UButton size="sm" color="error" variant="outline" icon="i-lucide-shield-x" :disabled="loading || regenerating || changingToken" :label="locale === 'zh-CN' ? '撤销 Token' : 'Revoke token'" @click="revokeToken" />
+              </div>
             </div>
             <ApiDocView
               v-if="activeEndpoint"
