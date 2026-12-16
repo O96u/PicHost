@@ -291,7 +291,9 @@ watch(isAuthenticated, async (authed, prev) => {
                 {{ tokenSettings.recoverable ? t('api.recoverableHint') : t('api.legacyTokenHint') }}
               </div>
               <div>
-                <h3 class="mb-2 text-sm font-medium text-highlighted">{{ locale === 'zh-CN' ? 'Token 权限' : 'Token permissions' }}</h3>
+                <h3 class="mb-2 text-sm font-medium text-highlighted">
+                  {{ locale === 'zh-CN' ? 'Token 权限' : 'Token permissions' }}
+                </h3>
                 <div class="grid gap-2 sm:grid-cols-2" role="group" :aria-label="locale === 'zh-CN' ? 'Token 权限' : 'Token permissions'">
                   <button
                     v-for="option in scopeOptions"
