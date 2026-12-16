@@ -144,7 +144,7 @@ const showSaveBar = computed(() =>
 
 const checkingRelease = ref(false)
 
-const domainSeparationDocUrl = 'https://muxui.com/projects/pichost'
+const domainSeparationDocUrl = 'https://muxui.com/posts/pichost-storage-cdn/#reverse-proxy'
 
 const settings = ref<SettingsResponse | null>(null)
 const savingServer = ref(false)

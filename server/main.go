@@ -349,6 +349,7 @@ func (a *app) handler()http.Handler{
  })
 }
 func main(){
+ logConfig:=configureRuntimeLogging()
  if len(os.Args)>1{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
  dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data"}
  port:=os.Getenv("PORT");if port==""{port="6892"}
@@ -374,7 +375,7 @@ func main(){
  }
  if a==nil{stop();<-shutdownDone;return}
  defer a.db.Close()
- gate.publish(a.handler())
+ gate.publish(runtimeAccessLog(a.handler(),logConfig,a.ip))
  maintenanceDone:=make(chan struct{})
  go func(){defer close(maintenanceDone);a.maintenance(ctx)}()
  cdnDone:=make(chan struct{});go func(){defer close(cdnDone);a.cdnMaintenance(ctx)}()

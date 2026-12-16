@@ -195,7 +195,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
 </script>
 
 <template>
-  <aside class="flex w-full shrink-0 flex-col border-t border-default bg-default lg:w-72 lg:border-t-0 lg:border-l xl:w-80">
+  <aside class="flex w-full shrink-0 flex-col border-t border-default bg-default lg:w-72 lg:border-t-0 xl:w-80">
     <div class="flex items-start gap-2 border-b border-default px-5 py-4 sm:px-6">
       <UIcon
         name="i-lucide-flask-conical"
@@ -210,7 +210,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
             :method="endpoint.method"
             size="sm"
           />
-          <code class="truncate font-mono text-xs text-muted">
+          <code class="break-all font-mono text-xs text-muted">
             {{ endpoint.path }}
           </code>
         </div>
@@ -218,23 +218,25 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
     </div>
 
     <div class="flex flex-1 flex-col">
-      <div class="space-y-3 p-5 sm:p-6">
+      <div class="min-w-0 space-y-4 p-4 xl:p-5">
         <section
           v-if="showAuthHeader"
-          class="rounded-xl border border-default p-3 sm:p-4"
+          class="rounded-xl border border-default bg-elevated/30 p-4"
         >
           <h4 class="mb-3 text-xs font-semibold text-highlighted">
             {{ t('api.debug.headers') }}
           </h4>
           <div class="space-y-1.5">
-            <label class="text-xs text-muted">
+            <label class="block text-xs font-medium text-muted">
               Auth-Token
               <span class="text-error">*</span>
             </label>
             <UInput
               v-model="authToken"
+              type="password"
+              autocomplete="off"
               size="sm"
-              class="font-mono text-xs"
+              class="w-full font-mono text-xs"
               :placeholder="t('api.debug.tokenPlaceholder')"
             />
           </div>
@@ -242,7 +244,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
 
         <section
           v-if="debugQueryParams.length"
-          class="rounded-xl border border-default p-3 sm:p-4"
+          class="rounded-xl border border-default bg-elevated/30 p-4"
         >
           <h4 class="mb-3 text-xs font-semibold text-highlighted">
             {{ t('api.debug.query') }}
@@ -253,7 +255,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
               :key="param.name"
               class="space-y-1.5"
             >
-              <label class="text-xs text-muted">
+              <label class="block text-xs font-medium text-muted">
                 {{ param.name }}
                 <span
                   v-if="param.required"
@@ -263,7 +265,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
               <UInput
                 v-model="paramValues[param.name]"
                 size="sm"
-                class="font-mono text-xs"
+                class="w-full font-mono text-xs"
               />
             </div>
           </div>
@@ -271,7 +273,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
 
         <section
           v-if="debugBodyParams.length"
-          class="rounded-xl border border-default p-3 sm:p-4"
+          class="rounded-xl border border-default bg-elevated/30 p-4"
         >
           <h4 class="mb-3 text-xs font-semibold text-highlighted">
             {{ t('api.debug.body') }}
@@ -282,7 +284,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
               :key="param.name"
               class="space-y-1.5"
             >
-              <label class="text-xs text-muted">
+              <label class="block text-xs font-medium text-muted">
                 {{ param.name }}
                 <span
                   v-if="param.required"
@@ -292,7 +294,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
 
               <div
                 v-if="param.type === 'file'"
-                class="flex items-center gap-2"
+                class="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-dashed border-default bg-default p-2"
               >
                 <input
                   :ref="(el) => { fileInputRefs[param.name] = el as HTMLInputElement }"
@@ -305,6 +307,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
                   size="xs"
                   variant="outline"
                   color="neutral"
+                  icon="i-lucide-paperclip"
                   :label="t('api.debug.selectFile')"
                   @click="triggerFilePick(param.name)"
                 />
@@ -318,13 +321,13 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
                 v-model="paramValues[param.name]"
                 :rows="3"
                 size="sm"
-                class="font-mono text-xs"
+                class="w-full font-mono text-xs"
               />
               <UInput
                 v-else
                 v-model="paramValues[param.name]"
                 size="sm"
-                class="font-mono text-xs"
+                class="w-full font-mono text-xs"
               />
             </div>
           </div>
@@ -358,7 +361,7 @@ const responseScrollable = computed(() => responseBody.value.split('\n').length 
             </UBadge>
           </div>
           <pre
-            class="api-debug-response bg-neutral-950 p-3 text-xs leading-relaxed text-neutral-100"
+            class="api-debug-response overflow-x-auto bg-neutral-950 p-3 text-xs leading-relaxed text-neutral-100"
             :class="responseScrollable ? 'max-h-64 overflow-y-auto' : ''"
           ><code class="font-mono whitespace-pre">{{ responseBody }}</code></pre>
         </section>
