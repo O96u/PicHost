@@ -15,15 +15,19 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 
-const description = computed(() => props.permanent
-  ? (locale.value === 'zh-CN'
+const description = computed(() => {
+  if (props.permanent) {
+    return locale.value === 'zh-CN'
       ? `彻底删除 ${props.count} 张图片及远端文件？此操作不可撤销。`
-      : `Permanently delete ${props.count} image(s) and remote files? This cannot be undone.`)
-  : props.softDelete
-  ? (locale.value === 'zh-CN'
+      : `Permanently delete ${props.count} image(s) and remote files? This cannot be undone.`
+  }
+  if (props.softDelete) {
+    return locale.value === 'zh-CN'
       ? `将 ${props.count} 张图片移入回收站，直链暂时失效，${props.retentionDays ?? 7} 天后清理。`
-      : `Move ${props.count} image(s) to trash. Links become inactive; purge after ${props.retentionDays ?? 7} days.`)
-  : t('delete.confirmDesc', { count: props.count }))
+      : `Move ${props.count} image(s) to trash. Links become inactive; purge after ${props.retentionDays ?? 7} days.`
+  }
+  return t('delete.confirmDesc', { count: props.count })
+})
 
 function close() {
   emit('update:open', false)
