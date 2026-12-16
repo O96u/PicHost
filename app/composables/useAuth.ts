@@ -311,6 +311,27 @@ export function useAuth() {
     }
   }
 
+  async function changeAccount(username: string, currentPassword: string, newPassword: string): Promise<AuthActionResult> {
+    if (!AUTH_USERNAME_PATTERN.test(username.trim())) {
+      return { ok: false, error: t('auth.errors.invalidUsername') }
+    }
+    try {
+      const result = await $fetch<{ success: boolean, user: AuthUser }>('/api/auth/account', {
+        method: 'PATCH',
+        credentials: 'include',
+        body: { username: username.trim(), currentPassword, newPassword }
+      })
+      setSessionUser(result.user)
+      if (authStatus.value) authStatus.value = { ...authStatus.value, user: result.user }
+      return { ok: true }
+    } catch (error: unknown) {
+      return {
+        ok: false,
+        error: authErrorMessage(error, t('password.changeFailed'))
+      }
+    }
+  }
+
   async function logout() {
     try {
       await $fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
@@ -353,6 +374,7 @@ export function useAuth() {
     register,
     setup,
     changePassword,
+    changeAccount,
     logout,
     handleAuthError,
     getFetchErrorMessage

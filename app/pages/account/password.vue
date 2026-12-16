@@ -7,20 +7,24 @@ const {
   isAuthenticated,
   checkSession,
   fetchStatus,
-  changePassword
+  user,
+  changeAccount
 } = useAuth()
 const toast = useToast()
 const { t } = useI18n()
 
+const username = ref('')
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 const loading = ref(false)
 
 const canSubmit = computed(() =>
-  Boolean(currentPassword.value && newPassword.value && confirmPassword.value)
+  Boolean(currentPassword.value && user.value)
+  && /^[a-zA-Z0-9_]{3,32}$/.test(username.value.trim())
+  && (username.value.trim() !== user.value?.username || Boolean(newPassword.value))
   && newPassword.value === confirmPassword.value
-  && isPasswordValid(newPassword.value)
+  && (!newPassword.value || (isPasswordValid(newPassword.value) && newPassword.value !== currentPassword.value))
 )
 
 onMounted(async () => {
@@ -32,6 +36,7 @@ onMounted(async () => {
   if (!isAuthenticated.value) {
     await checkSession()
   }
+  username.value = user.value?.username ?? ''
 })
 
 async function submit() {
@@ -44,7 +49,7 @@ async function submit() {
 
   loading.value = true
   try {
-    const result = await changePassword(currentPassword.value, newPassword.value)
+    const result = await changeAccount(username.value, currentPassword.value, newPassword.value)
     if (result.ok) {
       currentPassword.value = ''
       newPassword.value = ''
@@ -96,6 +101,24 @@ async function submit() {
         >
           <div class="space-y-2">
             <label
+              for="account-username"
+              class="block text-sm font-medium"
+            >
+              {{ t('auth.username') }}
+            </label>
+            <UInput
+              id="account-username"
+              v-model="username"
+              autocomplete="username"
+              class="w-full"
+            />
+            <p class="text-xs text-muted">
+              {{ t('auth.errors.invalidUsername') }}
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <label
               for="current-password"
               class="block text-sm font-medium"
             >
@@ -121,7 +144,10 @@ async function submit() {
               :placeholder="t('password.newPlaceholder')"
               autocomplete="new-password"
             />
-            <PasswordStrength :password="newPassword" />
+            <PasswordStrength
+              v-if="newPassword"
+              :password="newPassword"
+            />
           </div>
 
           <div class="space-y-2">

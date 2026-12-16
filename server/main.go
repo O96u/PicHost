@@ -259,6 +259,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("POST /api/auth/register",a.register)
  m.HandleFunc("POST /api/auth/logout",a.logout)
  m.HandleFunc("PATCH /api/auth/password",a.password)
+ m.HandleFunc("PATCH /api/auth/account",a.updateOwnAccount)
  m.HandleFunc("GET /api/auth/captcha",a.captcha)
  m.HandleFunc("POST /api/auth/captcha/confirm",a.confirm)
  m.HandleFunc("GET /api/user/api-token",a.tokenInfo)
