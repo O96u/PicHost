@@ -12,7 +12,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const search = ref('')
-const docsUrl = 'https://muxui.com/projects/pichost'
+const docsUrl = 'https://muxui.com/posts/pichost-api-backup/#api-reference'
 
 const categories: { key: ApiDocCategory, labelKey: string }[] = [
   { key: 'image', labelKey: 'api.categories.image' },
@@ -47,10 +47,11 @@ function onSearchKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <aside class="flex w-full shrink-0 flex-col border-b border-default bg-default lg:w-52 lg:border-b-0 lg:border-r lg:bg-neutral-50 dark:lg:bg-neutral-900/30 xl:w-56">
+  <aside class="flex w-full shrink-0 flex-col border-b border-default bg-default lg:w-56 lg:border-b-0 lg:border-r lg:bg-neutral-50 dark:lg:bg-neutral-900/30 xl:w-60">
     <div class="border-b border-default p-3 sm:p-4">
       <UInput
         id="api-endpoint-search"
+        class="w-full"
         v-model="search"
         :placeholder="t('api.searchPlaceholder')"
         icon="i-lucide-search"
@@ -78,14 +79,15 @@ function onSearchKeydown(event: KeyboardEvent) {
           >
             <button
               type="button"
-              class="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors"
+              class="flex w-full cursor-pointer items-start gap-2 rounded-lg px-2 py-2.5 text-left text-sm leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-primary"
               :class="activeId === endpoint.id
                 ? 'bg-primary/10 font-medium text-primary'
                 : 'text-muted hover:bg-muted/40 hover:text-highlighted'"
+              :aria-current="activeId === endpoint.id ? 'page' : undefined"
               @click="onSelect(endpoint.id)"
             >
-              <ApiMethodBadge :method="endpoint.method" />
-              <span class="min-w-0 truncate">{{ t(endpoint.titleKey) }}</span>
+              <span class="flex w-12 shrink-0 justify-center pt-0.5"><ApiMethodBadge :method="endpoint.method" /></span>
+              <span class="min-w-0 flex-1 break-words">{{ t(endpoint.titleKey) }}</span>
             </button>
           </li>
         </ul>
