@@ -44,12 +44,12 @@ func(a *app) trashAPI(w http.ResponseWriter,r *http.Request){
  var b struct{Key string;Keys []string};if r.URL.Query().Get("key")!=""{b.Key=r.URL.Query().Get("key")}else if !readJSON(w,r,&b){return}
  if b.Key!=""{b.Keys=append(b.Keys,b.Key)};if len(b.Keys)==0||len(b.Keys)>100{bad(w,"Invalid batch");return}
  a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,true,false,false);if u==nil{return}
- done:=[]string{};failed:=[]M{}
+ done:=[]string{};pending:=[]string{};failed:=[]M{}
  for _,key:=range b.Keys{
-  status,code:=a.trashOne(u,key,r.Method=="DELETE");if status==200{done=append(done,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Trash operation failed"}})}
+  status,code:=a.trashOne(u,key,r.Method=="DELETE");if status==200{done=append(done,key);if r.Method=="DELETE"&&a.remoteDeletePending(key){pending=append(pending,key)}}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Trash operation failed"}})}
  }
  if len(done)==0&&len(failed)==1&&len(b.Keys)==1{code:=failed[0]["error"].(M)["code"].(string);status:=400;if code=="FORBIDDEN"{status=403}else if code=="IMAGE_NOT_FOUND"{status=404}else if code=="DELETE_FAILED"{status=500};fail(w,status,code,"Trash operation failed");return}
- jsonOut(w,200,M{"success":len(failed)==0,"restored":done,"deleted":done,"failed":failed})
+ jsonOut(w,200,M{"success":len(failed)==0,"restored":done,"deleted":done,"failed":failed,"remoteDeletePendingKeys":pending})
 }
 func(a *app) trashOne(u *user,key string,purge bool)(int,string){
  if !imageKey.MatchString(key){return 400,"INVALID_IMAGE_KEY"}
