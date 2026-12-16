@@ -51,8 +51,8 @@ function onSearchKeydown(event: KeyboardEvent) {
     <div class="border-b border-default p-3 sm:p-4">
       <UInput
         id="api-endpoint-search"
-        class="w-full"
         v-model="search"
+        class="w-full"
         :placeholder="t('api.searchPlaceholder')"
         icon="i-lucide-search"
         size="sm"
@@ -79,15 +79,15 @@ function onSearchKeydown(event: KeyboardEvent) {
           >
             <button
               type="button"
-              class="flex w-full cursor-pointer items-start gap-2 rounded-lg px-2 py-2.5 text-left text-sm leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+              class="flex w-full cursor-pointer items-start gap-2 rounded-lg px-2 py-2.5 text-left text-sm font-medium leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-primary"
               :class="activeId === endpoint.id
-                ? 'bg-primary/10 font-medium text-primary'
+                ? 'bg-primary/10 text-primary'
                 : 'text-muted hover:bg-muted/40 hover:text-highlighted'"
               :aria-current="activeId === endpoint.id ? 'page' : undefined"
               @click="onSelect(endpoint.id)"
             >
               <span class="flex w-12 shrink-0 justify-center pt-0.5"><ApiMethodBadge :method="endpoint.method" /></span>
-              <span class="min-w-0 flex-1 break-words">{{ t(endpoint.titleKey) }}</span>
+              <span class="min-w-0 flex-1 break-keep [overflow-wrap:anywhere]">{{ t(endpoint.titleKey) }}</span>
             </button>
           </li>
         </ul>
