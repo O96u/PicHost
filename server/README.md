@@ -9,3 +9,18 @@ go run -mod=readonly -tags nodynamic .
 ```
 
 Default DATA_DIR is ./data; known legacy layouts migrate to its current child, retaining originals. The active database and secret.key must be preserved together. SQLite is single-process. Original/WebP/smart processing supports still JPEG/PNG; other formats are retained, SVG restricted, ICO PNG-backed. Storage credentials encrypted, sessions/tokens hashed; one scoped token per account. Missing Referer allowed; proxy trust requires explicit CIDRs. Image archives and encrypted site backups differ; full restore is offline to a new directory and excludes sessions/tokens. See [project documentation](https://muxui.com/projects/pichost) and [acceptance evidence](../packaging/ACCEPTANCE.md). Real cloud providers and fnOS device verification remain pending. No production release yet.
+
+## Runtime logging
+
+Runtime and HTTP access logs are written to stderr for Docker, fnOS and local execution. They are separate from database activity logs. Restart the process after changing environment variables.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| LOG_LEVEL | info | debug, info, warn, error |
+| LOG_FORMAT | text | text or json |
+| ACCESS_LOG | true | Enable HTTP access logs |
+| LOG_HEALTHCHECK | false | Log successful health/startup/CDN probes |
+| LOG_STATIC | false | Log successful static asset requests |
+| LOG_IMAGE_ACCESS | false | Log successful image and thumbnail requests |
+
+HTTP responses record method, sanitized route, status, duration_ms, bytes and client_ip. Error responses are retained even for quiet routes, unless access logging or their severity is disabled. Legacy dotted paths are categorized conservatively and enabled by either static or image logging. Forwarded client IPs are accepted only through configured TRUSTED_PROXY_CIDRS. Query strings, arbitrary path segments, request bodies and headers are excluded. Configure Docker log rotation separately in the deployment environment. Startup errors and application diagnostics remain independent of access logging.
