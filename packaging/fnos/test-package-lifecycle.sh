@@ -9,8 +9,6 @@ test -n "$archive"
 tar -xf "$archive" -C "$root/package"
 tar -xf "$root/package/app.tgz" -C "$TRIM_APPDEST"
 cmd="$root/package/cmd"
-# Inherited settings must not override the FPK network policy.
-export PICHOST_LISTEN_NETWORK=tcp6
 assert_ipv4_only() {
   python3 - "$1" <<'PY'
 import pathlib, socket, sys

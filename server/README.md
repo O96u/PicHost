@@ -12,7 +12,7 @@ Default DATA_DIR is ./data; known legacy layouts migrate to its current child, r
 
 ## Runtime logging
 
-Runtime and HTTP access logs are written to stderr for Docker and local execution. The FPK sets a private rotating log file (10 MiB per file, three archives). `PICHOST_LISTEN_NETWORK` accepts `tcp` (default, existing behavior), `tcp4` or `tcp6`; FPK forces `tcp4`. They are separate from database activity logs. Restart the process after changing environment variables.
+Runtime and HTTP access logs are written to stderr for Docker and local execution. The FPK sets a private rotating log file (10 MiB per file, three archives). The native FPK launcher always starts the service in IPv4-only mode; Docker and standalone execution retain the existing listening behavior. No listener environment variable is required. They are separate from database activity logs. Restart the process after changing environment variables.
 
 | Variable | Default | Description |
 | --- | --- | --- |

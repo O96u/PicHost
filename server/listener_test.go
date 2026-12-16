@@ -8,22 +8,23 @@ import (
 )
 
 func TestListenNetwork(t *testing.T) {
-	for input, want := range map[string]string{"": "tcp", "tcp": "tcp", "tcp4": "tcp4", "tcp6": "tcp6"} {
-		got, err := listenNetwork(input)
-		if err != nil || got != want {
-			t.Fatalf("%q: got %q, %v", input, got, err)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "tcp"},
+		{[]string{"serve-fnos"}, "tcp4"},
+		{[]string{"init-admin", "/data"}, "tcp"},
+		{[]string{"serve-fnos", "extra"}, "tcp"},
+	} {
+		if got := listenNetwork(isFnosLaunch(tc.args)); got != tc.want {
+			t.Fatalf("%q: got %q, want %q", tc.args, got, tc.want)
 		}
-	}
-	if _, err := listenNetwork("invalid"); err == nil {
-		t.Fatal("invalid listener must fail closed")
 	}
 }
 
 func TestIPv4OnlyListener(t *testing.T) {
-	network, err := listenNetwork("tcp4")
-	if err != nil {
-		t.Fatal(err)
-	}
+	network := listenNetwork(isFnosLaunch([]string{"serve-fnos"}))
 	l, err := net.Listen(network, ":0")
 	if err != nil {
 		t.Fatal(err)

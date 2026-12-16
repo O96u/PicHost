@@ -26,9 +26,9 @@ case "${1:-}" in
     [ ! -L "$TRIM_PKGVAR/pichost.log" ] || { echo "Invalid PicHost data path" >&2; exit 1; }
     rm -f "$pidfile"
     DATA_DIR=$(python3 "$helper" data-dir)
-    export DATA_DIR PORT="$port" PICHOST_LISTEN_NETWORK=tcp4 PICHOST_LOG_FILE="$TRIM_PKGVAR/pichost.log"
+    export DATA_DIR PORT="$port" PICHOST_LOG_FILE="$TRIM_PKGVAR/pichost.log"
     # Go bounds runtime logs; avoid appending unbounded stderr to the same file.
-    nohup "$bin" >/dev/null 2>&1 </dev/null 9>&- &
+    nohup "$bin" serve-fnos >/dev/null 2>&1 </dev/null 9>&- &
     launched=$!
     echo "$launched" > "$pidfile"
     # nohup may still be exec'ing the server on the first iteration.

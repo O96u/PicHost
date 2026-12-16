@@ -1,20 +1,16 @@
 package main
 
-import (
-	"errors"
-	"strings"
-)
+// The native fnOS package uses the shared executable with a fixed internal
+// service entry point. Other deployments retain the historical listener.
+const fnosServeCommand = "serve-fnos"
 
-// Preserve the historical dual-stack listener unless explicitly configured.
-func listenNetwork(raw string) (string, error) {
-	switch strings.TrimSpace(raw) {
-	case "", "tcp":
-		return "tcp", nil
-	case "tcp4":
-		return "tcp4", nil
-	case "tcp6":
-		return "tcp6", nil
-	default:
-		return "", errors.New("PICHOST_LISTEN_NETWORK must be tcp, tcp4 or tcp6")
+func isFnosLaunch(args []string) bool {
+	return len(args) == 1 && args[0] == fnosServeCommand
+}
+
+func listenNetwork(fnos bool) string {
+	if fnos {
+		return "tcp4"
 	}
+	return "tcp"
 }

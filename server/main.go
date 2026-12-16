@@ -359,13 +359,14 @@ func main(){
   logOutput=writer
  }
  logConfig:=configureRuntimeLogging(logOutput)
- if len(os.Args)>1{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
+ fnos:=isFnosLaunch(os.Args[1:])
+ if len(os.Args)>1&&!fnos{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
  dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data"}
  port:=os.Getenv("PORT");if port==""{port="6892"}
  ctx,stop:=signal.NotifyContext(context.Background(),syscall.SIGTERM,os.Interrupt);defer stop()
  gate:=newStartupGate()
  s:=&http.Server{Addr:":"+port,Handler:gate,ReadHeaderTimeout:10*time.Second,ReadTimeout:3*time.Minute,WriteTimeout:3*time.Minute,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
- network,e:=listenNetwork(os.Getenv("PICHOST_LISTEN_NETWORK"));if e!=nil{slog.Error("listen configuration","error",e);os.Exit(1)}
+ network:=listenNetwork(fnos)
  listener,e:=net.Listen(network,s.Addr);if e!=nil{slog.Error("listen","error",e);os.Exit(1)}
  served:=make(chan error,1)
  go func(){served<-s.Serve(listener)}()
