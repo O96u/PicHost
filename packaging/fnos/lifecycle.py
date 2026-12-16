@@ -57,20 +57,11 @@ def atomic(path, data, mode=0o600):
 
 
 def free_port(value):
-    # Match Go's wildcard listener as closely as Linux allows.
-    try:
-        sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
-    except OSError:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    with sock:
+    # Match the FPK's explicit IPv4 wildcard listener.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        if sock.family == socket.AF_INET6:
-            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-            addr = ("::", int(value))
-        else:
-            addr = ("0.0.0.0", int(value))
         try:
-            sock.bind(addr)
+            sock.bind(("0.0.0.0", int(value)))
         except OSError as exc:
             raise ValueError(f"端口 {value} 无法监听，请选择空闲端口") from exc
 
@@ -234,7 +225,8 @@ def purge(var, etc, target, app_root=Path("/var/apps/pichost"), allow_test=False
     # Do not touch v1 files, unrelated shared directories, external backends
     # or downloaded backups. Delete only explicitly owned v2 paths.
     data = data_directory(var)
-    files = (var / "pichost.log", var / "pichost.pid", etc / "pichost.port")
+    files = (var / "pichost.log", *(var / f"pichost.log.{i}" for i in range(1, 4)),
+             var / "pichost.pid", etc / "pichost.port")
     if data.is_symlink() or (data.exists() and not data.is_dir()):
         raise ValueError("应用数据目录异常，拒绝删除")
     for p in files:

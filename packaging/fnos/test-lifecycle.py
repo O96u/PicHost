@@ -83,6 +83,20 @@ class LifecycleTests(unittest.TestCase):
             self.assert_port("16893")
             self.assertEqual((self.data/"image").read_text(),"keep")
 
+    def test_ipv6_only_port_does_not_block_ipv4(self):
+        try:
+            s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        except OSError:
+            self.skipTest("IPv6 unavailable")
+        with s:
+            try:
+                s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                s.bind(("::", 0))
+            except OSError:
+                self.skipTest("IPv6 unavailable")
+            s.listen()
+            lifecycle.free_port(str(s.getsockname()[1]))
+
     def test_busy_port_rejected_without_changes(self):
         with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as s:
             s.bind(("0.0.0.0",0))
@@ -104,10 +118,14 @@ class LifecycleTests(unittest.TestCase):
     def test_purge_only_v2_owned_paths(self):
         (self.data/"external").symlink_to(self.external,target_is_directory=True)
         (self.var/"pichost.log").write_text("log")
+        for i in range(1, 4):
+            (self.var/f"pichost.log.{i}").write_text("archive")
         (self.etc/"pichost.port").write_text("16892")
         lifecycle.purge(self.var,self.etc,self.target,self.root,allow_test=True)
         self.assertFalse(self.data.exists())
         self.assertFalse((self.var/"pichost.log").exists())
+        for i in range(1, 4):
+            self.assertFalse((self.var/f"pichost.log.{i}").exists())
         self.assertFalse((self.etc/"pichost.port").exists())
         self.assertEqual((self.var/"pichost.db").read_text(),"legacy")
         self.assertEqual((self.external/"image").read_text(),"external")

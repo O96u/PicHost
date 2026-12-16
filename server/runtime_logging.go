@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -28,7 +29,7 @@ func logBool(name string, fallback bool) bool {
 	return v
 }
 
-func configureRuntimeLogging() runtimeLogConfig {
+func configureRuntimeLogging(output io.Writer) runtimeLogConfig {
 	var level slog.Level
 	raw := strings.TrimSpace(os.Getenv("LOG_LEVEL"))
 	if raw != "" && level.UnmarshalText([]byte(raw)) != nil {
@@ -39,9 +40,9 @@ func configureRuntimeLogging() runtimeLogConfig {
 	format := strings.ToLower(strings.TrimSpace(os.Getenv("LOG_FORMAT")))
 	var handler slog.Handler
 	if format == "json" {
-		handler = slog.NewJSONHandler(os.Stderr, opts)
+		handler = slog.NewJSONHandler(output, opts)
 	} else {
-		handler = slog.NewTextHandler(os.Stderr, opts)
+		handler = slog.NewTextHandler(output, opts)
 	}
 	slog.SetDefault(slog.New(handler))
 	if format != "" && format != "text" && format != "json" {

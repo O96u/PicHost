@@ -9,6 +9,25 @@ test -n "$archive"
 tar -xf "$archive" -C "$root/package"
 tar -xf "$root/package/app.tgz" -C "$TRIM_APPDEST"
 cmd="$root/package/cmd"
+# Inherited settings must not override the FPK network policy.
+export PICHOST_LISTEN_NETWORK=tcp6
+assert_ipv4_only() {
+  python3 - "$1" <<'PY'
+import pathlib, socket, sys
+port = int(sys.argv[1])
+with socket.create_connection(("127.0.0.1", port), timeout=2):
+    pass
+for table in ("tcp", "tcp6"):
+    path = pathlib.Path("/proc/net") / table
+    if not path.exists():
+        if table == "tcp6":
+            continue
+        raise AssertionError("missing IPv4 socket table")
+    matches = [line for line in path.read_text().splitlines()[1:]
+               if int(line.split()[1].split(":")[1], 16) == port and line.split()[3] == "0A"]
+    assert bool(matches) == (table == "tcp"), (table, matches)
+PY
+}
 trap 'cat "$TRIM_PKGVAR/pichost.log" 2>/dev/null || true; bash "$cmd/main" stop || true; rm -rf "$root"' EXIT
 "$cmd/install_init"
 wizard_admin_username=admin wizard_admin_password=ci-test-password wizard_admin_password_confirm=ci-test-password wizard_admin_port=16892 wizard_allow_registration=yes "$cmd/install_callback"
@@ -16,6 +35,8 @@ test "$(cat "$TRIM_PKGETC/pichost.port")" = 16892
 "$cmd/main" start
 "$cmd/main" status
 curl -fsS http://127.0.0.1:16892/api/health
+assert_ipv4_only 16892
+test -s "$TRIM_PKGVAR/pichost.log"
 curl -fsS http://127.0.0.1:16892/api/auth/status | jq -e '.initialized and .allowRegistration'
 python3 - "$TRIM_PKGVAR/data/current/pichost-v2.db" <<'PY'
 import sqlite3,sys
@@ -41,6 +62,7 @@ wizard_admin_port=16893 "$cmd/config_callback"
 test "$(cat "$TRIM_PKGETC/pichost.port")" = 16893
 "$cmd/main" start
 curl -fsS http://127.0.0.1:16893/api/health
+assert_ipv4_only 16893
 "$cmd/main" stop
 if TRIM_OLD_APPVER=1.4.5 "$cmd/upgrade_init"; then echo "v1 upgrade must fail"; exit 1; fi
 TRIM_OLD_APPVER=2.0.0-5 "$cmd/upgrade_init"
@@ -51,6 +73,7 @@ python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))[".url"]["pichos
 test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
 "$cmd/main" start
 curl -fsS http://127.0.0.1:16893/api/health
+assert_ipv4_only 16893
 "$cmd/main" stop
 wizard_delete_data=no "$cmd/uninstall_init"
 "$cmd/uninstall_callback"

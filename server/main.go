@@ -353,14 +353,20 @@ func (a *app) handler()http.Handler{
  })
 }
 func main(){
- logConfig:=configureRuntimeLogging()
+ logOutput:=io.Writer(os.Stderr)
+ if path:=os.Getenv("PICHOST_LOG_FILE");path!=""{
+  writer,err:=newRotatingLog(path,10<<20,3);if err!=nil{slog.Error("open runtime log","error",err);os.Exit(1)}
+  logOutput=writer
+ }
+ logConfig:=configureRuntimeLogging(logOutput)
  if len(os.Args)>1{if e:=offlineCommand(os.Args[1:]);e!=nil{slog.Error("offline operation failed","error",e);os.Exit(1)};return}
  dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data"}
  port:=os.Getenv("PORT");if port==""{port="6892"}
  ctx,stop:=signal.NotifyContext(context.Background(),syscall.SIGTERM,os.Interrupt);defer stop()
  gate:=newStartupGate()
  s:=&http.Server{Addr:":"+port,Handler:gate,ReadHeaderTimeout:10*time.Second,ReadTimeout:3*time.Minute,WriteTimeout:3*time.Minute,IdleTimeout:60*time.Second,MaxHeaderBytes:1<<20}
- listener,e:=net.Listen("tcp",s.Addr);if e!=nil{slog.Error("listen","error",e);os.Exit(1)}
+ network,e:=listenNetwork(os.Getenv("PICHOST_LISTEN_NETWORK"));if e!=nil{slog.Error("listen configuration","error",e);os.Exit(1)}
+ listener,e:=net.Listen(network,s.Addr);if e!=nil{slog.Error("listen","error",e);os.Exit(1)}
  served:=make(chan error,1)
  go func(){served<-s.Serve(listener)}()
  shutdownDone:=make(chan struct{})
@@ -383,7 +389,7 @@ func main(){
  maintenanceDone:=make(chan struct{})
  go func(){defer close(maintenanceDone);a.maintenance(ctx)}()
  cdnDone:=make(chan struct{});go func(){defer close(cdnDone);a.cdnMaintenance(ctx)}()
- slog.Info("PicHost","version",version,"port",port)
+ slog.Info("PicHost","version",version,"port",port,"network",network,"listen",listener.Addr().String())
  if e=<-served;e!=nil&&!errors.Is(e,http.ErrServerClosed){slog.Error("serve","error",e)}
  stop();<-shutdownDone;<-maintenanceDone;<-cdnDone;a.stopJobs()
 }
