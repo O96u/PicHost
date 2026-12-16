@@ -143,14 +143,15 @@ async function changeTrash(keys: string[], purge: boolean) {
     : 'Permanently delete selected images? This cannot be undone.')) return
   trashBusy.value = true
   try {
-    const result = await $fetch<{ success: boolean }>(purge ? '/api/images/trash' : '/api/images/trash/restore', {
+    const result = await $fetch<{ success: boolean, remoteDeletePendingKeys?: string[] }>(purge ? '/api/images/trash' : '/api/images/trash/restore', {
       method: purge ? 'DELETE' : 'POST',
       credentials: 'include',
       body: { keys }
     })
+    const pending = result.remoteDeletePendingKeys?.length ?? 0
     toast.add({
-      title: result.success ? (locale.value === 'zh-CN' ? '操作成功' : 'Completed') : (locale.value === 'zh-CN' ? '部分操作失败' : 'Some operations failed'),
-      color: result.success ? 'success' : 'warning'
+      title: pending ? (locale.value === 'zh-CN' ? `已移除图库记录，${pending} 张远端图片尚未清理` : `Records removed; ${pending} remote images pending cleanup`) : result.success ? (locale.value === 'zh-CN' ? '操作成功' : 'Completed') : (locale.value === 'zh-CN' ? '部分操作失败' : 'Some operations failed'),
+      color: result.success && !pending ? 'success' : 'warning'
     })
     await Promise.all([loadTrash(trashPage.value), refreshStats(), reloadGallery()])
   } catch (error: unknown) {
@@ -404,6 +405,7 @@ async function confirmDelete() {
   try {
     const response = await $fetch<{
       deleted: string[]
+      remoteDeletePendingKeys?: string[]
       failed: Array<{ key: string }>
     }>('/api/images/batch-delete', {
       method: 'POST',
@@ -419,8 +421,8 @@ async function confirmDelete() {
       }
       selectedKeys.value = new Set(selectedKeys.value)
       toast.add({
-        title: t('stats.deleted', { n: deleted.length }),
-        color: 'success'
+        title: response.remoteDeletePendingKeys?.length ? (locale.value === 'zh-CN' ? `已移除图库记录，${response.remoteDeletePendingKeys.length} 张远端图片尚未清理` : `Records removed; ${response.remoteDeletePendingKeys.length} remote images pending cleanup`) : t('stats.deleted', { n: deleted.length }),
+        color: response.remoteDeletePendingKeys?.length ? 'warning' : 'success'
       })
       await refreshStats()
       await reloadGallery()
