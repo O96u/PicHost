@@ -27,7 +27,7 @@ async function copyCode() {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-xl bg-neutral-950">
+  <div class="overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950">
     <div
       class="flex items-center justify-between border-b border-neutral-800/80 bg-neutral-900 px-3.5 py-2.5"
     >
@@ -40,7 +40,7 @@ async function copyCode() {
         <span class="size-3 rounded-full border border-black/15 bg-[#27c93f]" />
         <span
           v-if="lang"
-          class="ml-1 text-[10px] font-medium tracking-wide text-neutral-500 uppercase"
+          class="ml-1 text-xs font-medium tracking-wide text-neutral-400 uppercase"
         >
           {{ lang }}
         </span>
@@ -56,7 +56,7 @@ async function copyCode() {
       />
     </div>
     <pre
-      class="overflow-auto p-4 text-xs leading-relaxed text-neutral-100"
+      class="overflow-auto p-4 text-xs leading-6 text-neutral-100"
       :class="scrollable ? 'max-h-80' : ''"
     ><code class="font-mono whitespace-pre">{{ code }}</code></pre>
   </div>
