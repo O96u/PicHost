@@ -190,24 +190,11 @@ def initialize_admin(var, target):
 
 
 def recovery_request():
-    # New field names deliberately ignore stale v2.0.4 wizard selections.
-    action = os.environ.get("wizard_recovery_operation", "none") or "none"
-    if action not in ("none", "admin", "login", "domains"):
+    # Ignore persisted selections and credentials from earlier wizard layouts.
+    action = os.environ.get("wizard_recovery_choice", "none") or "none"
+    if action not in ("none", "admin-password", "login", "domains"):
         raise ValueError("未知恢复操作")
-    payload = ""
-    if action == "admin":
-        username = os.environ.get("wizard_recovery_target", "").strip()
-        new_username = os.environ.get("wizard_recovery_rename", "").strip()
-        password = os.environ.get("wizard_recovery_new_password", "")
-        confirm = os.environ.get("wizard_recovery_repeat_password", "")
-        if password != confirm or not 8 <= len(password.encode("utf-8")) <= 256:
-            raise ValueError("新密码必须为 8–256 字节且两次输入一致")
-        for name in (username, new_username):
-            if name and not re.fullmatch(r"[a-zA-Z0-9_]{3,32}", name):
-                raise ValueError("管理员账号必须为 3–32 位字母、数字或下划线")
-        payload = json.dumps({"username": username, "newUsername": new_username,
-                              "password": password}, ensure_ascii=False)
-    return action, payload
+    return action, ""
 
 
 def recovery_receipt(etc):
@@ -217,7 +204,7 @@ def recovery_receipt(etc):
     if not p.exists():
         return None
     value = p.read_text(encoding="utf-8").strip()
-    if value not in ("admin", "login", "domains"):
+    if value not in ("admin", "admin-password", "login", "domains"):
         raise ValueError("恢复状态文件无效")
     return value
 
@@ -225,8 +212,8 @@ def recovery_receipt(etc):
 def config_request(etc):
     # Check the action and receipt before validating password fields so a
     # persisted choice never triggers a second credential reset.
-    action = os.environ.get("wizard_recovery_operation", "none") or "none"
-    if action not in ("none", "admin", "login", "domains"):
+    action = os.environ.get("wizard_recovery_choice", "none") or "none"
+    if action not in ("none", "admin-password", "login", "domains"):
         raise ValueError("未知恢复操作")
     if action != "none" and recovery_receipt(etc) == action:
         return action, None
@@ -266,7 +253,7 @@ def recover_access(etc, var, target, action, payload):
     if db.is_symlink() or not db.is_file():
         raise ValueError("未找到现有数据库，拒绝初始化或覆盖")
     env = {k: v for k, v in os.environ.items() if not k.startswith("wizard_")}
-    commands = {"admin": "reset-admin", "login": "reset-login-verification", "domains": "clear-domains"}
+    commands = {"admin-password": "reset-fnos-admin", "login": "reset-login-verification", "domains": "clear-domains"}
     etc.mkdir(parents=True, exist_ok=True)
     receipt = etc / "pichost.recovery"
     previous = recovery_receipt(etc)
@@ -281,7 +268,7 @@ def recover_access(etc, var, target, action, payload):
             receipt.unlink()
         else:
             atomic(receipt, (previous + "\n").encode())
-        raise ValueError(f"恢复操作 {action} 失败（退出码 {result.returncode}）；请检查数据库权限、管理员账号或用户名冲突")
+        raise ValueError(f"恢复操作 {action} 失败（退出码 {result.returncode}）；请检查数据库权限及 ID 为 1 的用户是否仍是管理员")
     print("PicHost 恢复成功；原端口保留，请重新启动应用。")
     return True
 

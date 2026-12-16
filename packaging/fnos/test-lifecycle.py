@@ -66,30 +66,28 @@ class LifecycleTests(unittest.TestCase):
 
     def test_recovery_selection_and_replay(self):
         (self.data/"pichost-v2.db").write_text("existing")
-        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_operation": "admin",
-               "wizard_recovery_new_password": "new-password", "wizard_recovery_repeat_password": "new-password"}
-        with patch.dict(os.environ, {"wizard_recovery_action": "admin", "wizard_recovery_confirm": "yes"}, clear=True):
-            self.assertEqual(lifecycle.config_request(self.etc), ("none", ""))
+        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_choice": "admin-password",
+               "wizard_recovery_rename": "ignored", "wizard_recovery_new_password": "ignored"}
+        for old in ("wizard_recovery_action", "wizard_recovery_operation"):
+            with patch.dict(os.environ, {old: "admin"}, clear=True):
+                self.assertEqual(lifecycle.config_request(self.etc), ("none", ""))
         with patch.dict(os.environ, env, clear=True), patch.object(lifecycle.subprocess, "run") as run:
             run.return_value.returncode = 0
             action, payload = lifecycle.config_request(self.etc)
             self.assertTrue(lifecycle.recover_access(self.etc, self.var, self.target, action, payload))
-            self.assertEqual(run.call_args.args[0][1], "reset-admin")
-            self.assertEqual(json.loads(run.call_args.kwargs["input"])["password"], "new-password")
+            self.assertEqual(run.call_args.args[0][1], "reset-fnos-admin")
+            self.assertEqual(run.call_args.kwargs["input"], "")
             self.assertNotIn("wizard_recovery_new_password", run.call_args.kwargs["env"])
             self.assertFalse((self.etc/"pichost.port").exists())
-            os.environ.pop("wizard_recovery_new_password")
-            os.environ.pop("wizard_recovery_repeat_password")
             action, payload = lifecycle.config_request(self.etc)
             self.assertIsNone(payload)
             self.assertTrue(lifecycle.recover_access(self.etc, self.var, self.target, action, payload))
             self.assertEqual(run.call_count, 1)
             (self.etc/"pichost.recovery").unlink()
-            with self.assertRaises(ValueError):
-                lifecycle.config_request(self.etc)
+            self.assertEqual(lifecycle.config_request(self.etc), ("admin-password", ""))
 
     def test_recovery_blocks_running_and_missing_database(self):
-        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_operation": "login"}
+        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_choice": "login"}
         with patch.dict(os.environ, env, clear=True), patch.object(lifecycle.subprocess, "run") as run:
             with self.assertRaises(ValueError):
                 lifecycle.recover_access(self.etc, self.var, self.target, "login", "")

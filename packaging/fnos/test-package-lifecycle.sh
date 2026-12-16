@@ -76,25 +76,23 @@ test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
 curl -fsS http://127.0.0.1:16893/api/health
 assert_ipv4_only 16893
 "$cmd/main" stop
-# Recover through the real callback, including while the app is running.
-if wizard_recovery_operation=admin "$cmd/config_callback"; then
-  echo "Recovery without a password must fail"; exit 1
-fi
+# Recover through the real callback with no credential input fields.
 "$cmd/main" start
-wizard_recovery_operation=login "$cmd/config_callback"
+wizard_recovery_choice=login "$cmd/config_callback"
 if "$cmd/main" status; then echo "Recovery did not stop the service"; exit 1; fi
-wizard_recovery_operation=admin wizard_recovery_rename=recovered wizard_recovery_new_password=recovery-ci-password wizard_recovery_repeat_password=recovery-ci-password wizard_admin_port=6892 "$cmd/config_callback"
+wizard_recovery_choice=admin-password wizard_recovery_rename=ignored wizard_admin_port=6892 "$cmd/config_callback"
 test "$(cat "$TRIM_PKGETC/pichost.port")" = 16893
-# A persisted action with empty or stale fields must not repeat a reset.
-wizard_recovery_operation=admin "$cmd/config_callback"
+# A persisted action must not repeat the reset.
+wizard_recovery_choice=admin-password "$cmd/config_callback"
 python3 - "$TRIM_PKGVAR/data/current/pichost-v2.db" <<'PY'
 import sqlite3,sys
 with sqlite3.connect(sys.argv[1]) as db:
-    assert db.execute("SELECT id,username,role FROM users").fetchall()==[(1,"recovered","admin")]
+    assert db.execute("SELECT id,username,role FROM users").fetchall()==[(1,"admin","admin")]
+    assert db.execute("SELECT password_hash FROM users WHERE id=1").fetchone()[0].startswith("fnos-recovery$")
     assert db.execute("SELECT value FROM settings WHERE key='allow_registration'").fetchone()==("true",)
 PY
-wizard_recovery_operation=domains "$cmd/config_callback"
-wizard_recovery_operation=none wizard_admin_port=16893 "$cmd/config_callback"
+wizard_recovery_choice=domains "$cmd/config_callback"
+wizard_recovery_choice=none wizard_admin_port=16893 "$cmd/config_callback"
 test ! -e "$TRIM_PKGETC/pichost.recovery"
 test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
 "$cmd/main" start

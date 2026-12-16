@@ -29,7 +29,7 @@
     "items": [
       {
         "type": "radio",
-        "field": "wizard_recovery_operation",
+        "field": "wizard_recovery_choice",
         "label": "恢复操作",
         "initValue": "none",
         "options": [
@@ -38,46 +38,26 @@
             "value": "none"
           },
           {
-            "label": "确认重置管理员账号及密码",
-            "value": "admin"
+            "label": "重置初始管理员密码",
+            "value": "admin-password"
           },
           {
-            "label": "确认恢复滑块登录验证",
+            "label": "恢复滑块登录验证",
             "value": "login"
           },
           {
-            "label": "确认清除域名及 CDN 配置",
+            "label": "清除域名及 CDN 配置",
             "value": "domains"
           }
         ]
       },
       {
         "type": "tips",
-        "helpText": "仅选择管理员重置时填写下方字段；其余操作无需填写。恢复不删除图片和用户。域名恢复同时清除 CDN 路由、刷新配置和待处理任务。请先备份。"
-      },
-      {
-        "type": "text",
-        "field": "wizard_recovery_target",
-        "label": "原管理员账号（仅多管理员时必填）"
-      },
-      {
-        "type": "text",
-        "field": "wizard_recovery_rename",
-        "label": "新用户名（留空不修改）"
-      },
-      {
-        "type": "password",
-        "field": "wizard_recovery_new_password",
-        "label": "新密码（至少 8 位）"
-      },
-      {
-        "type": "password",
-        "field": "wizard_recovery_repeat_password",
-        "label": "确认新密码"
+        "helpText": "密码恢复仅针对用户 ID 为 1 且角色为管理员的账号，保留原用户名。临时恢复密码为 123456，有效期 15 分钟。请先关闭公网转发，通过局域网 IPv4 直连网页登录并设置新密码，旧会话与 API Token 将失效。"
       },
       {
         "type": "tips",
-        "helpText": "管理员恢复将撤销旧会话和 API Token。相同恢复选项不会重复执行；需要再次恢复时，先保存“不执行”，再重新选择恢复。"
+        "helpText": "域名恢复同时清除 CDN 路由、刷新配置和待处理任务，不删除图片或用户。相同恢复选项不会重复执行；如需再次恢复，先保存“不执行”，再重新选择。"
       }
     ]
   }
