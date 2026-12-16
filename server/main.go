@@ -273,6 +273,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("POST /api/settings/api-token/regenerate",a.regenerate)
  m.HandleFunc("GET /api/images",a.list)
  m.HandleFunc("GET /api/images/trash",a.list)
+ m.HandleFunc("GET /api/images/trash/preview",a.trashPreview)
  m.HandleFunc("POST /api/images/trash/restore",a.trashAPI)
  m.HandleFunc("DELETE /api/images/trash",a.trashAPI)
  m.HandleFunc("PATCH /api/images/details",a.detailsAPI)
