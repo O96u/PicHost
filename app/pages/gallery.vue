@@ -804,6 +804,8 @@ watch(isAuthenticated, async (authed, prev) => {
                       :src="trashPreviewUrl(item, true)"
                       :fallback="trashPreviewUrl(item)"
                       :alt="item.originalName"
+                      previewable
+                      @preview="showTrashDetail(item)"
                     />
                   </div>
                   <div class="min-w-0 flex-1">
