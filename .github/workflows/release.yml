@@ -536,7 +536,13 @@ jobs:
           if [[ "$TAG" == v2.0.2 && "$GITHUB_REF_TYPE" == branch && "$GITHUB_REF" == refs/heads/v2 ]]; then
             test "$(cat .github/release-stable.txt)" = "$TAG"
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
-            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null || true)
+            # A failed API call may still emit JSON to stdout. Never treat that as a SHA.
+            if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha // empty' 2>"$RUNNER_TEMP/tag-lookup.err"); then
+              [[ "$existing" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid tag lookup response"; exit 1; }
+            else
+              grep -q 'HTTP 404' "$RUNNER_TEMP/tag-lookup.err" || { cat "$RUNNER_TEMP/tag-lookup.err"; exit 1; }
+              existing=""
+            fi
             if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
               test "$existing" = "cd953b73025e2f0d03048c6affbf2b3a14f8f388" || { echo "::error::Unexpected existing tag target"; exit 1; }
               gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
