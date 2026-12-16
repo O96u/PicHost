@@ -39,6 +39,11 @@ func (a *app) itemWithDetails(origin string,i imageRow,tags []M,admin bool,detai
  m:=M{"key":i.Key,"url":u,"originalName":i.Name,"contentType":i.Mime,"size":i.Size,"uploadedAt":i.At,"markdown":"![]("+u+")","html":"<img src=\""+html.EscapeString(u)+"\" alt=\""+html.EscapeString(i.Name)+"\">","storage":M{"id":i.BackendID,"name":i.BackendName,"type":i.BackendType},"uploadSource":i.Source,"tags":tags}
  m["thumbnailUrl"]=origin+"/thumb/"+i.Key
  if details==nil{a.fillImageDetails(i.Key,m)}else{for k,v:=range details{m[k]=v};if hash,ok:=m["sha256"].(string);ok&&len(hash)>=16{m["thumbnailUrl"]=m["thumbnailUrl"].(string)+"?v="+hash[:16]}}
+ name:=i.Name
+ if display,ok:=m["displayName"].(string);ok&&strings.TrimSpace(display)!=""{name=display}
+ alt:=strings.NewReplacer("\\","\\\\","[","\\[","]","\\]","\r"," ","\n"," ","<","&lt;",">","&gt;","&","&amp;").Replace(name)
+ m["markdown"]="!["+alt+"]("+u+")"
+ m["html"]="<img src=\""+html.EscapeString(u)+"\" alt=\""+html.EscapeString(name)+"\">"
  if i.Mime=="image/svg+xml"{m["thumbnailUrl"]=u}
  if m["deletedAt"]!=nil{m["thumbnailUrl"]=""}
  if admin{m["owner"]=M{"userId":i.UserID,"username":i.Username}}
@@ -223,10 +228,10 @@ func (a *app) delete(w http.ResponseWriter,r *http.Request){
  var b struct{Key string;Keys []string}
  if r.URL.Query().Get("key")!=""{b.Key=r.URL.Query().Get("key")}else if !readJSON(w,r,&b){return}
  a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,true,false,false);if u==nil{return}
- if r.Method=="DELETE"{status,code:=a.removeImageLocked(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true,"remoteDeletePending":a.remoteDeletePending(b.Key)});return}
+ if r.Method=="DELETE"{status,code:=a.removeImageLocked(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};pending:=a.remoteDeletePending(b.Key);jsonOut(w,200,M{"success":!pending,"remoteDeletePending":pending});return}
  if len(b.Keys)==0||len(b.Keys)>100{bad(w,"Invalid batch");return}
  deleted:=[]string{};pending:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.removeImageLocked(u,key);if status==200{deleted=append(deleted,key);if a.remoteDeletePending(key){pending=append(pending,key)}}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
- status:=200;if len(deleted)==0&&len(failed)>0{status=400};jsonOut(w,status,M{"success":len(failed)==0,"deleted":deleted,"failed":failed,"remoteDeletePendingKeys":pending})
+ status:=200;if len(deleted)==0&&len(failed)>0{status=400};jsonOut(w,status,M{"success":len(failed)==0&&len(pending)==0,"deleted":deleted,"failed":failed,"remoteDeletePendingKeys":pending})
 }
 
 func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){

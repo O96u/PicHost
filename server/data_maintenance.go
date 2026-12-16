@@ -184,7 +184,7 @@ func(a *app) remoteDeletePending(key string)bool{
 
 func sameStorageLocation(a,b backend)bool{
  if a.Type!=b.Type{return false}
- switch a.Type{case "local":return true;case "s3":return strings.EqualFold(strings.TrimRight(a.Config.Endpoint,"/"),strings.TrimRight(b.Config.Endpoint,"/"))&&a.Config.Bucket==b.Config.Bucket&&a.objectKey("test")==b.objectKey("test");case "telegram":return a.Config.ChatID==b.Config.ChatID&&a.Secret.BotToken==b.Secret.BotToken};return false
+ switch a.Type{case "local":return true;case "s3":return strings.EqualFold(strings.TrimRight(a.Config.Endpoint,"/"),strings.TrimRight(b.Config.Endpoint,"/"))&&a.Config.Bucket==b.Config.Bucket&&a.objectKey("test")==b.objectKey("test");case "telegram":return strings.EqualFold(strings.TrimSpace(a.Config.ChatID),strings.TrimSpace(b.Config.ChatID))};return false
 }
 
 func(a *app) quarantineAPI(w http.ResponseWriter,r *http.Request){

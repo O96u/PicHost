@@ -91,12 +91,21 @@ async function save() {
     busy.value = false
   }
 }
-async function remove(account: Account) {
+const removeTarget = ref<Account | null>(null)
+const removeOpen = ref(false)
+function remove(account: Account) {
   if (account.id === user.value?.id || account.imageCount > 0) return
-  if (!window.confirm(tr('删除用户 ' + account.username + '？', 'Delete user ' + account.username + '?'))) return
+  removeTarget.value = account
+  removeOpen.value = true
+}
+async function confirmRemove() {
+  const account = removeTarget.value
+  if (!account || busy.value || account.id === user.value?.id || account.imageCount > 0) return
   busy.value = true
   try {
     await $fetch('/api/admin/users/' + account.id, { method: 'DELETE' })
+    removeOpen.value = false
+    removeTarget.value = null
     await load()
   } catch {
     toast.add({ title: tr('无法删除仍拥有图片或当前登录的账号', 'Cannot delete current account or account owning images'), color: 'error' })
@@ -396,6 +405,28 @@ onMounted(load)
           form="account-form"
           :loading="busy"
           :label="selected ? tr('保存修改', 'Save changes') : tr('创建用户', 'Create user')"
+        />
+      </template>
+    </UModal>
+    <UModal
+      v-model:open="removeOpen"
+      :title="tr('删除用户', 'Delete user')"
+      :description="tr('确定删除账号 ' + (removeTarget?.username || '') + '？此操作不可撤销。', 'Delete account ' + (removeTarget?.username || '') + '? This cannot be undone.')"
+      :dismissible="!busy"
+    >
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="busy"
+          :label="tr('取消', 'Cancel')"
+          @click="removeOpen = false"
+        />
+        <UButton
+          color="error"
+          :loading="busy"
+          :label="tr('确认删除', 'Delete')"
+          @click="confirmRemove"
         />
       </template>
     </UModal>

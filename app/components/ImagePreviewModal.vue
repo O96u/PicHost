@@ -69,22 +69,32 @@ async function saveDetails() {
     detailBusy.value = false
   }
 }
-async function replaceImage(event: Event) {
+const replacement = ref<{ file: File, key: string } | null>(null)
+const replaceConfirmOpen = ref(false)
+function replaceImage(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || !props.image || !window.confirm(locale.value === 'zh-CN' ? '替换原图并保留直链？' : 'Replace original and keep its URL?')) return
+  if (!file || !props.image) return
+  replacement.value = { file, key: props.image.key }
+  replaceConfirmOpen.value = true
+}
+async function confirmReplace() {
+  if (!replacement.value || detailBusy.value || replacement.value.key !== props.image?.key) return
+  const { file, key } = replacement.value
   detailBusy.value = true
   try {
     const body = new FormData()
     body.append('file', file)
-    await $fetch('/api/images/replace' as string, { method: 'POST', query: { key: props.image.key }, body })
+    await $fetch('/api/images/replace' as string, { method: 'POST', query: { key }, body })
     emit('changed')
     emit('update:open', false)
   } catch {
     toast.add({ title: locale.value === 'zh-CN' ? '替换失败（仅限本地同格式）' : 'Replacement failed (local, same format only)', color: 'error' })
   } finally {
     detailBusy.value = false
+    replaceConfirmOpen.value = false
+    replacement.value = null
   }
 }
 const naturalWidth = ref<number | null>(null)
@@ -579,6 +589,28 @@ function onImageLoad(event: Event) {
           @click="requestDelete"
         />
       </div>
+    </template>
+  </UModal>
+  <UModal
+    v-model:open="replaceConfirmOpen"
+    :title="tr('替换原图', 'Replace original')"
+    :description="tr('替换现有文件并保留直链，原文件将被覆盖。', 'Replace the existing file and keep its URL. The original will be overwritten.')"
+    :dismissible="!detailBusy"
+  >
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="outline"
+        :disabled="detailBusy"
+        :label="t('common.cancel')"
+        @click="replaceConfirmOpen = false"
+      />
+      <UButton
+        color="error"
+        :loading="detailBusy"
+        :label="tr('确认替换', 'Replace')"
+        @click="confirmReplace"
+      />
     </template>
   </UModal>
 </template>

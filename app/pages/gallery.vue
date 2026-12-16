@@ -180,7 +180,7 @@ async function changeTrash(keys: string[], purge: boolean) {
     })
     const pending = result.remoteDeletePendingKeys?.length ?? 0
     toast.add({
-      title: pending ? (locale.value === 'zh-CN' ? `已移除图库记录，${pending} 张远端图片尚未清理` : `Records removed; ${pending} remote images pending cleanup`) : result.success ? (locale.value === 'zh-CN' ? '操作成功' : 'Completed') : (locale.value === 'zh-CN' ? '部分操作失败' : 'Some operations failed'),
+      title: pending ? (locale.value === 'zh-CN' ? `远端删除未完成：${pending} 张图片，请在存储 → 远端清理任务中查看` : `Remote deletion incomplete: ${pending} image(s). Check Storage → Remote cleanup tasks.`) : result.success ? (locale.value === 'zh-CN' ? '操作成功' : 'Completed') : (locale.value === 'zh-CN' ? '部分操作失败' : 'Some operations failed'),
       color: result.success && !pending ? 'success' : 'warning'
     })
     await Promise.all([loadTrash(trashPage.value), refreshStats(), reloadGallery()])

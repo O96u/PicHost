@@ -17,7 +17,7 @@ import (
 type telegramDeleteError struct { reason string; permanent bool }
 func(e *telegramDeleteError) Error() string {return "Telegram delete: "+e.reason}
 
-type telegramRef struct { FileID string `json:"file_id"`; MessageID int64 `json:"message_id"` }
+type telegramRef struct { FileID string `json:"file_id"`; MessageID int64 `json:"message_id"`; ChatID int64 `json:"chat_id,omitempty"` }
 var telegramClients=struct{sync.Mutex;clients map[string]*http.Client}{clients:map[string]*http.Client{}}
 func (b backend) tgClient()*http.Client{
  if b.Config.APIProxyURL==""{return remoteHTTP}
@@ -29,7 +29,7 @@ func (b backend) tgClient()*http.Client{
 func (b backend) tgCall(ctx context.Context,method,contentType string,body io.Reader,out any)error{
  req,e:=http.NewRequestWithContext(ctx,"POST","https://api.telegram.org/bot"+b.Secret.BotToken+"/"+method,body);if e!=nil{return errors.New("Telegram request invalid")};req.Header.Set("Content-Type",contentType)
  client:=b.tgClient()
- resp,e:=client.Do(req);if e!=nil{return errors.New("Telegram request failed")};defer resp.Body.Close()
+ resp,e:=client.Do(req);if e!=nil{if method=="deleteMessage"{return &telegramDeleteError{reason:"Telegram network request failed or timed out"}};return errors.New("Telegram request failed")};defer resp.Body.Close()
  var result struct{OK bool; Result json.RawMessage; Description string; ErrorCode int `json:"error_code"`}
  if e=json.NewDecoder(io.LimitReader(resp.Body,1<<20)).Decode(&result);e!=nil||!result.OK||resp.StatusCode!=200{
   if method=="deleteMessage"&&e==nil&&!result.OK{
@@ -47,7 +47,7 @@ func (b backend) telegramPut(ctx context.Context,key string,f staged)(string,err
  in,e:=os.Open(f.path);if e!=nil{return "",e};defer in.Close()
  pr,pw:=io.Pipe();mw:=multipart.NewWriter(pw);defer pr.Close()
  go func(){e:=mw.WriteField("chat_id",b.Config.ChatID);if e==nil{e=mw.WriteField("caption",key)};if e==nil{e=mw.WriteField("disable_content_type_detection","true")};if e==nil{var p io.Writer;p,e=mw.CreateFormFile("document",f.name);if e==nil{_,e=io.Copy(p,in)}};if e==nil{e=mw.Close()};_ = pw.CloseWithError(e)}()
- var msg struct{MessageID int64 `json:"message_id"`; Document struct{FileID string `json:"file_id"`} `json:"document"`}
+ var msg struct{MessageID int64 `json:"message_id"`; Chat struct{ID int64 `json:"id"`} `json:"chat"`; Document struct{FileID string `json:"file_id"`} `json:"document"`}
  e=b.tgCall(ctx,"sendDocument",mw.FormDataContentType(),pr,&msg);if e!=nil{return "",e}
  if msg.MessageID<=0||msg.Document.FileID==""{
   // Do not accept photo/sticker variants: Telegram may have transformed the original bytes.
@@ -55,12 +55,14 @@ func (b backend) telegramPut(ctx context.Context,key string,f staged)(string,err
   if msg.MessageID>0{cleanup,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel();if err:=b.tgJSON(cleanup,"deleteMessage",M{"chat_id":b.Config.ChatID,"message_id":msg.MessageID},nil);err!=nil{return "",errors.New("Telegram returned non-document media; cleanup failed")}}
   return "",errors.New("Telegram returned no usable document reference")
  }
- raw,_:=json.Marshal(telegramRef{FileID:msg.Document.FileID,MessageID:msg.MessageID});return string(raw),nil
+ raw,_:=json.Marshal(telegramRef{FileID:msg.Document.FileID,MessageID:msg.MessageID,ChatID:msg.Chat.ID});return string(raw),nil
 }
 func (b backend) telegramRemove(ctx context.Context,ref string)error{
  var t telegramRef;if e:=json.Unmarshal([]byte(ref),&t);e!=nil||t.MessageID<=0{return &telegramDeleteError{reason:"invalid stored message reference",permanent:true}}
+ var chat any=b.Config.ChatID
+ if t.ChatID!=0{chat=t.ChatID}
  var deleted bool
- if err:=b.tgJSON(ctx,"deleteMessage",M{"chat_id":b.Config.ChatID,"message_id":t.MessageID},&deleted);err!=nil{return err}
+ if err:=b.tgJSON(ctx,"deleteMessage",M{"chat_id":chat,"message_id":t.MessageID},&deleted);err!=nil{return err}
  // The already-absent case is also returned successfully by tgCall.
  if !deleted{return errors.New("Telegram did not confirm message deletion")}
  return nil
