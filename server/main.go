@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS image_trash(image_key TEXT PRIMARY KEY REFERENCES ima
 CREATE INDEX IF NOT EXISTS image_trash_purge ON image_trash(purge_at);
 CREATE TABLE IF NOT EXISTS remote_objects(image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,ref TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pending_remote_deletes(key TEXT PRIMARY KEY,backend_id TEXT NOT NULL,ref TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS remote_delete_status(key TEXT PRIMARY KEY REFERENCES pending_remote_deletes(key) ON DELETE CASCADE,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS images_backend ON images(backend_id);
 CREATE INDEX IF NOT EXISTS images_backend_date ON images(backend_id,uploaded_at DESC,key DESC);
 CREATE INDEX IF NOT EXISTS images_owner_backend_date ON images(user_id,backend_id,uploaded_at DESC,key DESC);
