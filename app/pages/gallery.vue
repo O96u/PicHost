@@ -83,6 +83,21 @@ const trashOpen = ref(false)
 const trashLoading = ref(false)
 const trashLoadFailed = ref(false)
 const trashItems = ref<ImageItem[]>([])
+const trashDetail = ref<ImageItem | null>(null)
+const trashDetailOpen = ref(false)
+function trashPreviewUrl(item: ImageItem, thumb = false) {
+  return `/api/images/trash/preview?key=${encodeURIComponent(item.key)}${thumb ? '&size=thumb' : ''}`
+}
+function showTrashDetail(item: ImageItem) {
+  trashDetail.value = item
+  trashDetailOpen.value = true
+}
+function remainingTrashDays(item: ImageItem) {
+  return Math.max(0, Math.ceil((Date.parse(item.purgeAt || '') - Date.now()) / 86400000))
+}
+watch(trashOpen, (open) => {
+  if (!open) { trashDetailOpen.value = false; trashDetail.value = null }
+})
 const trashPage = ref(1)
 const trashPages = ref(1)
 const trashTotal = ref(0)
@@ -691,7 +706,7 @@ watch(isAuthenticated, async (authed, prev) => {
         v-model:open="trashOpen"
         :title="trashTitle"
         :description="locale === 'zh-CN' ? '已删除图片的直链暂时失效，可在清理前恢复。' : 'Deleted image links are inactive until restored or purged.'"
-        :ui="{ content: 'sm:max-w-4xl' }"
+        :ui="{ content: 'sm:max-w-5xl' }"
       >
         <template #body>
           <div
@@ -776,7 +791,7 @@ watch(isAuthenticated, async (authed, prev) => {
                 <div
                   v-for="item in trashItems"
                   :key="item.key"
-                  class="flex items-center gap-3 py-3"
+                  class="flex flex-wrap items-center gap-3 py-3"
                 >
                   <UCheckbox
                     :model-value="trashSelected.includes(item.key)"
@@ -784,16 +799,19 @@ watch(isAuthenticated, async (authed, prev) => {
                     :aria-label="item.displayName || item.originalName"
                     @update:model-value="selectTrash(item.key, $event === true)"
                   />
-                  <UIcon
-                    name="i-lucide-file-image"
-                    class="size-5 shrink-0 text-muted"
-                  />
+                  <div class="relative size-20 shrink-0 overflow-hidden rounded-lg border border-default bg-muted">
+                    <ResilientImage
+                      :src="trashPreviewUrl(item, true)"
+                      :fallback="trashPreviewUrl(item)"
+                      :alt="item.originalName"
+                    />
+                  </div>
                   <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-medium">
                       {{ item.displayName || item.originalName }}
                     </p>
                     <p class="text-xs text-muted">
-                      {{ formatFileSize(item.size) }}<span v-if="item.owner"> · {{ item.owner.username }}</span>
+                      {{ formatFileSize(item.size) }} · {{ item.storage?.name || "—" }}<span v-if="item.owner"> · {{ item.owner.username }}</span>
                     </p>
                     <p
                       v-if="item.deletedAt"
@@ -805,10 +823,19 @@ watch(isAuthenticated, async (authed, prev) => {
                       v-if="item.purgeAt"
                       class="text-xs text-muted"
                     >
-                      {{ locale === 'zh-CN' ? '计划清理：' : 'Scheduled purge: ' }}{{ new Date(item.purgeAt).toLocaleString(locale) }}
+                      {{ locale === 'zh-CN' ? '计划清理：' : 'Scheduled purge: ' }}{{ new Date(item.purgeAt).toLocaleString(locale) }} · {{ locale === 'zh-CN' ? `剩余 ${remainingTrashDays(item)} 天` : `${remainingTrashDays(item)} days left` }}
                     </p>
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
+                    <UButton
+                      icon="i-lucide-info"
+                      size="sm"
+                      color="neutral"
+                      variant="ghost"
+                      :aria-label="locale === 'zh-CN' ? '查看图片详情' : 'Image details'"
+                      :title="locale === 'zh-CN' ? '查看图片详情' : 'Image details'"
+                      @click="showTrashDetail(item)"
+                    />
                     <UButton
                       data-testid="trash-restore-item"
                       icon="i-lucide-undo-2"
@@ -846,6 +873,42 @@ watch(isAuthenticated, async (authed, prev) => {
                 @update:page-size="changeTrashPageSize"
               />
             </template>
+          </div>
+        </template>
+      </UModal>
+
+      <UModal
+        v-model:open="trashDetailOpen"
+        :title="locale === 'zh-CN' ? '回收站图片详情' : 'Trash image details'"
+        :ui="{ content: 'sm:max-w-4xl' }"
+      >
+        <template #body>
+          <div v-if="trashDetail" class="grid min-w-0 gap-5 md:grid-cols-2">
+            <div class="h-72 overflow-hidden rounded-xl border border-default bg-muted">
+              <ResilientImage
+                :src="trashPreviewUrl(trashDetail)"
+                :alt="trashDetail.originalName"
+                :lazy="false"
+                contain
+              />
+            </div>
+            <div class="min-w-0 space-y-3 text-sm">
+              <h3 class="break-all font-semibold">
+                {{ trashDetail.displayName || trashDetail.originalName }}
+              </h3>
+              <dl class="space-y-2">
+                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '大小' : 'Size' }}</dt><dd>{{ formatFileSize(trashDetail.size) }}</dd></div>
+                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '尺寸' : 'Dimensions' }}</dt><dd>{{ trashDetail.width || '—' }} × {{ trashDetail.height || '—' }}</dd></div>
+                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '格式' : 'Format' }}</dt><dd>{{ trashDetail.contentType }}</dd></div>
+                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '存储' : 'Storage' }}</dt><dd>{{ trashDetail.storage?.name || '—' }}</dd></div>
+                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '上传时间' : 'Uploaded' }}</dt><dd>{{ new Date(trashDetail.uploadedAt).toLocaleString(locale) }}</dd></div>
+                <div v-if="trashDetail.deletedAt" class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '删除时间' : 'Deleted' }}</dt><dd>{{ new Date(trashDetail.deletedAt).toLocaleString(locale) }}</dd></div>
+                <div v-if="trashDetail.purgeAt" class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '计划清理' : 'Scheduled purge' }}</dt><dd>{{ new Date(trashDetail.purgeAt).toLocaleString(locale) }}</dd></div>
+              </dl>
+              <p class="rounded-lg bg-muted p-3 text-xs text-muted">
+                {{ locale === 'zh-CN' ? '仅登录用户可预览，公开直链在恢复前不可用。' : 'Private preview only; public links remain inactive until restored.' }}
+              </p>
+            </div>
           </div>
         </template>
       </UModal>
