@@ -19,57 +19,21 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
-  actions: write
+  actions: read
 jobs:
-  build:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.version.outputs.tag }}
-    env:
-      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Start validation for manual release request
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/v2
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
-          for workflow in ci.yml acceptance.yml backup-restore.yml legacy-upgrade.yml; do
-            gh workflow run "$workflow" --ref v2
-          done
-      - name: Require successful acceptance on exact commit
-        id: acceptance
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PUBLISH_PREVIEW: ${{ inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/v2') }}
-        run: |
-          set -euo pipefail
-          required='["ci","v2 acceptance","Backup and restore validation","Legacy upgrade validation"]'
-          if [[ "$GITHUB_REF_TYPE" == tag || "$PUBLISH_PREVIEW" == true ]]; then
-            required='["ci","v2 acceptance","Backup and restore validation","Legacy upgrade validation"]'
-          fi
-          for attempt in $(seq 1 480); do
-            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/acceptance.json"
-            if jq -es --argjson required "$required" '([.[].workflow_runs[] | select(.conclusion == "success") | .name] | contains($required))' "$RUNNER_TEMP/acceptance.json"; then
-              run_id=$(jq -ers --arg sha "$GITHUB_SHA" '[.[].workflow_runs[] | select(.name == "v2 acceptance" and .path == ".github/workflows/acceptance.yml" and .head_sha == $sha and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.id) | last | .id // empty' "$RUNNER_TEMP/acceptance.json")
-              [[ "$run_id" =~ ^[0-9]+$ ]]
-              echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if jq -es --argjson required "$required" 'any(.[].workflow_runs[]; (.name as $name | $required | index($name)) != null and .status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out"))' "$RUNNER_TEMP/acceptance.json"; then
-              echo "::error::Acceptance failed on the release commit"; exit 1
-            fi
-            sleep 10
-          done
-          echo "::error::Required acceptance did not complete"; exit 1
       - name: Validate version and tag
         id: version
         env:
@@ -94,31 +58,389 @@ jobs:
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           grep -Fq "const version = \"$VERSION\"" server/main.go
           python3 packaging/fnos/manifest-changelog.py "docs/releases/v$VERSION.md" --required >/dev/null
-      - name: Download exact-commit acceptance binaries
-        uses: actions/download-artifact@v4
+  frontend:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+      - name: Install node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Test release assets and download links
+        run: python3 .github/scripts/test_prepare_release.py
+
+      - name: Test preview retention
+        run: python3 .github/scripts/test_prune_prereleases.py
+
+      - name: Test fnOS application description
+        run: python3 packaging/fnos/test-manifest-description.py
+
+      - name: Test fnOS release changelog
+        run: python3 packaging/fnos/test-manifest-changelog.py
+
+      - name: Test fnOS lifecycle configuration and data removal guards
+        run: python3 packaging/fnos/test-lifecycle.py
+
+
+
+  backend:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: true
+          cache-dependency-path: server/go.sum
+      - run: go mod download
+      - run: go mod tidy && git diff --exit-code -- go.mod go.sum
+      - run: go vet -mod=readonly -tags nodynamic ./...
+      - run: go test -mod=readonly -race -tags nodynamic ./...
+      - run: CGO_ENABLED=0 go build -mod=readonly -tags nodynamic ./...
+  native-build:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: server/go.sum
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build and checksum both native archives
+        run: bash packaging/build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-linux-binaries
+          path: dist-v2/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+  native:
+    needs: native-build
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
         with:
           name: validated-linux-binaries
           path: dist-v2
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: ${{ steps.acceptance.outputs.run_id }}
-      - name: Verify archives before signing
+      - name: Verify and extract tested architecture
         env:
-          TAG: ${{ steps.version.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
         run: |
-          set -euo pipefail
           cd dist-v2
           sha256sum -c SHA256SUMS
-          for arch in amd64 arm64; do test -s "pichost-${TAG#v}-linux-${arch}.tar.gz"; done
-          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 3
+          tar -xzf "pichost-"*"-linux-${ARCH}.tar.gz"
+      - name: Native process and resource smoke
+        run: |
+          bash packaging/verify-native.sh dist-v2/pichost | tee native-report.txt
+      - name: Native Docker build and smoke
+        run: |
+          docker build -t pichost-acceptance .
+          docker run -d --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER --security-opt no-new-privileges --name pichost-acceptance -p 127.0.0.1:6893:6892 pichost-acceptance
+          trap 'docker logs pichost-acceptance; docker rm -f pichost-acceptance' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:6893/api/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:6893/api/health
+          curl -fsS http://127.0.0.1:6893/ > /tmp/pichost-index.html
+          grep -q '_nuxt' /tmp/pichost-index.html
+          asset=$(grep -oE '/_nuxt/[^" ]+\.js' /tmp/pichost-index.html | head -1)
+          test -n "$asset"
+          curl -fsS "http://127.0.0.1:6893$asset" >/tmp/pichost.js
+          test -s /tmp/pichost.js
+          curl -fsS http://127.0.0.1:6893/gallery | grep -q '_nuxt'
+          curl -fsS http://127.0.0.1:6893/api/auth/status
+          test "$(docker exec pichost-acceptance id -u)" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-${{ matrix.arch }}-report
+          path: native-report.txt
+  browser:
+    needs: native-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-linux-binaries
+          path: dist-v2
+      - name: Verify and extract browser test binary
+        run: |
+          cd dist-v2
+          sha256sum -c SHA256SUMS
+          tar -xzf pichost-*-linux-amd64.tar.gz -C "$RUNNER_TEMP" pichost
+      - name: Install isolated browser test tooling
+        run: |
+          export PLAYWRIGHT_ROOT="$RUNNER_TEMP/browser-tools"
+          mkdir -p "$PLAYWRIGHT_ROOT"
+          printf '{"private":true,"dependencies":{"playwright":"1.56.1"}}\n' > "$PLAYWRIGHT_ROOT/package.json"
+          pnpm --dir "$PLAYWRIGHT_ROOT" install --no-frozen-lockfile
+          pnpm --dir "$PLAYWRIGHT_ROOT" exec playwright install --with-deps chromium
+      - name: Browser regression
+        env:
+          PLAYWRIGHT_ROOT: ${{ runner.temp }}/browser-tools
+        run: |
+          mkdir -p browser-results
+          DATA_DIR="$RUNNER_TEMP/browser-data" PORT=6892 "$RUNNER_TEMP/pichost" >browser-results/server.log 2>&1 &
+          pid=$!
+          trap 'kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:6892/api/health && break; sleep 1; done
+          node tests/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-regression
+          path: browser-results/
+  benchmark:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: server/go.sum
+      - name: Run repeatable benchmarks
+        working-directory: server
+        run: |
+          set -o pipefail
+          go version
+          lscpu
+          go test -mod=readonly -tags nodynamic -run '^$' -bench 'Benchmark(Gallery|Upload|ImageDelivery|WebP)$' -benchmem -benchtime=5x -count=1 -timeout=12m | tee ../benchmark.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-results
+          path: benchmark.txt
+  security:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: server/go.sum
+      - name: pnpm audit (build-time dependencies included)
+        id: pnpm
+        continue-on-error: true
+        run: |
+          set +e
+          pnpm audit --audit-level high --json > pnpm-audit.json
+          code=$?
+          cat pnpm-audit.json
+          exit "$code"
+      - name: Full dependency advisory report (diagnostic)
+        if: always()
+        run: |
+          set +e
+          pnpm audit --audit-level low --json > pnpm-audit-all.json
+          code=$?
+          cat pnpm-audit-all.json
+          echo "Full audit exit code: $code (strict high/critical gate remains separate)"
+      - name: Go vulnerability scan
+        id: govuln
+        continue-on-error: true
+        working-directory: server
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          set -o pipefail
+          "$(go env GOPATH)/bin/govulncheck" -tags nodynamic ./... | tee ../go-vuln.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports
+          path: |
+            pnpm-audit.json
+            pnpm-audit-all.json
+            go-vuln.txt
+      - name: Security gate
+        if: always()
+        env:
+          PNPM_RESULT: ${{ steps.pnpm.outcome }}
+          GO_RESULT: ${{ steps.govuln.outcome }}
+        run: test "$PNPM_RESULT" = success && test "$GO_RESULT" = success
+  s3-integration:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: server/go.sum
+      - name: Build disposable MinIO from pinned upstream source
+        run: |
+          git clone --depth 1 --branch RELEASE.2025-04-22T22-12-26Z https://github.com/minio/minio.git "$RUNNER_TEMP/minio-src"
+          cd "$RUNNER_TEMP/minio-src"
+          CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/minio" .
+      - name: Disposable MinIO integration
+        env:
+          PIC_TEST_S3_ENDPOINT: http://127.0.0.1:19000
+          PIC_TEST_S3_ACCESS: pichost-test
+          PIC_TEST_S3_SECRET: pichost-test-secret
+        run: |
+          export MINIO_ROOT_USER="$PIC_TEST_S3_ACCESS" MINIO_ROOT_PASSWORD="$PIC_TEST_S3_SECRET"
+          "$RUNNER_TEMP/minio" server --address 127.0.0.1:19000 "$RUNNER_TEMP/minio-data" > "$RUNNER_TEMP/minio.log" 2>&1 &
+          pid=$!
+          trap 'cat "$RUNNER_TEMP/minio.log"; kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for i in $(seq 1 40); do curl -fsS "$PIC_TEST_S3_ENDPOINT/minio/health/ready" && break; sleep 1; done
+          curl -fsS "$PIC_TEST_S3_ENDPOINT/minio/health/ready"
+          cd server
+          go test -mod=readonly -tags nodynamic -run '^TestRealS3$' -v -count=1
+  fpk-test:
+    needs: native-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-linux-binaries
+          path: dist-v2
+      - run: cd dist-v2 && sha256sum -c SHA256SUMS
+      - name: Verify official fnpack
+        run: |
+          mkdir -p "$RUNNER_TEMP/fnpack-bin"
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 https://static2.fnnas.com/fnpack/fnpack-1.3.3-linux-amd64 -o "$RUNNER_TEMP/fnpack-bin/fnpack"
+          echo '1464d6aa9b995ebecb263c5ec60f0f4a7cbf45e0ce887836755fd65abd647d1e  '"$RUNNER_TEMP/fnpack-bin/fnpack" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/fnpack-bin/fnpack"
+          "$RUNNER_TEMP/fnpack-bin/fnpack" build --help | grep -- --nosign
+          echo "$RUNNER_TEMP/fnpack-bin" >> "$GITHUB_PATH"
+      - name: Build unsigned test packages
+        run: |
+          bash packaging/build-fpk.sh x86_64 --nosign
+          bash packaging/build-fpk.sh arm64 --nosign
+          for file in dist-v2/*-unsigned.fpk; do test "$(stat -c %s "$file")" -gt 1048576; tar -tf "$file"; done
+          (cd dist-v2; sha256sum ./*.fpk > FPK-SHA256SUMS)
+      - name: Simulate native package lifecycle on Linux (not fnOS)
+        run: bash packaging/fnos/test-package-lifecycle.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-binaries
-          path: dist-v2/*
-          if-no-files-found: error
-          compression-level: 0
+          name: unsigned-fpk-test-packages
+          path: |
+            dist-v2/*.fpk
+            dist-v2/FPK-SHA256SUMS
+  backup-restore:
+    needs: native-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-linux-binaries
+          path: dist-v2
+      - name: Verify and extract tested native archive
+        run: |
+          (cd dist-v2 && sha256sum -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/pichost-validation"
+          tar -xf dist-v2/pichost-*-linux-amd64.tar.gz -C "$RUNNER_TEMP/pichost-validation"
+      - name: Run isolated backup round trip
+        env:
+          IMAGE_COUNT: 1000
+        run: |
+          python3 packaging/testing/backup-restore.py --binary "$RUNNER_TEMP/pichost-validation/pichost" --images "$IMAGE_COUNT" --output validation-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backup-report
+          path: validation-results/
+          if-no-files-found: warn
+          retention-days: 14
+  legacy-upgrade:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: acf81404d1069d76f5da45c79154677db140569a
+          path: baseline-v1
+          persist-credentials: false
+      - name: Build real old release and current native image
+        run: |
+          docker build -t pichost-legacy-fixture baseline-v1
+          mv baseline-v1 "$RUNNER_TEMP/pichost-legacy-source"
+          docker build -t pichost-legacy-candidate .
+      - name: Verify direct upgrade and historical backup import
+        run: python3 packaging/testing/legacy-upgrade.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legacy-upgrade-report
+          path: legacy-upgrade-results/
+          if-no-files-found: warn
+          retention-days: 14
   fpk:
-    needs: build
+    needs: [version, frontend, backend, native, browser, benchmark, security, s3-integration, fpk-test, backup-restore, legacy-upgrade]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -130,7 +452,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
-          name: linux-binaries
+          name: validated-linux-binaries
           path: dist-v2
       - name: Verify official fnpack
         run: |
@@ -170,7 +492,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   release:
-    needs: [build, fpk]
+    needs: [version, fpk]
     if: github.event_name == 'push' || inputs.publish_preview == true
     runs-on: ubuntu-latest
     permissions:
@@ -181,7 +503,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: linux-binaries
+          name: validated-linux-binaries
           path: dist-v2
       - uses: actions/download-artifact@v4
         with:
@@ -189,7 +511,7 @@ jobs:
           path: dist-v2
       - name: Verify release assets
         env:
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
           cd dist-v2
@@ -201,13 +523,13 @@ jobs:
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
       - name: Prepare public assets and quick download notes
         env:
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           python3 .github/scripts/prepare_release.py "$TAG" dist-v2 "docs/releases/$TAG.md" public-release "$RUNNER_TEMP/release-notes.md" "$GITHUB_REPOSITORY"
       - name: Create release after all gates pass
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::Release already exists; refusing overwrite"; exit 1; fi
@@ -231,21 +553,21 @@ jobs:
             gh release create "$TAG" public-release/* --title "$TAG" "${flags[@]}"
           fi
   docker-stable:
-    needs: [build, release]
-    if: github.ref == 'refs/heads/v2' && github.event_name == 'push' && !contains(needs.build.outputs.tag, '-')
+    needs: [version, release]
+    if: github.ref == 'refs/heads/v2' && github.event_name == 'push' && !contains(needs.version.outputs.tag, '-')
     uses: ./.github/workflows/docker-publish.yml
     with:
-      tag: ${{ needs.build.outputs.tag }}
+      tag: ${{ needs.version.outputs.tag }}
       prerelease: false
       promote_latest: true
     secrets: inherit
   retain-preview:
-    needs: [build, release, docker-stable]
+    needs: [version, release, docker-stable]
     if: >-
       always() && github.ref == 'refs/heads/v2' &&
-      needs.build.result == 'success' && needs.release.result == 'success' &&
+      needs.version.result == 'success' && needs.release.result == 'success' &&
       (needs.docker-stable.result == 'success' ||
-      (contains(needs.build.outputs.tag, '-') && needs.docker-stable.result == 'skipped'))
+      (contains(needs.version.outputs.tag, '-') && needs.docker-stable.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -256,5 +578,5 @@ jobs:
       - name: Prune superseded previews after successful publication
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: python3 .github/scripts/prune_prereleases.py
