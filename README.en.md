@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/O96u/PicHost/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/PicHost?style=flat-square&color=22c55e&label=version" alt="version" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/FPK-7.4--8.1%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.1)" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.6"><img src="https://img.shields.io/badge/FPK-9.0--9.9%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.6)" /></a>
   <a href="https://github.com/O96u/PicHost/actions/workflows/release.yml"><img src="https://github.com/O96u/PicHost/actions/workflows/release.yml/badge.svg?branch=v2" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
   <img src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" />
@@ -63,7 +63,7 @@ Previous-version screenshots for reference; the current interface may differ.
 - **Domains and CDN** — separate management/image domains, Referer protection, multiple HTTPS CDN routes, browser latency and origin checks; native Cloudflare, EdgeOne and Tencent CDN purge, custom webhooks for others. [CDN guide](docs/cdn-routes.md).
 - **Backup and recovery** — image/index archives, encrypted site backups, offline restore, storage migration and known legacy layout migration.
 - **API and Twikoo** — one revocable token per account, upload-only or own-image management scope; PicGo, PicList, custom HTTP and Twikoo EasyImage `POST /api/index.php`. Newly generated tokens are encrypted for password-protected retrieval.
-- **Setup wizard** — first-run administrator setup; signed fnOS packages with installation, port and registration options and data-preserving reinstall.
+- **Setup wizard** — first-run administrator setup; signed fnOS packages with installation, port and registration options data-preserving reinstall, and account/access recovery.
 
 ## Tech Stack
 
@@ -128,14 +128,14 @@ Open `http://<host>:6892`. Upgrade with `docker compose pull && docker compose u
 
 ### 3. fnOS · Manual download
 
-Developer-signed packages for stable 2.0.1. See [Releases](https://github.com/O96u/PicHost/releases/latest) for newer versions.
+Developer-signed packages for stable 2.0.6. See [Releases](https://github.com/O96u/PicHost/releases/latest) for newer versions.
 
 | Architecture | Size | Download |
 | --- | ---: | --- |
-| x86_64 | 8.1 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost_2.0.1_x86_64.fpk) |
-| ARM64 | 7.4 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost_2.0.1_arm64.fpk) |
+| x86_64 | 9.9 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost_2.0.6_x86_64.fpk) |
+| ARM64 | 9.0 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost_2.0.6_arm64.fpk) |
 
-[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.1/FPK-SHA256SUMS)
+[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.6/FPK-SHA256SUMS)
 
 In App Center, choose Manual installation, select the package and storage volume, and complete administrator, port (default 6892) and registration settings.
 
@@ -143,14 +143,29 @@ In App Center, choose Manual installation, select the package and storage volume
 
 Open fnOS App Center, search for **PicHost图床 (PicHost)** and install if listed for your device. Otherwise use the manual FPK installation above. Store availability and versions depend on the actual App Center listing.
 
+### fnOS runtime settings and access recovery
+
+With 2.0.6 or newer, open PicHost's runtime settings/configuration in fnOS App Center. Select a recovery action and save/restart; recovery keeps the existing port and does not delete images or other users.
+
+| Action | Effect |
+| --- | --- |
+| None (default) | Save the port without recovery |
+| Reset initial administrator password | Recover only user ID 1 if still an administrator; preserve the username |
+| Restore slider verification | Restore the default slider and retain provider credentials |
+| Clear domain and CDN configuration | Clear saved site/image domains, separation, CDN routes, purge configuration and pending purge tasks |
+
+Back up data and disable public forwarding and reverse proxies before password recovery. Select the password recovery action and save. The temporary recovery password is `123456` for 15 minutes. Connect directly to the NAS's private IPv4 address and service port, use the existing username, complete login verification and set a new password of at least 8 characters before obtaining a normal session. Existing sessions and API tokens are revoked; regenerate tokens and update clients. If domain separation or login verification blocks direct access, first perform the relevant recovery action separately. Recovery fails if ID 1 is missing or no longer an administrator; it never creates a user. This is not a default installation password.
+
+To repeat the same action, save None first and select the action again. Web account settings still support password-verified username and password changes. The FPK listens on IPv4 (TCP4) only; IPv6 clients may use a proxy with IPv4 upstream. Docker and standalone Linux listener behavior is unchanged. See [Deployment and backup](packaging/README.md).
+
 ### Native Linux (optional)
 
 | Architecture | Download |
 | --- | --- |
-| AMD64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-amd64.tar.gz) |
-| ARM64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-arm64.tar.gz) |
+| AMD64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost-2.0.6-linux-amd64.tar.gz) |
+| ARM64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost-2.0.6-linux-arm64.tar.gz) |
 
-[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.1/SHA256SUMS). Extract and run:
+[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.6/SHA256SUMS). Extract and run:
 
 ```bash
 DATA_DIR=./data PORT=6892 ./pichost
@@ -158,7 +173,7 @@ DATA_DIR=./data PORT=6892 ./pichost
 
 ### Release channels
 
-Stable releases provide Docker, signed FPKs and native Linux archives. Beta / RC releases provide only signed FPKs and checksums, with no Docker updates. Package sizes refer to actual 2.0.1 release assets and may change in subsequent versions.
+Stable releases provide Docker, signed FPKs and native Linux archives. Beta / RC releases provide only signed FPKs and checksums, with no Docker updates. Package sizes refer to actual 2.0.6 release assets and may change in subsequent versions.
 
 ## Upgrade and data safety
 

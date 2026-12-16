@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/O96u/PicHost/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/PicHost?style=flat-square&color=22c55e&label=version" alt="version" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.1"><img src="https://img.shields.io/badge/FPK-9%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.1)" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.6"><img src="https://img.shields.io/badge/FPK-9.0--9.9%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.6)" /></a>
   <a href="https://github.com/O96u/PicHost/actions/workflows/release.yml"><img src="https://github.com/O96u/PicHost/actions/workflows/release.yml/badge.svg?branch=v2" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
   <img src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" />
@@ -63,7 +63,7 @@
 - **域名与 CDN**：后台和图片域名分离、Referer 防盗链、多 HTTPS CDN 线路、浏览器延迟测速及回源检测；Cloudflare、EdgeOne、腾讯云 CDN 原生缓存刷新，其他厂商通过自建 Webhook。[配置说明](docs/cdn-routes.md)。
 - **备份与恢复**：图片及索引归档、加密整站备份、离线恢复、存储迁移；支持已知布局的旧版数据迁移。
 - **API 与 Twikoo**：每用户一个可撤销 Token，支持上传或管理自己的图片权限；兼容 PicGo、PicList、自定义 HTTP 上传及 Twikoo EasyImage `POST /api/index.php`。新生成 Token 加密保存，验证密码后可再次查看。
-- **安装引导**：首次访问 Web 创建管理员；飞牛签名 FPK 支持安装向导、端口设置、注册选项及保留数据重装。
+- **安装引导**：首次访问 Web 创建管理员；飞牛签名 FPK 支持安装向导、端口设置、注册选项、保留数据重装及账号与访问恢复。
 
 ## 技术栈
 
@@ -128,14 +128,14 @@ docker compose up -d
 
 ### 3. 飞牛 fnOS · 手动下载
 
-以下为 2.0.1 正式版开发者签名安装包，更新版本见 [Releases](https://github.com/O96u/PicHost/releases/latest)。
+以下为 2.0.6 正式版开发者签名安装包，更新版本见 [Releases](https://github.com/O96u/PicHost/releases/latest)。
 
 | 架构 | 包大小 | 下载 |
 | --- | ---: | --- |
-| x86_64 | 8.1 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost_2.0.1_x86_64.fpk) |
-| ARM64 | 7.4 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost_2.0.1_arm64.fpk) |
+| x86_64 | 9.9 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost_2.0.6_x86_64.fpk) |
+| ARM64 | 9.0 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost_2.0.6_arm64.fpk) |
 
-[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.1/FPK-SHA256SUMS)
+[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.6/FPK-SHA256SUMS)
 
 下载对应架构的 FPK，打开飞牛「应用中心 → 手动安装」，选择安装包和可用存储空间，按向导设置管理员、端口（默认 6892）及注册选项。
 
@@ -143,14 +143,29 @@ docker compose up -d
 
 打开飞牛「应用中心」，搜索 **PicHost图床**，如已上架且适配当前设备，直接点击安装；若暂未显示，请使用上面的 FPK 手动安装。商店上架及版本以应用中心实际展示为准。
 
+### 飞牛运行设置与访问恢复
+
+安装 2.0.6 或更高版本后，在飞牛应用中心打开 PicHost 的「运行设置」（配置），可修改管理后台端口，或选择以下一项恢复操作并点击「保存并重启」。恢复操作保留原端口，不删除图片或其他用户。
+
+| 恢复操作 | 作用 |
+| --- | --- |
+| 不执行（默认） | 正常保存端口，不执行恢复 |
+| 重置初始管理员密码 | 仅恢复 ID 为 1 且仍为管理员的账号，保留用户名 |
+| 恢复滑块登录验证 | 恢复默认滑块，保留第三方验证服务密钥 |
+| 清除域名及 CDN 配置 | 清除站点及图片域名、域名分离、CDN 路由、刷新配置与待处理刷新任务 |
+
+忘记管理员密码时，先备份数据并关闭公网转发及反向代理。选择「重置初始管理员密码」并保存，临时恢复密码为 `123456`（15 分钟内有效）。通过局域网 IPv4 直连 NAS IP 和服务端口，使用原用户名、临时密码完成登录验证，并立即设置至少 8 位的新密码；设置成功后才会签发正常登录会话。旧会话和 API Token 会失效，请重新生成 Token 并更新客户端。若域名分离或登录验证阻止直连，先分别执行对应恢复操作。若 ID 1 不存在或不是管理员，拒绝恢复，不会创建新用户。正常安装仍需设置自己的密码，不存在通用默认登录密码。
+
+相同恢复操作不会重复执行；需重试时先保存「不执行」，再重新选择。网页端「账号设置」仍支持验证当前密码后修改用户名及密码。FPK 仅监听 IPv4（TCP4），IPv6 用户可使用 IPv4 回源反代；此限制不改变 Docker 和 Linux 原生部署。详细故障排查参见 [部署与备份](packaging/README.md)。
+
 ### Linux 原生（可选）
 
 | 架构 | 下载 |
 | --- | --- |
-| AMD64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-amd64.tar.gz) |
-| ARM64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.1/pichost-2.0.1-linux-arm64.tar.gz) |
+| AMD64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost-2.0.6-linux-amd64.tar.gz) |
+| ARM64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost-2.0.6-linux-arm64.tar.gz) |
 
-[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.1/SHA256SUMS)。解压后运行：
+[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.6/SHA256SUMS)。解压后运行：
 
 ```bash
 DATA_DIR=./data PORT=6892 ./pichost
@@ -158,7 +173,7 @@ DATA_DIR=./data PORT=6892 ./pichost
 
 ### 发布渠道
 
-正式版提供 Docker、双架构签名 FPK 与 Linux 原生包；Beta / RC 仅发布签名 FPK 及校验文件，不更新 Docker。包大小以 2.0.1 实际发布资产为例，后续版本可能变化。
+正式版提供 Docker、双架构签名 FPK 与 Linux 原生包；Beta / RC 仅发布签名 FPK 及校验文件，不更新 Docker。包大小以 2.0.6 实际发布资产为例，后续版本可能变化。
 
 ## 升级与数据安全
 
