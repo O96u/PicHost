@@ -5,6 +5,7 @@ import (
  "encoding/json"
  "errors"
  "io"
+ "fmt"
  "mime/multipart"
  "net/http"
  "net/url"
@@ -13,6 +14,9 @@ import (
  "sync"
  "time"
 )
+type telegramDeleteError struct { reason string; permanent bool }
+func(e *telegramDeleteError) Error() string {return "Telegram delete: "+e.reason}
+
 type telegramRef struct { FileID string `json:"file_id"`; MessageID int64 `json:"message_id"` }
 var telegramClients=struct{sync.Mutex;clients map[string]*http.Client}{clients:map[string]*http.Client{}}
 func (b backend) tgClient()*http.Client{
@@ -26,9 +30,15 @@ func (b backend) tgCall(ctx context.Context,method,contentType string,body io.Re
  req,e:=http.NewRequestWithContext(ctx,"POST","https://api.telegram.org/bot"+b.Secret.BotToken+"/"+method,body);if e!=nil{return errors.New("Telegram request invalid")};req.Header.Set("Content-Type",contentType)
  client:=b.tgClient()
  resp,e:=client.Do(req);if e!=nil{return errors.New("Telegram request failed")};defer resp.Body.Close()
- var result struct{OK bool; Result json.RawMessage; Description string}
+ var result struct{OK bool; Result json.RawMessage; Description string; ErrorCode int `json:"error_code"`}
  if e=json.NewDecoder(io.LimitReader(resp.Body,1<<20)).Decode(&result);e!=nil||!result.OK||resp.StatusCode!=200{
-  if method=="deleteMessage"&&strings.Contains(result.Description,"message to delete not found"){return nil};return errors.New("Telegram API rejected request")
+  if method=="deleteMessage"&&e==nil&&!result.OK{
+   desc:=strings.ToLower(result.Description)
+   if result.ErrorCode==400&&strings.Contains(desc,"message to delete not found"){if v,ok:=out.(*bool);ok{*v=true};return nil}
+   if result.ErrorCode==400&&strings.Contains(desc,"message can\u0027t be deleted"){return &telegramDeleteError{reason:"message cannot be deleted (Telegram time limit or message restrictions)",permanent:true}}
+   if result.ErrorCode==403||result.ErrorCode==401||strings.Contains(desc,"not enough rights")||strings.Contains(desc,"chat not found"){return &telegramDeleteError{reason:"bot permissions, credentials or chat access rejected"}}
+   return &telegramDeleteError{reason:fmt.Sprintf("API rejected request (code %d)",result.ErrorCode)}
+  };return errors.New("Telegram API rejected request")
  }
  if out!=nil{return json.Unmarshal(result.Result,out)};return nil
 }
@@ -48,8 +58,12 @@ func (b backend) telegramPut(ctx context.Context,key string,f staged)(string,err
  raw,_:=json.Marshal(telegramRef{FileID:msg.Document.FileID,MessageID:msg.MessageID});return string(raw),nil
 }
 func (b backend) telegramRemove(ctx context.Context,ref string)error{
- var t telegramRef;if e:=json.Unmarshal([]byte(ref),&t);e!=nil||t.MessageID<=0{return errors.New("Invalid Telegram reference")}
- return b.tgJSON(ctx,"deleteMessage",M{"chat_id":b.Config.ChatID,"message_id":t.MessageID},nil)
+ var t telegramRef;if e:=json.Unmarshal([]byte(ref),&t);e!=nil||t.MessageID<=0{return &telegramDeleteError{reason:"invalid stored message reference",permanent:true}}
+ var deleted bool
+ if err:=b.tgJSON(ctx,"deleteMessage",M{"chat_id":b.Config.ChatID,"message_id":t.MessageID},&deleted);err!=nil{return err}
+ // The already-absent case is also returned successfully by tgCall.
+ if !deleted{return errors.New("Telegram did not confirm message deletion")}
+ return nil
 }
 func (b backend) telegramOpen(ctx context.Context,ref string)(io.ReadCloser,error){
  var t telegramRef;if e:=json.Unmarshal([]byte(ref),&t);e!=nil||t.FileID==""{return nil,errors.New("Invalid Telegram reference")}
