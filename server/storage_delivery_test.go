@@ -136,6 +136,9 @@ func TestTelegramApplicationDelivery(t *testing.T){
  remoteHTTP=&http.Client{Transport:testTransport(func(r *http.Request)(*http.Response,error){
   var data []byte;value:=any(M{"ok":true,"result":true})
   switch {
+  case strings.HasSuffix(r.URL.Path,"/getMe"):value=M{"ok":true,"result":M{"id":123}}
+  case strings.HasSuffix(r.URL.Path,"/getChat"):value=M{"ok":true,"result":M{"type":"channel"}}
+  case strings.HasSuffix(r.URL.Path,"/getChatMember"):value=M{"ok":true,"result":M{"status":"administrator","can_post_messages":true,"can_delete_messages":true}}
   case strings.HasSuffix(r.URL.Path,"/sendDocument"):
    reader,e:=r.MultipartReader();if e!=nil{t.Fatal(e)}
    for{part,e:=reader.NextPart();if e==io.EOF{break};if e!=nil{t.Fatal(e)};raw,e:=io.ReadAll(part);part.Close();if e!=nil{t.Fatal(e)};if part.FormName()=="document"{stored=raw}}

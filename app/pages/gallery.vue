@@ -96,7 +96,10 @@ function remainingTrashDays(item: ImageItem) {
   return Math.max(0, Math.ceil((Date.parse(item.purgeAt || '') - Date.now()) / 86400000))
 }
 watch(trashOpen, (open) => {
-  if (!open) { trashDetailOpen.value = false; trashDetail.value = null }
+  if (!open) {
+    trashDetailOpen.value = false
+    trashDetail.value = null
+  }
 })
 const trashPage = ref(1)
 const trashPages = ref(1)
