@@ -320,6 +320,8 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("GET /images/{path...}",a.serveImage)
  m.HandleFunc("GET /thumb/images/{path...}",a.thumbnail)
  m.HandleFunc("POST /api/admin/storage/cleanup",a.cleanupRemote)
+ m.HandleFunc("GET /api/admin/storage/cleanup",a.remoteDeleteList)
+ m.HandleFunc("PATCH /api/admin/storage/cleanup",a.remoteDeleteAction)
  m.HandleFunc("/api/",func(w http.ResponseWriter,r *http.Request){fail(w,404,"NOT_FOUND","Unknown API endpoint")})
  root,_:=fs.Sub(webFS,"web")
  static:=http.FileServer(http.FS(root))
