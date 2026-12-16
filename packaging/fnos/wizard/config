@@ -20,11 +20,7 @@
       },
       {
         "type": "tips",
-        "helpText": "请先停止 PicHost，再保存空闲端口并重新启动。桌面入口随端口同步。"
-      },
-      {
-        "type": "tips",
-        "helpText": "仅修改端口时保持下方恢复选项为不执行。选择恢复操作时保留原端口，本次不修改端口。"
+        "helpText": "保存后应用将重启。选择恢复操作时保留原端口。"
       }
     ]
   },
@@ -33,71 +29,55 @@
     "items": [
       {
         "type": "radio",
-        "field": "wizard_recovery_action",
+        "field": "wizard_recovery_operation",
         "label": "恢复操作",
         "initValue": "none",
         "options": [
           {
-            "label": "不执行恢复（默认）",
+            "label": "不执行（默认）",
             "value": "none"
           },
           {
-            "label": "重置管理员账号与密码",
+            "label": "确认重置管理员账号及密码",
             "value": "admin"
           },
           {
-            "label": "恢复默认滑块登录验证",
+            "label": "确认恢复滑块登录验证",
             "value": "login"
           },
           {
-            "label": "清除域名分离与 CDN 配置",
+            "label": "确认清除域名及 CDN 配置",
             "value": "domains"
           }
         ]
       },
       {
-        "type": "text",
-        "field": "wizard_recovery_current_username",
-        "label": "原管理员账号（单管理员可留空）"
+        "type": "tips",
+        "helpText": "仅选择管理员重置时填写下方字段；其余操作无需填写。恢复不删除图片和用户。域名恢复同时清除 CDN 路由、刷新配置和待处理任务。请先备份。"
       },
       {
         "type": "text",
-        "field": "wizard_recovery_new_username",
-        "label": "新管理员账号（留空保留原账号）"
+        "field": "wizard_recovery_target",
+        "label": "原管理员账号（仅多管理员时必填）"
+      },
+      {
+        "type": "text",
+        "field": "wizard_recovery_rename",
+        "label": "新用户名（留空不修改）"
       },
       {
         "type": "password",
-        "field": "wizard_recovery_password",
-        "label": "新管理员密码（至少 8 位）"
+        "field": "wizard_recovery_new_password",
+        "label": "新密码（至少 8 位）"
       },
       {
         "type": "password",
-        "field": "wizard_recovery_password_confirm",
-        "label": "再次输入新管理员密码"
+        "field": "wizard_recovery_repeat_password",
+        "label": "确认新密码"
       },
       {
         "type": "tips",
-        "helpText": "仅重置管理员时填写上述账号和密码；存在多个管理员时必须填写原账号。恢复将重新启用所选管理员并撤销其原会话和 API Token，不删除图片或其他用户。"
-      },
-      {
-        "type": "tips",
-        "helpText": "登录验证恢复为滑块，保留验证服务密钥。清除域名操作同时清除站点和图片域名、CDN 路由、刷新配置及待处理刷新任务。请先备份，再停止 PicHost。每次仅执行一种恢复操作。"
-      },
-      {
-        "type": "radio",
-        "field": "wizard_recovery_confirm",
-        "label": "确认执行所选恢复操作",
-        "initValue": "no",
-        "options": [
-          {
-            "label": "不确认",
-            "value": "no"
-          },
-          {
-            "label": "已了解影响，确认恢复",
-            "value": "yes"
-          }
-        ]
+        "helpText": "管理员恢复将撤销旧会话和 API Token。相同恢复选项不会重复执行；需要再次恢复时，先保存“不执行”，再重新选择恢复。"
       }
     ]
   }

@@ -31,9 +31,9 @@ with tarfile.open(fpk, "r:gz") as outer:
         assert item["initValue"] == ("no" if wizard == "uninstall" else "6892")
         if wizard == "config":
             fields = {i.get("field"): i for i in items}
-            assert fields["wizard_recovery_action"]["initValue"] == "none"
-            assert fields["wizard_recovery_confirm"]["initValue"] == "no"
-            for key in ("wizard_recovery_password", "wizard_recovery_password_confirm"):
+            assert fields["wizard_recovery_operation"]["initValue"] == "none"
+            assert {option["value"] for option in fields["wizard_recovery_operation"]["options"]} == {"none","admin","login","domains"}
+            for key in ("wizard_recovery_new_password", "wizard_recovery_repeat_password"):
                 assert fields[key]["type"] == "password" and "initValue" not in fields[key]
         if wizard == "install":
             fields = {i.get("field"): i for i in items}

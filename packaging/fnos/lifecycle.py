@@ -189,15 +189,76 @@ def initialize_admin(var, target):
         raise ValueError("管理员初始化失败，请检查账号、密码和应用目录权限；已有数据不会被覆盖")
 
 
-def recover_access(var, target):
-    action = os.environ.get("wizard_recovery_action", "none")
+def recovery_request():
+    # New field names deliberately ignore stale v2.0.4 wizard selections.
+    action = os.environ.get("wizard_recovery_operation", "none") or "none"
     if action not in ("none", "admin", "login", "domains"):
         raise ValueError("未知恢复操作")
+    payload = ""
+    if action == "admin":
+        username = os.environ.get("wizard_recovery_target", "").strip()
+        new_username = os.environ.get("wizard_recovery_rename", "").strip()
+        password = os.environ.get("wizard_recovery_new_password", "")
+        confirm = os.environ.get("wizard_recovery_repeat_password", "")
+        if password != confirm or not 8 <= len(password.encode("utf-8")) <= 256:
+            raise ValueError("新密码必须为 8–256 字节且两次输入一致")
+        for name in (username, new_username):
+            if name and not re.fullmatch(r"[a-zA-Z0-9_]{3,32}", name):
+                raise ValueError("管理员账号必须为 3–32 位字母、数字或下划线")
+        payload = json.dumps({"username": username, "newUsername": new_username,
+                              "password": password}, ensure_ascii=False)
+    return action, payload
+
+
+def recovery_receipt(etc):
+    p = etc / "pichost.recovery"
+    if p.is_symlink() or (p.exists() and not p.is_file()):
+        raise ValueError("恢复状态文件异常")
+    if not p.exists():
+        return None
+    value = p.read_text(encoding="utf-8").strip()
+    if value not in ("admin", "login", "domains"):
+        raise ValueError("恢复状态文件无效")
+    return value
+
+
+def config_request(etc):
+    # Check the action and receipt before validating password fields so a
+    # persisted choice never triggers a second credential reset.
+    action = os.environ.get("wizard_recovery_operation", "none") or "none"
+    if action not in ("none", "admin", "login", "domains"):
+        raise ValueError("未知恢复操作")
+    if action != "none" and recovery_receipt(etc) == action:
+        return action, None
+    return recovery_request()
+
+
+def stop_for_config(var, target):
+    try:
+        ensure_stopped(var, target)
+        return
+    except ValueError:
+        pass
+    # Some fnOS versions invoke the callback before stopping the application.
+    # Use our own existing graceful stop hook, outside the lifecycle lock.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("wizard_")}
+    result = subprocess.run([str(Path(__file__).with_name("main")), "stop"],
+                            env=env, timeout=50)
+    if result.returncode:
+        raise ValueError("无法停止 PicHost；请手动停止应用后重试")
+    ensure_stopped(var, target)
+
+
+def recover_access(etc, var, target, action, payload):
     if action == "none":
         return False
-    if os.environ.get("wizard_recovery_confirm", "no") != "yes":
-        raise ValueError("请明确确认恢复操作")
-    if os.environ.get("TRIM_APPNAME") != APP:
+    if recovery_receipt(etc) == action:
+        print("已执行过相同恢复操作，本次不重复执行。")
+        return True
+    if payload is None:
+        raise ValueError("恢复状态已改变，请重新打开配置")
+    # The package hook runs as the app user with the app's private data paths.
+    if os.environ.get("TRIM_APPNAME", APP) != APP:
         raise ValueError("应用包名不匹配")
     ensure_stopped(var, target)
     data = data_directory(var)
@@ -206,26 +267,24 @@ def recover_access(var, target):
         raise ValueError("未找到现有数据库，拒绝初始化或覆盖")
     env = {k: v for k, v in os.environ.items() if not k.startswith("wizard_")}
     commands = {"admin": "reset-admin", "login": "reset-login-verification", "domains": "clear-domains"}
-    payload = ""
-    if action == "admin":
-        username = os.environ.get("wizard_recovery_current_username", "").strip()
-        new_username = os.environ.get("wizard_recovery_new_username", "").strip()
-        password = os.environ.get("wizard_recovery_password", "")
-        confirm = os.environ.get("wizard_recovery_password_confirm", "")
-        if password != confirm or not 8 <= len(password.encode("utf-8")) <= 256:
-            raise ValueError("新密码必须为 8–256 字节且两次输入一致")
-        for name in (username, new_username):
-            if name and not re.fullmatch(r"[a-zA-Z0-9_]{3,32}", name):
-                raise ValueError("管理员账号必须为 3–32 位字母、数字或下划线")
-        payload = json.dumps({"username": username, "newUsername": new_username,
-                              "password": password}, ensure_ascii=False)
+    etc.mkdir(parents=True, exist_ok=True)
+    receipt = etc / "pichost.recovery"
+    previous = recovery_receipt(etc)
+    # Reserve before invoking the command: a crash must never replay a reset.
+    # A known nonzero exit restores the prior receipt so the user can retry.
+    atomic(receipt, (action + "\n").encode())
     result = subprocess.run([str(target / "bin" / APP), commands[action], str(data)],
                             input=payload, text=True, env=env, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, timeout=120)
     if result.returncode:
-        raise ValueError("恢复失败：请确认原管理员账号、用户名是否重复及数据库权限；未执行端口修改")
+        if previous is None:
+            receipt.unlink()
+        else:
+            atomic(receipt, (previous + "\n").encode())
+        raise ValueError(f"恢复操作 {action} 失败（退出码 {result.returncode}）；请检查数据库权限、管理员账号或用户名冲突")
     print("PicHost 恢复成功；原端口保留，请重新启动应用。")
     return True
+
 
 
 def private_root(raw, app_root, kind, storage, allow_test=False):
@@ -265,7 +324,8 @@ def purge(var, etc, target, app_root=Path("/var/apps/pichost"), allow_test=False
     # or downloaded backups. Delete only explicitly owned v2 paths.
     data = data_directory(var)
     files = (var / "pichost.log", *(var / f"pichost.log.{i}" for i in range(1, 4)),
-             var / "pichost.pid", etc / "pichost.port")
+             var / "pichost.pid", var / "pichost-config-error.log",
+             etc / "pichost.port", etc / "pichost.recovery")
     if data.is_symlink() or (data.exists() and not data.is_dir()):
         raise ValueError("应用数据目录异常，拒绝删除")
     for p in files:
@@ -338,19 +398,30 @@ def main():
         etc = private_root(etc, Path("/var/apps/pichost"), "etc", "@appconf")
     else:
         var.mkdir(parents=True, exist_ok=True)
+    if action == "config":
+        recovery_action, recovery_payload = config_request(etc)
+        if recovery_action == "none":
+            port(os.environ.get("wizard_admin_port") or read_port(etc, default))
+        elif recovery_payload is not None:
+            db = data_directory(var) / "pichost-v2.db"
+            if db.is_symlink() or not db.is_file():
+                raise ValueError("未找到现有数据库，拒绝恢复")
+        stop_for_config(var, target)
     # Use the same persistent directory inode lock as cmd/main.
     lock = os.open(var, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if action == "uninstall":
             purge(var, etc, target)
-        elif action == "config" and recover_access(var, target):
+        elif action == "config" and recover_access(etc, var, target, recovery_action, recovery_payload):
             pass  # Recovery is deliberately separate from port changes.
         elif action in ("install", "config", "upgrade"):
             migrated = False
             if action in ("install", "upgrade"):
                 migrated = migrate_old_installation(var, target)
             configure(etc, var, target, action, os.environ.get("wizard_admin_port", ""), default)
+            if action == "config":
+                (etc / "pichost.recovery").unlink(missing_ok=True)
             if action == "install" and not migrated:
                 initialize_admin(var, target)
         else:
@@ -365,6 +436,13 @@ if __name__ == "__main__":
     except Exception as exc:
         message = f"PicHost：{exc}"
         print(message, file=sys.stderr)
+        if len(sys.argv) > 1 and sys.argv[1] == "config":
+            try:
+                var = path_env("TRIM_PKGVAR")
+                if var.is_dir():
+                    atomic(var / "pichost-config-error.log", (message[:2048] + "\n").encode())
+            except (OSError, ValueError):
+                pass
         log = os.environ.get("TRIM_TEMP_LOGFILE")
         if log:
             try:

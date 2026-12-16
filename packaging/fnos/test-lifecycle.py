@@ -64,39 +64,46 @@ class LifecycleTests(unittest.TestCase):
                 lifecycle.initialize_admin(self.var, self.target)
             run.assert_not_called()
 
-    def test_recovery_requires_confirmation_and_keeps_port(self):
+    def test_recovery_selection_and_replay(self):
         (self.data/"pichost-v2.db").write_text("existing")
-        with patch.dict(os.environ, {"TRIM_APPNAME": "pichost"}, clear=True), patch.object(lifecycle.subprocess, "run") as run:
-            self.assertFalse(lifecycle.recover_access(self.var, self.target))
-            run.assert_not_called()
-        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_action": "admin",
-               "wizard_recovery_password": "new-password", "wizard_recovery_password_confirm": "new-password"}
+        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_operation": "admin",
+               "wizard_recovery_new_password": "new-password", "wizard_recovery_repeat_password": "new-password"}
+        with patch.dict(os.environ, {"wizard_recovery_action": "admin", "wizard_recovery_confirm": "yes"}, clear=True):
+            self.assertEqual(lifecycle.config_request(self.etc), ("none", ""))
         with patch.dict(os.environ, env, clear=True), patch.object(lifecycle.subprocess, "run") as run:
-            with self.assertRaises(ValueError):
-                lifecycle.recover_access(self.var, self.target)
-            run.assert_not_called()
-            os.environ["wizard_recovery_confirm"] = "yes"
             run.return_value.returncode = 0
-            self.assertTrue(lifecycle.recover_access(self.var, self.target))
+            action, payload = lifecycle.config_request(self.etc)
+            self.assertTrue(lifecycle.recover_access(self.etc, self.var, self.target, action, payload))
             self.assertEqual(run.call_args.args[0][1], "reset-admin")
             self.assertEqual(json.loads(run.call_args.kwargs["input"])["password"], "new-password")
-            self.assertNotIn("wizard_recovery_password", run.call_args.kwargs["env"])
+            self.assertNotIn("wizard_recovery_new_password", run.call_args.kwargs["env"])
             self.assertFalse((self.etc/"pichost.port").exists())
-            os.environ["wizard_recovery_password_confirm"] = "wrong"
-            with self.assertRaises(ValueError):
-                lifecycle.recover_access(self.var, self.target)
+            os.environ.pop("wizard_recovery_new_password")
+            os.environ.pop("wizard_recovery_repeat_password")
+            action, payload = lifecycle.config_request(self.etc)
+            self.assertIsNone(payload)
+            self.assertTrue(lifecycle.recover_access(self.etc, self.var, self.target, action, payload))
             self.assertEqual(run.call_count, 1)
+            (self.etc/"pichost.recovery").unlink()
+            with self.assertRaises(ValueError):
+                lifecycle.config_request(self.etc)
 
     def test_recovery_blocks_running_and_missing_database(self):
-        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_action": "login", "wizard_recovery_confirm": "yes"}
+        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_operation": "login"}
         with patch.dict(os.environ, env, clear=True), patch.object(lifecycle.subprocess, "run") as run:
             with self.assertRaises(ValueError):
-                lifecycle.recover_access(self.var, self.target)
+                lifecycle.recover_access(self.etc, self.var, self.target, "login", "")
             (self.data/"pichost-v2.db").write_text("existing")
             (self.var/"pichost.pid").write_text(str(os.getpid()))
             with self.assertRaises(ValueError):
-                lifecycle.recover_access(self.var, self.target)
+                lifecycle.recover_access(self.etc, self.var, self.target, "login", "")
             run.assert_not_called()
+
+    def test_config_stops_before_recovery(self):
+        with patch.object(lifecycle, "ensure_stopped", side_effect=[ValueError("running"), None]), patch.object(lifecycle.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            lifecycle.stop_for_config(self.var, self.target)
+            self.assertEqual(run.call_args.args[0][1], "stop")
 
     def test_ports(self):
         for bad in ("1", "1023", "65536", "abc", "6;rm", "", "123456"):
