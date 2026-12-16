@@ -59,6 +59,7 @@ func(a *app) verifyStorage(parent context.Context,b backend)M{
   _,_=a.db.Exec("INSERT INTO storage_verification(backend_id,result) VALUES(?,?) ON CONFLICT(backend_id) DO UPDATE SET result=excluded.result",b.ID,string(raw))
   return result
  }
+ if b.Type=="telegram"{allowed,err:=b.telegramPermissions(ctx);checks["deletePermission"]=allowed;if err!=nil{return finish(false,err.Error())};if !allowed{return finish(false,"Telegram bot requires delete messages permission for managed storage")}}
  if b.Mode=="public"&&publicHostConflict(b.PublicURL,a.configuredSite(),a.setting("imageBaseUrl","")){return finish(false,"Public URL conflicts with PicHost hostname")}
  var raw bytes.Buffer
  if e=png.Encode(&raw,image.NewRGBA(image.Rect(0,0,2,2)));e!=nil{return finish(false,"Cannot create test image")}
