@@ -899,13 +899,62 @@ watch(isAuthenticated, async (authed, prev) => {
                 {{ trashDetail.displayName || trashDetail.originalName }}
               </h3>
               <dl class="space-y-2">
-                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '大小' : 'Size' }}</dt><dd>{{ formatFileSize(trashDetail.size) }}</dd></div>
-                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '尺寸' : 'Dimensions' }}</dt><dd>{{ trashDetail.width || '—' }} × {{ trashDetail.height || '—' }}</dd></div>
-                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '格式' : 'Format' }}</dt><dd>{{ trashDetail.contentType }}</dd></div>
-                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '存储' : 'Storage' }}</dt><dd>{{ trashDetail.storage?.name || '—' }}</dd></div>
-                <div class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '上传时间' : 'Uploaded' }}</dt><dd>{{ new Date(trashDetail.uploadedAt).toLocaleString(locale) }}</dd></div>
-                <div v-if="trashDetail.deletedAt" class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '删除时间' : 'Deleted' }}</dt><dd>{{ new Date(trashDetail.deletedAt).toLocaleString(locale) }}</dd></div>
-                <div v-if="trashDetail.purgeAt" class="flex justify-between gap-2"><dt>{{ locale === 'zh-CN' ? '计划清理' : 'Scheduled purge' }}</dt><dd>{{ new Date(trashDetail.purgeAt).toLocaleString(locale) }}</dd></div>
+                <div class="flex justify-between gap-2">
+                  <dt>
+                    {{ locale === 'zh-CN' ? '大小' : 'Size' }}
+                  </dt>
+                  <dd>
+                    {{ formatFileSize(trashDetail.size) }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt>
+                    {{ locale === 'zh-CN' ? '尺寸' : 'Dimensions' }}
+                  </dt>
+                  <dd>
+                    {{ trashDetail.width || '—' }} × {{ trashDetail.height || '—' }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt>
+                    {{ locale === 'zh-CN' ? '格式' : 'Format' }}
+                  </dt>
+                  <dd>
+                    {{ trashDetail.contentType }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt>
+                    {{ locale === 'zh-CN' ? '存储' : 'Storage' }}
+                  </dt>
+                  <dd>
+                    {{ trashDetail.storage?.name || '—' }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt>
+                    {{ locale === 'zh-CN' ? '上传时间' : 'Uploaded' }}
+                  </dt>
+                  <dd>
+                    {{ new Date(trashDetail.uploadedAt).toLocaleString(locale) }}
+                  </dd>
+                </div>
+                <div v-if="trashDetail.deletedAt" class="flex justify-between gap-2">
+                  <dt>
+                    {{ locale === 'zh-CN' ? '删除时间' : 'Deleted' }}
+                  </dt>
+                  <dd>
+                    {{ new Date(trashDetail.deletedAt).toLocaleString(locale) }}
+                  </dd>
+                </div>
+                <div v-if="trashDetail.purgeAt" class="flex justify-between gap-2">
+                  <dt>
+                    {{ locale === 'zh-CN' ? '计划清理' : 'Scheduled purge' }}
+                  </dt>
+                  <dd>
+                    {{ new Date(trashDetail.purgeAt).toLocaleString(locale) }}
+                  </dd>
+                </div>
               </dl>
               <p class="rounded-lg bg-muted p-3 text-xs text-muted">
                 {{ locale === 'zh-CN' ? '仅登录用户可预览，公开直链在恢复前不可用。' : 'Private preview only; public links remain inactive until restored.' }}
