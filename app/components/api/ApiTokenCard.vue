@@ -18,7 +18,7 @@ const displayValue = computed(() => props.configured ? `${props.tokenPrefix || '
 </script>
 
 <template>
-  <section class="border-b border-default">
+  <section class="bg-default">
     <div class="flex items-center gap-2 border-b border-default px-5 py-4 sm:px-6">
       <UIcon
         name="i-lucide-key-round"
@@ -29,7 +29,7 @@ const displayValue = computed(() => props.configured ? `${props.tokenPrefix || '
       </h2>
     </div>
 
-    <div class="space-y-4 p-5 sm:p-6">
+    <div class="space-y-3 p-5 sm:p-6">
       <UAlert
         v-if="!configured && !loading"
         color="info"
@@ -39,18 +39,19 @@ const displayValue = computed(() => props.configured ? `${props.tokenPrefix || '
         :description="t('api.notConfiguredDesc')"
       />
 
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+      <div class="flex flex-col gap-2 xl:flex-row xl:items-stretch">
         <UInput
           :model-value="displayValue"
           readonly
           class="min-w-0 flex-1 font-mono text-xs sm:text-sm"
           :loading="loading"
         />
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <UButton
             size="sm"
             variant="outline"
             color="neutral"
+            icon="i-lucide-eye"
             :label="t('api.showToken')"
             :disabled="!recoverable || loading"
             data-testid="token-reveal-open"
@@ -60,6 +61,7 @@ const displayValue = computed(() => props.configured ? `${props.tokenPrefix || '
             size="sm"
             variant="outline"
             color="neutral"
+            icon="i-lucide-copy"
             :label="t('common.copy')"
             :disabled="!recoverable || loading"
             data-testid="token-copy-open"
