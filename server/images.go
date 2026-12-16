@@ -207,7 +207,7 @@ func (a *app) deleteOneLocked(u *user,key string)(int,string){
   tx,e:=a.db.Begin();if e!=nil{return 500,"DELETE_FAILED"};defer tx.Rollback()
   if _,e=tx.Exec("INSERT INTO pending_remote_deletes(key,backend_id,ref) VALUES(?,?,?)",key,b.ID,ref);e!=nil{return 500,"DELETE_FAILED"}
   if _,e=tx.Exec("DELETE FROM images WHERE key=?",key);e!=nil{return 500,"DELETE_FAILED"};if e=record(tx,i,"delete");e!=nil{return 500,"DELETE_FAILED"};if e=tx.Commit();e!=nil{return 500,"DELETE_FAILED"}
-  if e=b.remove(context.Background(),key,ref);e==nil{_,_=a.db.Exec("DELETE FROM pending_remote_deletes WHERE key=?",key)};return 200,""
+  a.finishRemoteDelete(context.Background(),b,key,ref);return 200,""
  }
  path:=a.imagePath(key);stageName:="delete-"+randomToken(16);trash:=filepath.Join(a.dir,"staging",stageName)
  if e=a.beginLocalJournal(key,"delete",stageName,"");e!=nil{return 500,"DELETE_FAILED"}
@@ -223,10 +223,10 @@ func (a *app) delete(w http.ResponseWriter,r *http.Request){
  var b struct{Key string;Keys []string}
  if r.URL.Query().Get("key")!=""{b.Key=r.URL.Query().Get("key")}else if !readJSON(w,r,&b){return}
  a.storageMu.Lock();defer a.storageMu.Unlock();u=a.require(w,r,true,false,false);if u==nil{return}
- if r.Method=="DELETE"{status,code:=a.removeImageLocked(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true});return}
+ if r.Method=="DELETE"{status,code:=a.removeImageLocked(u,b.Key);if status!=200{fail(w,status,code,"Delete failed");return};jsonOut(w,200,M{"success":true,"remoteDeletePending":a.remoteDeletePending(b.Key)});return}
  if len(b.Keys)==0||len(b.Keys)>100{bad(w,"Invalid batch");return}
- deleted:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.removeImageLocked(u,key);if status==200{deleted=append(deleted,key)}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
- status:=200;if len(deleted)==0&&len(failed)>0{status=400};jsonOut(w,status,M{"success":len(failed)==0,"deleted":deleted,"failed":failed})
+ deleted:=[]string{};pending:=[]string{};failed:=[]M{};for _,key:=range b.Keys{status,code:=a.removeImageLocked(u,key);if status==200{deleted=append(deleted,key);if a.remoteDeletePending(key){pending=append(pending,key)}}else{failed=append(failed,M{"key":key,"error":M{"code":code,"message":"Delete failed"}})}}
+ status:=200;if len(deleted)==0&&len(failed)>0{status=400};jsonOut(w,status,M{"success":len(failed)==0,"deleted":deleted,"failed":failed,"remoteDeletePendingKeys":pending})
 }
 
 func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
