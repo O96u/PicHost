@@ -24,3 +24,7 @@ Runtime and HTTP access logs are written to stderr for Docker and local executio
 | LOG_IMAGE_ACCESS | false | Log successful image and thumbnail requests |
 
 HTTP responses record method, sanitized route, status, duration_ms, bytes and client_ip. Error responses are retained even for quiet routes, unless access logging or their severity is disabled. Legacy dotted paths are categorized conservatively and enabled by either static or image logging. Forwarded client IPs are accepted only through configured TRUSTED_PROXY_CIDRS. Query strings, arbitrary path segments, request bodies and headers are excluded. Configure Docker log rotation separately in the deployment environment. Startup errors and application diagnostics remain independent of access logging.
+
+## Offline administrator recovery
+
+Stop the service and back up the data first. `pichost reset-admin DATA_DIRECTORY` reads JSON from stdin with `username` (existing admin, optional only for a single administrator), `newUsername` (optional) and `password` (required). It never creates a database or user, preserves the user ID and revokes sessions and API tokens. The fnOS configuration wizard invokes this command locally; no public HTTP recovery endpoint exists.

@@ -73,6 +73,25 @@ test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
 curl -fsS http://127.0.0.1:16893/api/health
 assert_ipv4_only 16893
 "$cmd/main" stop
+# Recover using the real packaged binary; preserve the configured port and data.
+if wizard_recovery_action=admin wizard_recovery_password=recovery-ci-password wizard_recovery_password_confirm=recovery-ci-password "$cmd/config_callback"; then
+  echo "Unconfirmed recovery must fail"; exit 1
+fi
+wizard_recovery_action=admin wizard_recovery_confirm=yes wizard_recovery_new_username=recovered wizard_recovery_password=recovery-ci-password wizard_recovery_password_confirm=recovery-ci-password wizard_admin_port=6892 "$cmd/config_callback"
+test "$(cat "$TRIM_PKGETC/pichost.port")" = 16893
+python3 - "$TRIM_PKGVAR/data/current/pichost-v2.db" <<'PY'
+import sqlite3,sys
+with sqlite3.connect(sys.argv[1]) as db:
+    assert db.execute("SELECT id,username,role FROM users").fetchall()==[(1,"recovered","admin")]
+    assert db.execute("SELECT value FROM settings WHERE key='allow_registration'").fetchone()==("true",)
+PY
+wizard_recovery_action=login wizard_recovery_confirm=yes "$cmd/config_callback"
+wizard_recovery_action=domains wizard_recovery_confirm=yes "$cmd/config_callback"
+test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel
+"$cmd/main" start
+curl -fsS http://127.0.0.1:16893/api/health
+assert_ipv4_only 16893
+"$cmd/main" stop
 wizard_delete_data=no "$cmd/uninstall_init"
 "$cmd/uninstall_callback"
 test "$(cat "$TRIM_PKGVAR/data/current/test-retained")" = sentinel

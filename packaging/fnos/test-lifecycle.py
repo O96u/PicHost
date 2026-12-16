@@ -64,6 +64,40 @@ class LifecycleTests(unittest.TestCase):
                 lifecycle.initialize_admin(self.var, self.target)
             run.assert_not_called()
 
+    def test_recovery_requires_confirmation_and_keeps_port(self):
+        (self.data/"pichost-v2.db").write_text("existing")
+        with patch.dict(os.environ, {"TRIM_APPNAME": "pichost"}, clear=True), patch.object(lifecycle.subprocess, "run") as run:
+            self.assertFalse(lifecycle.recover_access(self.var, self.target))
+            run.assert_not_called()
+        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_action": "admin",
+               "wizard_recovery_password": "new-password", "wizard_recovery_password_confirm": "new-password"}
+        with patch.dict(os.environ, env, clear=True), patch.object(lifecycle.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                lifecycle.recover_access(self.var, self.target)
+            run.assert_not_called()
+            os.environ["wizard_recovery_confirm"] = "yes"
+            run.return_value.returncode = 0
+            self.assertTrue(lifecycle.recover_access(self.var, self.target))
+            self.assertEqual(run.call_args.args[0][1], "reset-admin")
+            self.assertEqual(json.loads(run.call_args.kwargs["input"])["password"], "new-password")
+            self.assertNotIn("wizard_recovery_password", run.call_args.kwargs["env"])
+            self.assertFalse((self.etc/"pichost.port").exists())
+            os.environ["wizard_recovery_password_confirm"] = "wrong"
+            with self.assertRaises(ValueError):
+                lifecycle.recover_access(self.var, self.target)
+            self.assertEqual(run.call_count, 1)
+
+    def test_recovery_blocks_running_and_missing_database(self):
+        env = {"TRIM_APPNAME": "pichost", "wizard_recovery_action": "login", "wizard_recovery_confirm": "yes"}
+        with patch.dict(os.environ, env, clear=True), patch.object(lifecycle.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                lifecycle.recover_access(self.var, self.target)
+            (self.data/"pichost-v2.db").write_text("existing")
+            (self.var/"pichost.pid").write_text(str(os.getpid()))
+            with self.assertRaises(ValueError):
+                lifecycle.recover_access(self.var, self.target)
+            run.assert_not_called()
+
     def test_ports(self):
         for bad in ("1", "1023", "65536", "abc", "6;rm", "", "123456"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):

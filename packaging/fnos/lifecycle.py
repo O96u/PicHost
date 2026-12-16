@@ -189,6 +189,45 @@ def initialize_admin(var, target):
         raise ValueError("管理员初始化失败，请检查账号、密码和应用目录权限；已有数据不会被覆盖")
 
 
+def recover_access(var, target):
+    action = os.environ.get("wizard_recovery_action", "none")
+    if action not in ("none", "admin", "login", "domains"):
+        raise ValueError("未知恢复操作")
+    if action == "none":
+        return False
+    if os.environ.get("wizard_recovery_confirm", "no") != "yes":
+        raise ValueError("请明确确认恢复操作")
+    if os.environ.get("TRIM_APPNAME") != APP:
+        raise ValueError("应用包名不匹配")
+    ensure_stopped(var, target)
+    data = data_directory(var)
+    db = data / "pichost-v2.db"
+    if db.is_symlink() or not db.is_file():
+        raise ValueError("未找到现有数据库，拒绝初始化或覆盖")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("wizard_")}
+    commands = {"admin": "reset-admin", "login": "reset-login-verification", "domains": "clear-domains"}
+    payload = ""
+    if action == "admin":
+        username = os.environ.get("wizard_recovery_current_username", "").strip()
+        new_username = os.environ.get("wizard_recovery_new_username", "").strip()
+        password = os.environ.get("wizard_recovery_password", "")
+        confirm = os.environ.get("wizard_recovery_password_confirm", "")
+        if password != confirm or not 8 <= len(password.encode("utf-8")) <= 256:
+            raise ValueError("新密码必须为 8–256 字节且两次输入一致")
+        for name in (username, new_username):
+            if name and not re.fullmatch(r"[a-zA-Z0-9_]{3,32}", name):
+                raise ValueError("管理员账号必须为 3–32 位字母、数字或下划线")
+        payload = json.dumps({"username": username, "newUsername": new_username,
+                              "password": password}, ensure_ascii=False)
+    result = subprocess.run([str(target / "bin" / APP), commands[action], str(data)],
+                            input=payload, text=True, env=env, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=120)
+    if result.returncode:
+        raise ValueError("恢复失败：请确认原管理员账号、用户名是否重复及数据库权限；未执行端口修改")
+    print("PicHost 恢复成功；原端口保留，请重新启动应用。")
+    return True
+
+
 def private_root(raw, app_root, kind, storage, allow_test=False):
     expected = app_root / kind
     actual = raw.resolve(strict=True)
@@ -305,6 +344,8 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if action == "uninstall":
             purge(var, etc, target)
+        elif action == "config" and recover_access(var, target):
+            pass  # Recovery is deliberately separate from port changes.
         elif action in ("install", "config", "upgrade"):
             migrated = False
             if action in ("install", "upgrade"):
