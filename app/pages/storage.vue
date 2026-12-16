@@ -394,6 +394,8 @@ watch([isAuthenticated, isAdmin], async ([authed, admin]) => {
             />
           </div>
 
+          <RemoteCleanupTasks />
+
           <StorageBackupPanel
             v-if="!storageData.envOverride"
             ref="backupPanelRef"
