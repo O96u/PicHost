@@ -532,6 +532,23 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
+          # Reissue the withdrawn v2.0.2 only after all release gates pass.
+          if [[ "$TAG" == v2.0.2 && "$GITHUB_REF_TYPE" == branch && "$GITHUB_REF" == refs/heads/v2 ]]; then
+            test "$(cat .github/release-stable.txt)" = "$TAG"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null || true)
+            if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+              test "$existing" = "cd953b73025e2f0d03048c6affbf2b3a14f8f388" || { echo "::error::Unexpected existing tag target"; exit 1; }
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            elif [[ -z "$existing" ]]; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+            fi
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" public-release/* --clobber
+              gh release edit "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false --latest=true
+              exit 0
+            fi
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::Release already exists; refusing overwrite"; exit 1; fi
           if [[ "$GITHUB_REF_TYPE" == branch ]]; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
