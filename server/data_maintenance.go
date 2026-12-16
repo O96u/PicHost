@@ -9,6 +9,7 @@ import (
  "encoding/json"
  "errors"
  "io"
+ "log/slog"
  "net/http"
  "os"
  "path/filepath"
@@ -139,7 +140,7 @@ func(a *app) copyBackupToS3(ctx context.Context,id,name,backendID string)error{
 }
 
 func(a *app) retryRemoteDeletes(ctx context.Context,limit int)(int,int,error){
- rows,e:=a.db.QueryContext(ctx,"SELECT key,backend_id,ref FROM pending_remote_deletes ORDER BY rowid LIMIT ?",limit);if e!=nil{return 0,0,e}
+ rows,e:=a.db.QueryContext(ctx,"SELECT p.key,p.backend_id,p.ref FROM pending_remote_deletes p LEFT JOIN remote_delete_status s ON s.key=p.key WHERE COALESCE(s.blocked,0)=0 AND COALESCE(s.next_at,0)<=unixepoch() ORDER BY p.rowid LIMIT ?",limit);if e!=nil{return 0,0,e}
  type item struct{key,id,ref string};items:=[]item{}
  for rows.Next(){var v item;if e=rows.Scan(&v.key,&v.id,&v.ref);e!=nil{rows.Close();return 0,0,e};items=append(items,v)};e=rows.Err();rows.Close();if e!=nil{return 0,0,e}
  count:=0;for _,v:=range items{
@@ -148,9 +149,39 @@ func(a *app) retryRemoteDeletes(ctx context.Context,limit int)(int,int,error){
   if current==v.id{continue}
   b,e:=a.backend(v.id);if e!=nil||b.Type=="local"{continue}
   if current!=""{c,e:=a.backend(current);if e!=nil||sameStorageLocation(b,c){continue}}
-  if e=b.remove(ctx,v.key,v.ref);e==nil{if _,e=a.db.Exec("DELETE FROM pending_remote_deletes WHERE key=? AND backend_id=?",v.key,v.id);e==nil{count++}}
+  if a.finishRemoteDelete(ctx,b,v.key,v.ref){count++}
  };return count,len(items),nil
 }
+// finishRemoteDelete records retry metadata without persisting provider secrets or raw responses.
+func(a *app) finishRemoteDelete(ctx context.Context,b backend,key,ref string)bool{
+ err:=b.remove(ctx,key,ref)
+ if err==nil{
+  if _,err=a.db.Exec("DELETE FROM pending_remote_deletes WHERE key=? AND backend_id=?",key,b.ID);err==nil{
+   slog.Info("remote delete completed","backend",b.ID,"type",b.Type,"key",key);return true
+  }
+  slog.Error("remote delete queue update failed","backend",b.ID,"key",key);return false
+ }
+ reason:="remote storage request failed";blocked:=false
+ var tg *telegramDeleteError
+ if errors.As(err,&tg){reason=tg.reason;blocked=tg.permanent}
+ // Retry with exponential backoff capped at one day. Permanent failures stay
+ // visible in the queue and require operator intervention.
+ var attempts int
+ _=a.db.QueryRow("SELECT attempts FROM remote_delete_status WHERE key=?",key).Scan(&attempts)
+ attempts=min(attempts+1,30)
+ delay:=min(time.Duration(1<<min(attempts-1,8))*5*time.Minute,24*time.Hour)
+ if _,e:=a.db.Exec("INSERT INTO remote_delete_status(key,attempts,next_at,blocked,reason) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET attempts=excluded.attempts,next_at=excluded.next_at,blocked=excluded.blocked,reason=excluded.reason",key,attempts,time.Now().Add(delay).Unix(),blocked,reason);e!=nil{
+  slog.Error("remote delete status update failed","backend",b.ID,"key",key)
+ }
+ slog.Warn("remote delete pending","backend",b.ID,"type",b.Type,"key",key,"reason",reason,"blocked",blocked,"attempts",attempts)
+ return false
+}
+func(a *app) remoteDeletePending(key string)bool{
+ var n int
+ if e:=a.db.QueryRow("SELECT COUNT(*) FROM pending_remote_deletes WHERE key=?",key).Scan(&n);e!=nil{return true}
+ return n>0
+}
+
 func sameStorageLocation(a,b backend)bool{
  if a.Type!=b.Type{return false}
  switch a.Type{case "local":return true;case "s3":return strings.EqualFold(strings.TrimRight(a.Config.Endpoint,"/"),strings.TrimRight(b.Config.Endpoint,"/"))&&a.Config.Bucket==b.Config.Bucket&&a.objectKey("test")==b.objectKey("test");case "telegram":return a.Config.ChatID==b.Config.ChatID&&a.Secret.BotToken==b.Secret.BotToken};return false
