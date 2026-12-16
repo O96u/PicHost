@@ -22,12 +22,24 @@ func resetAdminCommand(args []string) error {
 }
 
 func resetAdmin(dir string, input io.Reader) error {
+	return recoverAdministrator(dir,input,false)
+}
+
+func resetFnosAdminCommand(args []string) error {
+	if len(args)!=2 || args[1]=="" { return errors.New("Usage: pichost reset-fnos-admin DATA_DIRECTORY (stop service first)") }
+	return recoverAdministrator(args[1],nil,true)
+}
+
+func recoverAdministrator(dir string, input io.Reader, fnos bool) error {
 	var b struct {
 		Username string
 		NewUsername string
 		Password string
 	}
-	d := json.NewDecoder(io.LimitReader(input, 8193))
+	if fnos {
+		b.Password = fnosRecoveryPassword
+	} else {
+		d := json.NewDecoder(io.LimitReader(input, 8193))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&b); err != nil {
 		return errors.New("Invalid administrator recovery input")
@@ -39,6 +51,7 @@ func resetAdmin(dir string, input io.Reader) error {
 	b.NewUsername = strings.TrimSpace(b.NewUsername)
 	if !validPassword(b.Password) || (b.NewUsername != "" && !usernamePattern.MatchString(b.NewUsername)) {
 		return errors.New("Invalid new administrator credentials")
+	}
 	}
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -62,6 +75,7 @@ func resetAdmin(dir string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
+	if fnos { hash = fnosRecoveryHash(hash) }
 	u := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(dir, "pichost-v2.db")), RawQuery: "mode=rw"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
@@ -79,7 +93,9 @@ func resetAdmin(dir string, input io.Reader) error {
 	defer tx.Rollback()
 	var id int64
 	var name string
-	if b.Username == "" {
+	if fnos {
+		err = tx.QueryRow("SELECT id,username FROM users WHERE id=1 AND role='admin'").Scan(&id,&name)
+	} else if b.Username == "" {
 		var count int
 		if err = tx.QueryRow("SELECT COUNT(*) FROM users WHERE role='admin'").Scan(&count); err != nil {
 			return err

@@ -172,6 +172,7 @@ func restoreSite(ctx context.Context,path,target,password string)error{
  return os.Rename(temp,target)
 }
 func offlineCommand(args []string)error{
+ if len(args)>0&&args[0]=="reset-fnos-admin"{return resetFnosAdminCommand(args)}
  if len(args)>0&&args[0]=="reset-admin"{return resetAdminCommand(args)}
  if len(args)>0&&args[0]=="reset-login-verification"{if len(args)>2{return errors.New("Usage: pichost reset-login-verification [DATA_DIRECTORY]")};dir:=os.Getenv("DATA_DIR");if dir==""{dir="./data"};if len(args)==2{dir=args[1]};return recoverConfig(dir,true)}
  if len(args)>0&&args[0]=="clear-domains"{return clearDomainsCommand(args)}

@@ -78,7 +78,8 @@
     "errors": {
       "invalidUsername": "Username must be 3–32 letters, numbers, or underscores",
       "invalidPassword": "Password must be at least 8 characters"
-    }
+    },
+    "recoveryRequired": "Set a new password of at least 8 characters and complete verification again to finish recovery."
   },
   "domainSeparationConfirm": {
     "title": "Save dual-domain settings?",

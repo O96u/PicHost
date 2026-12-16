@@ -78,7 +78,8 @@
     "errors": {
       "invalidUsername": "用户名需为 3–32 位字母、数字或下划线",
       "invalidPassword": "密码至少 8 位"
-    }
+    },
+    "recoveryRequired": "恢复密码仅用于本次找回账号，请立即设置至少 8 位的新密码并重新完成验证。"
   },
   "domainSeparationConfirm": {
     "title": "确认保存双域名配置？",

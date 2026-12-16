@@ -11,6 +11,9 @@ const { branding } = useSiteBranding()
 
 const username = ref('')
 const password = ref('')
+const recoveryRequired = ref(false)
+const recoveryPassword = ref('')
+const recoveryConfirm = ref('')
 const loading = ref(false)
 const verificationRef = ref<{ reset: () => Promise<void> } | null>(null)
 const verificationPayload = ref<LoginVerificationPayload | null>(null)
@@ -24,6 +27,9 @@ const loginVerification = computed(() =>
 const canSubmit = computed(() =>
   (loginVerification.value.method === 'none' || verificationPayload.value?.method === loginVerification.value.method)
   && Boolean(username.value && password.value)
+  && (!recoveryRequired.value || (new TextEncoder().encode(recoveryPassword.value).length >= 8
+    && new TextEncoder().encode(recoveryPassword.value).length <= 256
+    && recoveryPassword.value === recoveryConfirm.value))
 )
 
 function onVerificationVerified(payload: LoginVerificationPayload) {
@@ -56,13 +62,24 @@ async function submit() {
   loading.value = true
 
   try {
-    const result = await login({ username: username.value.trim(), password: password.value }, verification)
+    const result = await login({
+      username: username.value.trim(),
+      password: password.value,
+      ...(recoveryRequired.value ? { newPassword: recoveryPassword.value } : {})
+    }, verification)
 
     if (result.ok) {
       username.value = ''
       password.value = ''
+      recoveryRequired.value = false
+      recoveryPassword.value = ''
+      recoveryConfirm.value = ''
       await resetVerification()
       toast.add({ title: t('auth.loginSuccess'), color: 'success' })
+    } else if (result.recoveryRequired) {
+      recoveryRequired.value = true
+      await resetVerification()
+      toast.add({ title: t('auth.recoveryRequired'), color: 'warning' })
     } else {
       await resetVerification()
       toast.add({
@@ -149,6 +166,33 @@ async function submit() {
             :placeholder="t('auth.password')"
             autocomplete="current-password"
             @keyup.enter="submit"
+          />
+        </div>
+
+        <div
+          v-if="recoveryRequired"
+          class="space-y-3"
+        >
+          <p class="text-sm text-muted">
+            {{ t('auth.recoveryRequired') }}
+          </p>
+          <label for="recovery-new-password" class="block text-sm font-medium">{{ t('password.new') }}</label>
+          <PasswordInput
+            id="recovery-new-password"
+            v-model="recoveryPassword"
+            autocomplete="new-password"
+          />
+          <label for="recovery-confirm-password" class="block text-sm font-medium">{{ t('password.confirmNew') }}</label>
+          <PasswordInput
+            id="recovery-confirm-password"
+            v-model="recoveryConfirm"
+            autocomplete="new-password"
+          />
+          <UButton
+            :label="t('common.cancel')"
+            variant="ghost"
+            color="neutral"
+            @click="recoveryRequired = false; recoveryPassword = ''; recoveryConfirm = ''"
           />
         </div>
 

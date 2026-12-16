@@ -184,9 +184,9 @@ export function useAuth() {
   }
 
   async function login(
-    credentials: { username: string, password: string },
+    credentials: { username: string, password: string, newPassword?: string },
     verification: LoginVerificationPayload
-  ): Promise<{ ok: boolean, error?: string }> {
+  ): Promise<{ ok: boolean, error?: string, recoveryRequired?: boolean }> {
     try {
       const result = await $fetch<{
         success: boolean
@@ -205,6 +205,10 @@ export function useAuth() {
       await fetchStatus()
       return { ok: true }
     } catch (error: unknown) {
+      const data = (error as { data?: { error?: { code?: string } } })?.data
+      if (data?.error?.code === 'RECOVERY_PASSWORD_CHANGE_REQUIRED') {
+        return { ok: false, recoveryRequired: true }
+      }
       return {
         ok: false,
         error: authErrorMessage(error, t('auth.loginFailed'))
