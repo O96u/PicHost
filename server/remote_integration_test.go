@@ -114,7 +114,9 @@ func TestTelegramProtocol(t *testing.T){
   case strings.HasSuffix(r.URL.Path,"/getMe"),strings.HasSuffix(r.URL.Path,"/getChat"):
   case strings.HasSuffix(r.URL.Path,"/sendDocument"):
    reader,e:=r.MultipartReader();if e!=nil{t.Fatal(e)}
-   for{part,e:=reader.NextPart();if e==io.EOF{break};if e!=nil{t.Fatal(e)};contents,e:=io.ReadAll(part);part.Close();if e!=nil{t.Fatal(e)};if part.FormName()=="document"{stored=contents}}
+   forceDocument:=false
+   for{part,e:=reader.NextPart();if e==io.EOF{break};if e!=nil{t.Fatal(e)};contents,e:=io.ReadAll(part);part.Close();if e!=nil{t.Fatal(e)};if part.FormName()=="document"{stored=contents};if part.FormName()=="disable_content_type_detection"{forceDocument=string(contents)=="true"}}
+   if !forceDocument{t.Error("Telegram upload must disable automatic content type detection")}
    value=M{"ok":true,"result":M{"message_id":42,"document":M{"file_id":"fixture-file"}}}
   case strings.HasSuffix(r.URL.Path,"/getFile"):
    value=M{"ok":true,"result":M{"file_path":"documents/test.png"}}
@@ -132,4 +134,26 @@ func TestTelegramProtocol(t *testing.T){
  ref,e:=b.telegramPut(ctx,"images/2026/01/test.png",f);if e!=nil{t.Fatal(e)}
  in,e:=b.telegramOpen(ctx,ref);if e!=nil{t.Fatal(e)};data,e:=io.ReadAll(in);in.Close();if e!=nil||!bytes.Equal(data,raw){t.Fatal("Telegram bytes mismatch")}
  if e=b.telegramRemove(ctx,ref);e!=nil||!deleted{t.Fatal("Telegram delete failed")}
+}
+
+func TestTelegramUnexpectedMediaCleanup(t *testing.T){
+ a,e:=newApp(t.TempDir());if e!=nil{t.Fatal(e)};defer a.db.Close()
+ raw:=fixturePNG(t,color.White);f,e:=a.stage(bytes.NewReader(raw),"test.png");if e!=nil{t.Fatal(e)};defer os.Remove(f.path)
+ previous:=remoteHTTP;defer func(){remoteHTTP=previous}()
+ uploads,deletes:=0,0
+ remoteHTTP=&http.Client{Transport:testTransport(func(r *http.Request)(*http.Response,error){
+  var result any
+  switch {
+  case strings.HasSuffix(r.URL.Path,"/sendDocument"):
+   uploads++;_,_=io.Copy(io.Discard,r.Body)
+   result=M{"message_id":42,"sticker":M{"file_id":"unexpected"}}
+  case strings.HasSuffix(r.URL.Path,"/deleteMessage"):
+   deletes++;var payload struct{MessageID int64 `json:"message_id"`};if e:=json.NewDecoder(r.Body).Decode(&payload);e!=nil||payload.MessageID!=42{t.Error("incorrect cleanup message ID")};result=true
+  default:t.Fatal("unexpected Telegram operation")
+  }
+  data,_:=json.Marshal(M{"ok":true,"result":result});return &http.Response{StatusCode:200,Header:make(http.Header),Body:io.NopCloser(bytes.NewReader(data)),Request:r},nil
+ })}
+ b:=backend{Type:"telegram",Config:backendConfig{ChatID:"test"},Secret:backendSecrets{BotToken:"fixture-token"}}
+ ref,e:=b.telegramPut(context.Background(),"images/2026/01/test.png",f)
+ if e==nil||ref!=""||uploads!=1||deletes!=1{t.Fatalf("expected one rejected upload and cleanup; uploads=%d deletes=%d error=%v",uploads,deletes,e)}
 }
