@@ -3,14 +3,9 @@ on:
   push:
     branches: [v2]
     paths:
-      - 'server/**'
-      - 'Dockerfile'
-      - 'package.json'
       - '.github/release-preview.txt'
       - '.github/release-stable.txt'
-      - 'packaging/fnos/**'
-      - 'packaging/testing/**'
-      - '.github/workflows/legacy-upgrade.yml'
+    tags: ['v2.*']
   workflow_dispatch:
 permissions:
   contents: read

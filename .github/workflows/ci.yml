@@ -3,6 +3,9 @@ name: ci
 on:
   push:
     branches: [v2]
+    paths:
+      - '.github/release-preview.txt'
+      - '.github/release-stable.txt'
     tags: ['v2.*']
   workflow_dispatch:
 permissions:

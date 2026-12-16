@@ -3,11 +3,9 @@ on:
   push:
     branches: [v2]
     paths:
-      - 'packaging/testing/**'
-      - 'package.json'
       - '.github/release-preview.txt'
       - '.github/release-stable.txt'
-      - '.github/workflows/backup-restore.yml'
+    tags: ['v2.*']
   workflow_dispatch:
     inputs:
       images:

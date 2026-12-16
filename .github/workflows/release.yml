@@ -19,11 +19,11 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
-  actions: read
+  actions: write
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     env:
@@ -34,6 +34,17 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Start validation for manual release request
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/v2
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2" --jq .object.sha)" = "$GITHUB_SHA"
+          for workflow in ci.yml acceptance.yml backup-restore.yml legacy-upgrade.yml; do
+            gh workflow run "$workflow" --ref v2
+          done
       - name: Require successful acceptance on exact commit
         id: acceptance
         env:
@@ -41,11 +52,11 @@ jobs:
           PUBLISH_PREVIEW: ${{ inputs.publish_preview || (github.event_name == 'push' && github.ref == 'refs/heads/v2') }}
         run: |
           set -euo pipefail
-          required='["ci","v2 acceptance"]'
+          required='["ci","v2 acceptance","Backup and restore validation","Legacy upgrade validation"]'
           if [[ "$GITHUB_REF_TYPE" == tag || "$PUBLISH_PREVIEW" == true ]]; then
             required='["ci","v2 acceptance","Backup and restore validation","Legacy upgrade validation"]'
           fi
-          for attempt in $(seq 1 120); do
+          for attempt in $(seq 1 480); do
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/acceptance.json"
             if jq -es --argjson required "$required" '([.[].workflow_runs[] | select(.conclusion == "success") | .name] | contains($required))' "$RUNNER_TEMP/acceptance.json"; then
               run_id=$(jq -ers --arg sha "$GITHUB_SHA" '[.[].workflow_runs[] | select(.name == "v2 acceptance" and .path == ".github/workflows/acceptance.yml" and .head_sha == $sha and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.id) | last | .id // empty' "$RUNNER_TEMP/acceptance.json")
