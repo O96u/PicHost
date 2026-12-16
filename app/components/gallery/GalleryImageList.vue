@@ -183,6 +183,8 @@ const metaBadgeClass = 'inline-flex max-w-full items-center gap-1 rounded-md bor
                     :src="image.thumbnailUrl || image.url"
                     :fallback="image.url"
                     :alt="image.displayName || image.originalName"
+                    previewable
+                    @preview="emit('preview', image)"
                   />
                 </div>
                 <p
