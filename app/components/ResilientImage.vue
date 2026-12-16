@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const props = withDefaults(defineProps<{ src: string, fallback?: string, alt: string, contain?: boolean, lazy?: boolean }>(), { fallback: '', contain: false, lazy: true })
+const props = withDefaults(defineProps<{ src: string, fallback?: string, alt: string, contain?: boolean, lazy?: boolean, previewable?: boolean }>(), { fallback: '', contain: false, lazy: true })
+const emit = defineEmits<{ preview: [] }>()
 const { locale } = useI18n()
 const attempt = ref(0)
 const failed = ref(false)
@@ -29,7 +30,12 @@ function retry() {
       :src="source"
       :alt="alt"
       :loading="lazy ? 'lazy' : 'eager'"
-      :class="contain ? 'size-full object-contain' : 'size-full object-cover'"
+      :class="[contain ? 'size-full object-contain' : 'size-full object-cover', previewable ? 'cursor-zoom-in' : '']"
+      :role="previewable ? 'button' : undefined"
+      :tabindex="previewable ? 0 : undefined"
+      @click="previewable && emit('preview')"
+      @keydown.enter="previewable && emit('preview')"
+      @keydown.space.prevent="previewable && emit('preview')"
       @error="onError"
     >
     <button
