@@ -9,8 +9,8 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <section class="p-5 sm:p-6">
-    <h2 class="text-base font-semibold">
+  <section class="space-y-1 p-5 sm:p-6">
+    <h2 class="text-lg font-semibold tracking-tight text-highlighted">
       {{ t(endpoint.titleKey) }}
     </h2>
 
@@ -19,7 +19,7 @@ const { t } = useI18n()
         :method="endpoint.method"
         size="sm"
       />
-      <code class="rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-sm font-medium text-primary">
+      <code class="min-w-0 break-all rounded-md border border-default bg-elevated px-2.5 py-1 font-mono text-sm font-medium text-highlighted">
         {{ endpoint.path }}
       </code>
     </div>
@@ -32,13 +32,13 @@ const { t } = useI18n()
       v-if="endpoint.params.length"
       class="mt-5 overflow-hidden rounded-xl border border-default"
     >
-      <div class="border-b border-default bg-muted/20 px-4 py-2.5">
+      <div class="border-b border-default bg-muted/20 px-3 py-3">
         <h3 class="text-sm font-medium">
           {{ t('api.requestParams') }}
         </h3>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[36rem] table-fixed text-left text-sm">
+        <table class="w-full min-w-[32rem] table-fixed text-left text-sm">
           <colgroup>
             <col class="w-[5.5rem]">
             <col class="w-[3.5rem]">
@@ -47,20 +47,20 @@ const { t } = useI18n()
             <col>
           </colgroup>
           <thead>
-            <tr class="border-b border-default text-xs text-muted">
-              <th class="px-4 py-2.5 font-medium">
+            <tr class="border-b border-default bg-elevated/50 text-xs text-muted">
+              <th class="px-3 py-3 font-medium">
                 {{ t('api.paramName') }}
               </th>
-              <th class="whitespace-nowrap px-4 py-2.5 font-medium">
+              <th class="whitespace-nowrap px-3 py-3 font-medium">
                 {{ t('api.paramType') }}
               </th>
-              <th class="whitespace-nowrap px-4 py-2.5 font-medium">
+              <th class="whitespace-nowrap px-3 py-3 font-medium">
                 {{ t('api.paramLocation') }}
               </th>
-              <th class="whitespace-nowrap px-4 py-2.5 font-medium">
+              <th class="whitespace-nowrap px-3 py-3 font-medium">
                 {{ t('api.paramRequired') }}
               </th>
-              <th class="px-4 py-2.5 font-medium">
+              <th class="px-3 py-3 font-medium">
                 {{ t('api.paramDescription') }}
               </th>
             </tr>
@@ -69,22 +69,22 @@ const { t } = useI18n()
             <tr
               v-for="param in endpoint.params"
               :key="param.name"
-              class="border-b border-default last:border-b-0"
+              class="border-b border-default transition-colors last:border-b-0 hover:bg-elevated/50"
             >
-              <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs">
+              <td class="whitespace-nowrap px-3 py-3 font-mono text-xs">
                 {{ param.name }}
                 <span
                   v-if="param.required"
                   class="text-error"
                 >*</span>
               </td>
-              <td class="whitespace-nowrap px-4 py-2.5 text-muted">
+              <td class="whitespace-nowrap px-3 py-3 text-muted">
                 {{ param.type }}
               </td>
-              <td class="whitespace-nowrap px-4 py-2.5 text-muted">
+              <td class="whitespace-nowrap px-3 py-3 text-muted">
                 {{ param.location }}
               </td>
-              <td class="whitespace-nowrap px-4 py-2.5">
+              <td class="whitespace-nowrap px-3 py-3">
                 <UBadge
                   :color="param.required ? 'primary' : 'neutral'"
                   variant="subtle"
@@ -93,7 +93,7 @@ const { t } = useI18n()
                   {{ param.required ? t('api.required') : t('api.optional') }}
                 </UBadge>
               </td>
-              <td class="px-4 py-2.5 leading-relaxed text-muted break-words">
+              <td class="px-3 py-3 leading-relaxed text-muted break-words">
                 {{ t(param.descriptionKey) }}
               </td>
             </tr>
