@@ -178,19 +178,13 @@ const metaBadgeClass = 'inline-flex max-w-full items-center gap-1 rounded-md bor
             </td>
             <td class="px-3 py-2.5">
               <div class="flex min-w-0 items-center gap-3">
-                <button
-                  type="button"
-                  class="relative size-12 shrink-0 overflow-hidden rounded-md border border-default bg-muted"
-                  :aria-label="t('image.openPreview')"
-                  @click="emit('preview', image)"
-                >
-                  <img
+                <div class="relative size-12 shrink-0 overflow-hidden rounded-md border border-default bg-muted">
+                  <ResilientImage
                     :src="image.thumbnailUrl || image.url"
+                    :fallback="image.url"
                     :alt="image.displayName || image.originalName"
-                    loading="lazy"
-                    class="size-full object-cover"
-                  >
-                </button>
+                  />
+                </div>
                 <p
                   class="min-w-0 flex-1 truncate text-highlighted"
                   :title="image.displayName || image.originalName"
