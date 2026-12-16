@@ -157,3 +157,53 @@ func TestTelegramUnexpectedMediaCleanup(t *testing.T){
  ref,e:=b.telegramPut(context.Background(),"images/2026/01/test.png",f)
  if e==nil||ref!=""||uploads!=1||deletes!=1{t.Fatalf("expected one rejected upload and cleanup; uploads=%d deletes=%d error=%v",uploads,deletes,e)}
 }
+
+func TestTelegramPermissions(t *testing.T){
+ previous:=remoteHTTP;defer func(){remoteHTTP=previous}()
+ for _,tc:=range []struct{name,kind,status string;post,del,allowed,fail bool}{
+  {"channel-admin","channel","administrator",true,true,true,false},
+  {"channel-no-delete","channel","administrator",true,false,false,false},
+  {"channel-no-post","channel","administrator",false,true,false,true},
+  {"channel-member","channel","member",false,false,false,true},
+  {"group-admin","supergroup","administrator",false,true,true,false},
+  {"group-left","group","left",false,false,false,true},
+  {"private","private","",false,false,true,false},
+ }{t.Run(tc.name,func(t *testing.T){
+  remoteHTTP=&http.Client{Transport:testTransport(func(r *http.Request)(*http.Response,error){
+   var value any
+   switch{
+   case strings.HasSuffix(r.URL.Path,"/getMe"):value=M{"id":123}
+   case strings.HasSuffix(r.URL.Path,"/getChat"):value=M{"type":tc.kind}
+   case strings.HasSuffix(r.URL.Path,"/getChatMember"):
+    value=M{"status":tc.status,"can_post_messages":tc.post,"can_delete_messages":tc.del}
+   default:t.Fatal("unexpected Telegram permission operation")
+   }
+   raw,_:=json.Marshal(M{"ok":true,"result":value})
+   return &http.Response{StatusCode:200,Header:make(http.Header),Body:io.NopCloser(bytes.NewReader(raw)),Request:r},nil
+  })}
+  b:=backend{Type:"telegram",Config:backendConfig{ChatID:"test"},Secret:backendSecrets{BotToken:"fixture-token"}}
+  allowed,e:=b.telegramPermissions(context.Background())
+  if allowed!=tc.allowed||(e!=nil)!=tc.fail{t.Fatalf("permission check: allowed=%v error=%v",allowed,e)}
+ })}
+}
+
+func TestTelegramDeleteResponses(t *testing.T){
+ previous:=remoteHTTP;defer func(){remoteHTTP=previous}()
+ for _,tc:=range []struct{name,body string;status int;success,blocked bool}{
+  {"success",`{"ok":true,"result":true}`,200,true,false},
+  {"false-result",`{"ok":true,"result":false}`,200,false,false},
+  {"already-absent",`{"ok":false,"error_code":400,"description":"Bad Request: message to delete not found"}`,400,true,false},
+  {"time-limit",`{"ok":false,"error_code":400,"description":"Bad Request: message can't be deleted"}`,400,false,true},
+  {"permission",`{"ok":false,"error_code":403,"description":"Forbidden"}`,403,false,false},
+  {"rate-limit",`{"ok":false,"error_code":429,"description":"Too Many Requests"}`,429,false,false},
+ }{t.Run(tc.name,func(t *testing.T){
+  remoteHTTP=&http.Client{Transport:testTransport(func(r *http.Request)(*http.Response,error){
+   if !strings.HasSuffix(r.URL.Path,"/deleteMessage"){t.Fatal("unexpected operation")}
+   return &http.Response{StatusCode:tc.status,Header:make(http.Header),Body:io.NopCloser(strings.NewReader(tc.body)),Request:r},nil
+  })}
+  b:=backend{Type:"telegram",Config:backendConfig{ChatID:"test"},Secret:backendSecrets{BotToken:"fixture-token"}}
+  e:=b.telegramRemove(context.Background(),`{"file_id":"fixture","message_id":42}`)
+  blocked:=false;if detail,ok:=e.(*telegramDeleteError);ok{blocked=detail.permanent}
+  if (e==nil)!=tc.success||blocked!=tc.blocked{t.Fatalf("unexpected result: %v blocked=%v",e,blocked)}
+ })}
+}
