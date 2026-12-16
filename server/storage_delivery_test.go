@@ -132,7 +132,7 @@ func TestStorageProviderDeliveryMatrix(t *testing.T){
 
 func TestTelegramApplicationDelivery(t *testing.T){
  a,h,cookie:=deliverySetup(t);previous:=remoteHTTP;defer func(){remoteHTTP=previous}()
- var stored []byte;deleted:=false
+ var stored []byte;deleted:=false;rejectDelete:=false
  remoteHTTP=&http.Client{Transport:testTransport(func(r *http.Request)(*http.Response,error){
   var data []byte;value:=any(M{"ok":true,"result":true})
   switch {
@@ -142,10 +142,13 @@ func TestTelegramApplicationDelivery(t *testing.T){
   case strings.HasSuffix(r.URL.Path,"/sendDocument"):
    reader,e:=r.MultipartReader();if e!=nil{t.Fatal(e)}
    for{part,e:=reader.NextPart();if e==io.EOF{break};if e!=nil{t.Fatal(e)};raw,e:=io.ReadAll(part);part.Close();if e!=nil{t.Fatal(e)};if part.FormName()=="document"{stored=raw}}
-   deleted=false;value=M{"ok":true,"result":M{"message_id":42,"document":M{"file_id":"test-file"}}}
+   deleted=false;value=M{"ok":true,"result":M{"message_id":42,"chat":M{"id":int64(-1001234567890)},"document":M{"file_id":"test-file"}}}
   case strings.HasSuffix(r.URL.Path,"/getFile"):value=M{"ok":true,"result":M{"file_path":"documents/test.png"}}
   case strings.HasSuffix(r.URL.Path,"/documents/test.png"):data=stored
-  case strings.HasSuffix(r.URL.Path,"/deleteMessage"):deleted=true;stored=nil
+  case strings.HasSuffix(r.URL.Path,"/deleteMessage"):
+   var payload struct{ChatID int64 `json:"chat_id"`;MessageID int64 `json:"message_id"`}
+   if e:=json.NewDecoder(r.Body).Decode(&payload);e!=nil||payload.ChatID!=-1001234567890||payload.MessageID!=42{t.Fatalf("unexpected delete target: %+v %v",payload,e)}
+   if rejectDelete{value=M{"ok":false,"error_code":403,"description":"Forbidden"}}else{deleted=true;stored=nil}
   default:t.Fatalf("unexpected Telegram request %s",r.URL.Path)
   }
   if data==nil{data,_=json.Marshal(value)}
@@ -156,4 +159,16 @@ func TestTelegramApplicationDelivery(t *testing.T){
  if !deleted||stored!=nil{t.Fatal("Telegram message delete not called")}
  b,e:=a.backend(id);if e!=nil{t.Fatal(e)}
  if result:=a.verifyStorage(t.Context(),b);result["ok"]!=true||!deleted{t.Fatalf("Telegram connection test: %v",result)}
+ key:=deliveryUpload(t,h,cookie,fixturePNG(t,color.White))
+ requireCode(t,deliveryRequest(h,"DELETE","https://admin.example/api/images?key="+key,"",cookie,""),200)
+ rejectDelete=true
+ w:=deliveryRequest(h,"DELETE","https://admin.example/api/images/trash?key="+key,"",cookie,"")
+ requireCode(t,w,200)
+ var result struct{Success bool;RemoteDeletePendingKeys []string}
+ if e:=json.Unmarshal(w.Body.Bytes(),&result);e!=nil||result.Success||len(result.RemoteDeletePendingKeys)!=1||result.RemoteDeletePendingKeys[0]!=key{t.Fatalf("unexpected pending result: %s",w.Body.String())}
+ if deleted||!a.remoteDeletePending(key){t.Fatal("failed deletion must preserve pending task")}
+ rejectDelete=false
+ var ref string
+ if e:=a.db.QueryRow("SELECT ref FROM pending_remote_deletes WHERE key=?",key).Scan(&ref);e!=nil{t.Fatal(e)}
+ if !a.finishRemoteDelete(t.Context(),b,key,ref)||!deleted||a.remoteDeletePending(key){t.Fatal("retry did not clear remote message and queue")}
 }
