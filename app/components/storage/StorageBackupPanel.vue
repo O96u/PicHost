@@ -19,15 +19,26 @@ const remoteOptions = computed(() => props.backends.filter(b => b.type === 's3' 
 const report = ref('')
 const reportOpen = ref(false)
 const packageDeleting = ref(false)
+const packageDeleteOpen = ref(false)
+const packageDeleteTarget = ref('')
 const sortedPackages = computed(() => [...packages.value].sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt)))
 const visiblePackages = ref(10)
 const { formatFileSize } = useFileSize()
 
-async function deletePackage(name: string) {
-  if (advancedDisabled.value || packageDeleting.value || !window.confirm(tr('永久删除此备份文件？任务历史不会删除。', 'Permanently delete this backup file? Job history is retained.'))) return
+function requestDeletePackage(name: string) {
+  if (advancedDisabled.value || packageDeleting.value) return
+  packageDeleteTarget.value = name
+  packageDeleteOpen.value = true
+}
+
+async function deletePackage() {
+  const name = packageDeleteTarget.value
+  if (!name || advancedDisabled.value || packageDeleting.value) return
   packageDeleting.value = true
   try {
     await $fetch('/api/admin/backup/packages/' + encodeURIComponent(name), { method: 'DELETE' })
+    packageDeleteOpen.value = false
+    packageDeleteTarget.value = ''
     await Promise.all([loadEstimate(), loadJobs()])
   } catch {
     toast.add({ title: tr('删除备份失败', 'Failed to delete backup'), color: 'error' })
@@ -301,6 +312,8 @@ async function onViewJob(job: BackupJobItem) {
           color="neutral"
           variant="outline"
           icon="i-lucide-refresh-cw"
+          size="sm"
+          class="min-w-20 justify-center"
           :loading="loadingEstimate"
           :label="tr('刷新', 'Refresh')"
           @click="loadEstimate()"
@@ -336,15 +349,19 @@ async function onViewJob(job: BackupJobItem) {
             color="neutral"
             variant="outline"
             icon="i-lucide-download"
+            size="sm"
+            class="min-w-20 justify-center"
             :label="tr('下载', 'Download')"
           />
           <UButton
             color="error"
-            variant="ghost"
+            variant="outline"
             icon="i-lucide-trash-2"
+            size="sm"
+            class="min-w-20 justify-center"
             :disabled="advancedDisabled"
             :label="tr('删除', 'Delete')"
-            @click="deletePackage(pkg.name)"
+            @click="requestDeletePackage(pkg.name)"
           />
         </div>
       </div>
@@ -352,6 +369,7 @@ async function onViewJob(job: BackupJobItem) {
         v-if="visiblePackages < sortedPackages.length"
         color="neutral"
         variant="outline"
+        size="sm"
         :label="tr('加载更多', 'Load more')"
         @click="visiblePackages += 10"
       />
@@ -362,6 +380,35 @@ async function onViewJob(job: BackupJobItem) {
     >
       <template #body>
         <pre class="max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs">{{ report }}</pre>
+      </template>
+    </UModal>
+    <UModal
+      v-model:open="packageDeleteOpen"
+      :title="tr('删除备份文件', 'Delete backup file')"
+      :description="tr('此操作不可撤销，任务历史不会删除。', 'This cannot be undone. Job history is retained.')"
+      :dismissible="!packageDeleting"
+    >
+      <template #body>
+        <p class="break-all rounded-lg bg-elevated p-3 text-sm">
+          {{ packageDeleteTarget }}
+        </p>
+      </template>
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :disabled="packageDeleting"
+          :label="tr('取消', 'Cancel')"
+          @click="packageDeleteOpen = false"
+        />
+        <UButton
+          color="error"
+          size="sm"
+          :loading="packageDeleting"
+          :label="tr('确认删除', 'Delete')"
+          @click="deletePackage"
+        />
       </template>
     </UModal>
     <StorageBackupJobTable
