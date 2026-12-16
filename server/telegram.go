@@ -36,10 +36,15 @@ func (b backend) tgJSON(ctx context.Context,method string,body M,out any)error{r
 func (b backend) telegramPut(ctx context.Context,key string,f staged)(string,error){
  in,e:=os.Open(f.path);if e!=nil{return "",e};defer in.Close()
  pr,pw:=io.Pipe();mw:=multipart.NewWriter(pw);defer pr.Close()
- go func(){e:=mw.WriteField("chat_id",b.Config.ChatID);if e==nil{e=mw.WriteField("caption",key)};if e==nil{var p io.Writer;p,e=mw.CreateFormFile("document",f.name);if e==nil{_,e=io.Copy(p,in)}};if e==nil{e=mw.Close()};_ = pw.CloseWithError(e)}()
+ go func(){e:=mw.WriteField("chat_id",b.Config.ChatID);if e==nil{e=mw.WriteField("caption",key)};if e==nil{e=mw.WriteField("disable_content_type_detection","true")};if e==nil{var p io.Writer;p,e=mw.CreateFormFile("document",f.name);if e==nil{_,e=io.Copy(p,in)}};if e==nil{e=mw.Close()};_ = pw.CloseWithError(e)}()
  var msg struct{MessageID int64 `json:"message_id"`; Document struct{FileID string `json:"file_id"`} `json:"document"`}
  e=b.tgCall(ctx,"sendDocument",mw.FormDataContentType(),pr,&msg);if e!=nil{return "",e}
- if msg.MessageID==0||msg.Document.FileID==""{return "",errors.New("Invalid Telegram response")}
+ if msg.MessageID<=0||msg.Document.FileID==""{
+  // Do not accept photo/sticker variants: Telegram may have transformed the original bytes.
+  // Clean up the newly sent message when its identifier is available, without retrying the upload.
+  if msg.MessageID>0{cleanup,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel();if err:=b.tgJSON(cleanup,"deleteMessage",M{"chat_id":b.Config.ChatID,"message_id":msg.MessageID},nil);err!=nil{return "",errors.New("Telegram returned non-document media; cleanup failed")}}
+  return "",errors.New("Telegram returned no usable document reference")
+ }
  raw,_:=json.Marshal(telegramRef{FileID:msg.Document.FileID,MessageID:msg.MessageID});return string(raw),nil
 }
 func (b backend) telegramRemove(ctx context.Context,ref string)error{
