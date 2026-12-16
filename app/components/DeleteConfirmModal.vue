@@ -4,6 +4,7 @@ const props = defineProps<{
   count: number
   loading?: boolean
   softDelete?: boolean
+  permanent?: boolean
   retentionDays?: number
 }>()
 
@@ -14,7 +15,11 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 
-const description = computed(() => props.softDelete
+const description = computed(() => props.permanent
+  ? (locale.value === 'zh-CN'
+      ? `彻底删除 ${props.count} 张图片及远端文件？此操作不可撤销。`
+      : `Permanently delete ${props.count} image(s) and remote files? This cannot be undone.`)
+  : props.softDelete
   ? (locale.value === 'zh-CN'
       ? `将 ${props.count} 张图片移入回收站，直链暂时失效，${props.retentionDays ?? 7} 天后清理。`
       : `Move ${props.count} image(s) to trash. Links become inactive; purge after ${props.retentionDays ?? 7} days.`)
@@ -32,7 +37,7 @@ function confirm() {
 <template>
   <UModal
     :open="open"
-    :title="t('delete.confirmTitle')"
+    :title="permanent ? (locale === 'zh-CN' ? '彻底删除图片' : 'Permanently delete images') : t('delete.confirmTitle')"
     :description="description"
     @update:open="emit('update:open', $event)"
   >
@@ -40,6 +45,7 @@ function confirm() {
       <div class="flex justify-end gap-2">
         <UButton
           :label="t('common.cancel')"
+          :disabled="loading"
           color="neutral"
           variant="outline"
           @click="close"

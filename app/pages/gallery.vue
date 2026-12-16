@@ -154,11 +154,23 @@ function selectTrash(key: string, value: boolean) {
     : trashSelected.value.filter(item => item !== key)
 }
 
+const trashConfirmOpen = ref(false)
+const trashConfirmKeys = ref<string[]>([])
+
+function requestTrashPurge(keys: string[]) {
+  if (!keys.length || trashBusy.value || trashLoading.value || trashLoadFailed.value) return
+  trashConfirmKeys.value = [...keys]
+  trashConfirmOpen.value = true
+}
+
+async function confirmTrashPurge() {
+  await changeTrash(trashConfirmKeys.value, true)
+  trashConfirmOpen.value = false
+  trashConfirmKeys.value = []
+}
+
 async function changeTrash(keys: string[], purge: boolean) {
   if (!keys.length || trashBusy.value || trashLoading.value || trashLoadFailed.value) return
-  if (purge && !window.confirm(locale.value === 'zh-CN'
-    ? '彻底删除选中图片？此操作不可撤销。'
-    : 'Permanently delete selected images? This cannot be undone.')) return
   trashBusy.value = true
   try {
     const result = await $fetch<{ success: boolean, remoteDeletePendingKeys?: string[] }>(purge ? '/api/images/trash' : '/api/images/trash/restore', {
@@ -786,7 +798,7 @@ watch(isAuthenticated, async (authed, prev) => {
                     variant="soft"
                     :disabled="trashBusy || !trashSelected.length"
                     :label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
-                    @click="changeTrash(trashSelected, true)"
+                    @click="requestTrashPurge(trashSelected)"
                   />
                 </div>
               </div>
@@ -860,7 +872,7 @@ watch(isAuthenticated, async (authed, prev) => {
                       :disabled="trashBusy"
                       :title="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
                       :aria-label="locale === 'zh-CN' ? '彻底删除' : 'Delete permanently'"
-                      @click="changeTrash([item.key], true)"
+                      @click="requestTrashPurge([item.key])"
                     />
                   </div>
                 </div>
@@ -966,6 +978,14 @@ watch(isAuthenticated, async (authed, prev) => {
           </div>
         </template>
       </UModal>
+
+      <DeleteConfirmModal
+        v-model:open="trashConfirmOpen"
+        :count="trashConfirmKeys.length"
+        :loading="trashBusy"
+        permanent
+        @confirm="confirmTrashPurge"
+      />
 
       <BatchTagModal
         v-model:open="batchTagOpen"
