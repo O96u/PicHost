@@ -73,4 +73,24 @@ func (b backend) telegramOpen(ctx context.Context,ref string)(io.ReadCloser,erro
  req,e:=http.NewRequestWithContext(ctx,"GET","https://api.telegram.org/file/bot"+b.Secret.BotToken+"/"+info.Path,nil);if e!=nil{return nil,errors.New("Invalid Telegram download")}
  client:=b.tgClient();resp,e:=client.Do(req);if e!=nil{return nil,errors.New("Telegram download failed")};if resp.StatusCode!=200{resp.Body.Close();return nil,errors.New("Telegram download failed")};return resp.Body,nil
 }
+// Read-only permission inspection. Channel deletion permission is checked
+// separately from connectivity and does not guarantee deletion of old messages.
+func (b backend) telegramPermissions(ctx context.Context)(bool,error){
+ var me struct{ID int64 `json:"id"`}
+ if e:=b.tgJSON(ctx,"getMe",M{},&me);e!=nil||me.ID<=0{return false,errors.New("Telegram bot identity unavailable")}
+ var chat struct{Type string `json:"type"`}
+ if e:=b.tgJSON(ctx,"getChat",M{"chat_id":b.Config.ChatID},&chat);e!=nil{return false,errors.New("Telegram chat unavailable")}
+ if chat.Type=="private"{return true,nil}
+ if chat.Type!="channel"&&chat.Type!="group"&&chat.Type!="supergroup"{return false,errors.New("Telegram chat type unavailable")}
+ var member struct{
+  Status string `json:"status"`
+  CanDelete bool `json:"can_delete_messages"`
+  CanPost bool `json:"can_post_messages"`
+ }
+ if e:=b.tgJSON(ctx,"getChatMember",M{"chat_id":b.Config.ChatID,"user_id":me.ID},&member);e!=nil{return false,errors.New("Telegram bot permissions unavailable")}
+ if member.Status=="creator"{return true,nil}
+ if member.Status=="left"||member.Status=="kicked"{return false,errors.New("Telegram bot is not a chat member")}
+ if chat.Type=="channel"&&(member.Status!="administrator"||!member.CanPost){return false,errors.New("Telegram bot requires channel posting permission")}
+ return member.Status=="administrator"&&member.CanDelete,nil
+}
 func (b backend) telegramTest(ctx context.Context)error{if e:=b.tgJSON(ctx,"getMe",M{},nil);e!=nil{return e};return b.tgJSON(ctx,"getChat",M{"chat_id":b.Config.ChatID},nil)}
