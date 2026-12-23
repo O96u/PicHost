@@ -61,8 +61,11 @@
     "loginSuccess": "Signed in",
     "loginFailedCredentials": "Invalid username or password",
     "loginFailed": "Sign-in failed. Check username and password",
-    "captchaHint": "Drag the slider to the slot",
+    "captchaTrigger": "Click to verify",
+    "captchaHint": "Drag the slider to fit the puzzle piece",
     "captchaSuccess": "Verified",
+    "captchaRefresh": "New puzzle",
+    "captchaLoadFailed": "Could not load verification. Try a new puzzle.",
     "verificationMisconfigured": "Human verification is not configured correctly. Contact an administrator.",
     "crossOriginDenied": "Request origin was rejected. Check the access URL, HTTPS and trusted reverse proxy settings.",
     "capInitialState": "Verify you are human",
@@ -719,6 +722,9 @@
     "filterSource": "Upload source",
     "filterSourceAll": "All sources",
     "resetFilters": "Reset",
+    "copyRandomLink": "Copy random link",
+    "randomLinkCopied": "Random image link copied",
+    "randomLinkFailed": "Could not copy the random image link",
     "batchActions": "Bulk actions",
     "selectedItems": "{n} selected",
     "colFilename": "Filename",
@@ -910,6 +916,12 @@
       "search": {
         "q": "Search keyword, required"
       },
+      "random": {
+        "tags": "Filter by tag names, comma-separated; omit to pick from the whole gallery",
+        "tag": "Single tag name; repeat to pass multiple tags",
+        "tagMode": "or (default) or and when multiple tags are set",
+        "untagged": "Set to 1 to pick only untagged images"
+      },
       "delete": {
         "key": "Storage path, e.g. images/2026/08/xxx.webp"
       },
@@ -952,6 +964,10 @@
       "search": {
         "title": "Search images",
         "desc": "Search by filename or path; q is required."
+      },
+      "random": {
+        "title": "Random image",
+        "desc": "Public random image URL; no authentication. The response is the image itself, so a browser can open it directly and pages can use it as an img src. Without tags it picks from every image not in trash. Pass tags or tag to limit the pool. Use the image domain."
       },
       "delete": {
         "title": "Delete image",

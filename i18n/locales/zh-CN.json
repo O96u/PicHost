@@ -61,8 +61,11 @@
     "loginSuccess": "登录成功",
     "loginFailedCredentials": "用户名或密码错误",
     "loginFailed": "登录失败，请检查用户名和密码",
-    "captchaHint": "拖动滑块对齐缺口",
+    "captchaTrigger": "点击完成验证",
+    "captchaHint": "拖动滑块，将拼图对准缺口",
     "captchaSuccess": "验证通过",
+    "captchaRefresh": "换一张",
+    "captchaLoadFailed": "验证码加载失败，请换一张重试",
     "verificationMisconfigured": "人机验证未正确配置，请联系管理员",
     "crossOriginDenied": "请求来源校验失败，请检查访问地址、HTTPS 和可信反向代理配置。",
     "capInitialState": "验证你是人类",
@@ -719,6 +722,9 @@
     "filterSource": "上传来源",
     "filterSourceAll": "全部来源",
     "resetFilters": "重置",
+    "copyRandomLink": "复制随机链接",
+    "randomLinkCopied": "已复制随机图片链接",
+    "randomLinkFailed": "复制随机链接失败",
     "batchActions": "批量操作",
     "selectedItems": "已选择 {n} 项",
     "colFilename": "文件名",
@@ -913,6 +919,12 @@
       "search": {
         "q": "搜索关键词，必填"
       },
+      "random": {
+        "tags": "按标签名筛选，逗号分隔；不传则从图库全部图片中随机",
+        "tag": "单个标签名，可重复传入多个",
+        "tagMode": "多标签时 or（默认）或 and",
+        "untagged": "设为 1 仅从无标签图片中随机"
+      },
       "delete": {
         "key": "图片存储路径，如 images/2026/08/xxx.webp"
       },
@@ -955,6 +967,10 @@
       "search": {
         "title": "搜索图片",
         "desc": "按文件名或路径关键词搜索，参数 q 必填。"
+      },
+      "random": {
+        "title": "随机图片",
+        "desc": "公开随机图片链接，无需鉴权。访问后直接返回一张图片，浏览器打开即可查看，也可作为 img src。不传标签时从图库全部未删除图片中随机；传入 tags 或 tag 后只从匹配标签的图片中随机。请使用图片域名访问。"
       },
       "delete": {
         "title": "删除图片",

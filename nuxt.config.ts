@@ -57,7 +57,8 @@ export default defineNuxtConfig({
     devProxy: {
       '/api': { target: 'http://127.0.0.1:6892/api', changeOrigin: false },
       '/images': { target: 'http://127.0.0.1:6892/images', changeOrigin: false },
-      '/thumb': { target: 'http://127.0.0.1:6892/thumb', changeOrigin: false }
+      '/thumb': { target: 'http://127.0.0.1:6892/thumb', changeOrigin: false },
+      '/random': { target: 'http://127.0.0.1:6892/random', changeOrigin: false }
     },
     prerender: { crawlLinks: false, routes: ['/'] }
   },

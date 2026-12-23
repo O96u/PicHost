@@ -451,13 +451,10 @@ try {
   await page.getByTestId('desktop-navigation').locator('a[href="/storage"]').waitFor()
   assert.equal(await page.getByTestId('settings-tab-users').count(), 1)
   // Change cookies without reloading the page, as with a login in another tab.
-  // Use a real login and the isolated server's generated slider challenge.
+  // Account switching uses the real login API after the admin disables the slider.
+  await request('/api/settings', { method: 'PATCH', data: { loginVerificationMethod: 'none' } })
   async function loginAs(username, password) {
-    const challenge = await request('/api/auth/captcha')
-    const x = Number(challenge.svg.match(/<rect x="([0-9.]+)"/)[1])
-    const captchaPosition = Math.round((x - 4) / 2.72)
-    await request('/api/auth/captcha/confirm', { method: 'POST', data: { id: challenge.id, captchaPosition } })
-    await request('/api/auth/login', { method: 'POST', data: { username, password, captchaId: challenge.id, captchaPosition } })
+    await request('/api/auth/login', { method: 'POST', data: { username, password } })
   }
   await loginAs('browser_user', 'BrowserUser-12345!')
   await request('/api/tags', { method: 'POST', data: { name: 'UserPrivateFixture' } })
@@ -508,10 +505,13 @@ try {
   await page.getByTestId('mobile-navigation-toggle').click()
   await page.goto(base + '/storage')
   await page.getByTestId('encrypted-backup-card').waitFor()
+  await request('/api/settings', { method: 'PATCH', data: { loginVerificationMethod: 'slider' } })
   await request('/api/auth/logout', { method: 'POST' })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.waitForURL(base + '/')
   await page.locator('#login-username').waitFor()
+  await page.getByTestId('slider-captcha').waitFor()
+  await page.screenshot({ path: 'browser-results/login-captcha.png', fullPage: true })
   assert.equal(await page.getByTestId('encrypted-backup-card').count(), 0)
   assert.deepEqual(errors, [], 'uncaught browser errors')
   console.log('Browser regression passed: setup, upload, gallery, trash API, settings, token and mobile render')

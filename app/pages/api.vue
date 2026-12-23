@@ -113,9 +113,16 @@ const canRegenerate = computed(() => !loading.value && !regenerating.value && !c
 
 const authHeader = 'YOUR-TOKEN'
 
+const imageBaseUrl = computed(() => {
+  const configured = tokenSettings.value?.env.imageBaseUrl
+  if (configured) return configured
+  return baseUrl.value
+})
+
 const apiDocs = computed(() =>
   buildApiDocs({
     baseUrl: baseUrl.value,
+    imageBaseUrl: imageBaseUrl.value,
     authHeader
   })
 )

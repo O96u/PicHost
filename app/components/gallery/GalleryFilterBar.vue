@@ -38,6 +38,7 @@ const emit = defineEmits<{
   'batch-delete': []
   'batch-tags': []
   'manage-tags': []
+  'copy-random': []
 }>()
 
 const { t } = useI18n()
@@ -125,6 +126,21 @@ function viewButtonClass(active: boolean) {
       @click="emit('reset')"
     >
       {{ t('stats.resetFilters') }}
+    </UButton>
+
+    <UButton
+      type="button"
+      icon="i-lucide-shuffle"
+      size="sm"
+      variant="outline"
+      color="neutral"
+      class="shrink-0"
+      :aria-label="t('stats.copyRandomLink')"
+      :disabled="loading"
+      data-testid="copy-random-link"
+      @click="emit('copy-random')"
+    >
+      {{ t('stats.copyRandomLink') }}
     </UButton>
 
     <UButton

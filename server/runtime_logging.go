@@ -102,6 +102,9 @@ func accessLogRoute(path string) (route, kind string) {
 	case "/", "/api", "/api/":
 		return path, "document"
 	}
+	if path == "/random" {
+		return "/random", "image"
+	}
 	if strings.HasPrefix(path, "/images/") || strings.HasPrefix(path, "/thumb/") {
 		return "/images/{key}", "image"
 	}

@@ -321,6 +321,7 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("POST /api/images/batch-tags",a.imageTags)
  m.HandleFunc("GET /images/{path...}",a.serveImage)
  m.HandleFunc("GET /thumb/images/{path...}",a.thumbnail)
+ m.HandleFunc("GET /random",a.randomImage)
  m.HandleFunc("POST /api/admin/storage/cleanup",a.cleanupRemote)
  m.HandleFunc("GET /api/admin/storage/cleanup",a.remoteDeleteList)
  m.HandleFunc("PATCH /api/admin/storage/cleanup",a.remoteDeleteAction)

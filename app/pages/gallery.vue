@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ImageItem, ImageListResponse } from '~/types/image'
+import { copyText } from '~/utils/copyText'
 
 interface StatsResponse {
   trashSupported?: boolean
@@ -58,7 +59,8 @@ const {
   listQueryParams
 } = useImageList()
 
-const { loadCdnRoutes } = useCdnRoutes()
+const { loadCdnRoutes, selectedCdn } = useCdnRoutes()
+const imageOrigin = ref('')
 const { items: tagItems, fetchTags, batchUpdateTags } = useTags()
 
 const { isChecking, isAuthenticated, checkSession, handleAuthError, fetchStatus, getFetchErrorMessage } = useAuth()
@@ -249,6 +251,46 @@ async function reloadGallery() {
   await fetchTotal()
 }
 
+async function loadImageOrigin() {
+  try {
+    const data = await $fetch<{ env: { imageBaseUrl: string } }>('/api/user/api-token', {
+      credentials: 'include'
+    })
+    imageOrigin.value = data.env.imageBaseUrl || window.location.origin
+  } catch {
+    imageOrigin.value = window.location.origin
+  }
+}
+
+function randomLink() {
+  const origin = (selectedCdn.value || imageOrigin.value || window.location.origin).replace(/\/$/, '')
+  const url = new URL('/random', origin.endsWith('/') ? origin : origin + '/')
+  if (activeUntaggedOnly.value) {
+    url.searchParams.set('untagged', '1')
+  } else if (activeTagIds.value.length) {
+    const names = tagItems.value
+      .filter(tag => activeTagIds.value.includes(tag.id))
+      .map(tag => tag.name)
+    if (names.length) {
+      url.searchParams.set('tags', names.join(','))
+      if (activeTagMode.value === 'and' && names.length > 1) {
+        url.searchParams.set('tagMode', 'and')
+      }
+    }
+  }
+  return url.toString()
+}
+
+async function copyRandomLink() {
+  try {
+    if (!imageOrigin.value) await loadImageOrigin()
+    await copyText(randomLink())
+    toast.add({ title: t('stats.randomLinkCopied'), color: 'success' })
+  } catch {
+    toast.add({ title: t('stats.randomLinkFailed'), color: 'error' })
+  }
+}
+
 async function refreshAll() {
   if (!isAuthenticated.value) return
   selectedKeys.value = new Set()
@@ -257,6 +299,7 @@ async function refreshAll() {
     await Promise.all([
       fetchStats(),
       reloadGallery(),
+      loadImageOrigin(),
       loadStorageBackendOptions(),
       fetchTags(),
       loadCdnRoutes()
@@ -636,6 +679,7 @@ watch(isAuthenticated, async (authed, prev) => {
             @batch-delete="requestBatchDelete"
             @batch-tags="batchTagOpen = true"
             @manage-tags="goToTagSettings"
+            @copy-random="copyRandomLink"
           />
         </div>
 

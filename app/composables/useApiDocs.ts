@@ -25,6 +25,7 @@ export interface ApiDocEndpoint {
 
 interface ApiDocsContext {
   baseUrl: string
+  imageBaseUrl?: string
   authHeader: string
 }
 
@@ -34,6 +35,7 @@ function authFlag(authHeader: string) {
 
 export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
   const { baseUrl, authHeader } = ctx
+  const imageBaseUrl = ctx.imageBaseUrl || baseUrl
   const auth = authFlag(authHeader)
 
   return [
@@ -202,6 +204,51 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
   "pageSize": 20,
   "totalPages": 1
 }`
+    },
+    {
+      id: 'random',
+      category: 'image',
+      method: 'GET',
+      path: '/random',
+      titleKey: 'api.docs.random.title',
+      descKey: 'api.docs.random.desc',
+      requiresAuth: false,
+      params: [
+        {
+          name: 'tags',
+          type: 'string',
+          location: 'query',
+          required: false,
+          descriptionKey: 'api.params.random.tags'
+        },
+        {
+          name: 'tag',
+          type: 'string',
+          location: 'query',
+          required: false,
+          descriptionKey: 'api.params.random.tag'
+        },
+        {
+          name: 'tagMode',
+          type: 'string',
+          location: 'query',
+          required: false,
+          descriptionKey: 'api.params.random.tagMode'
+        },
+        {
+          name: 'untagged',
+          type: 'string',
+          location: 'query',
+          required: false,
+          descriptionKey: 'api.params.random.untagged'
+        }
+      ],
+      curl: `curl -o random.webp "${imageBaseUrl}/random"`,
+      responseExample: `HTTP/1.1 200 OK
+Content-Type: image/webp
+Cache-Control: no-store
+
+<binary image data>`
     },
     {
       id: 'delete',

@@ -22,6 +22,7 @@ func wantsErrorHTML(r *http.Request)bool{
  if r.Method!=http.MethodGet&&r.Method!=http.MethodHead{return false}
  p:=r.URL.Path
  if p!="/api/"&&strings.HasPrefix(p,"/api/"){return false}
+ if p=="/random"{return false}
  for _,prefix:=range []string{"/images","/thumb","/_nuxt","/_pichost","/cap"}{
   if p==prefix||strings.HasPrefix(p,prefix+"/"){return false}
  }
