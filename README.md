@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/O96u/PicHost/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/PicHost?style=flat-square&color=22c55e&label=version" alt="version" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.6"><img src="https://img.shields.io/badge/FPK-9.0--9.9%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.6)" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.7"><img src="https://img.shields.io/badge/FPK-9.0--9.9%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.7)" /></a>
   <a href="https://github.com/O96u/PicHost/actions/workflows/release.yml"><img src="https://github.com/O96u/PicHost/actions/workflows/release.yml/badge.svg?branch=v2" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
   <img src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" />
@@ -129,14 +129,14 @@ docker compose up -d
 
 ### 3. 飞牛 fnOS · 手动下载
 
-以下为 2.0.6 正式版开发者签名安装包，更新版本见 [Releases](https://github.com/O96u/PicHost/releases/latest)。
+以下为 2.0.7 正式版开发者签名安装包，更新版本见 [Releases](https://github.com/O96u/PicHost/releases/latest)。
 
 | 架构 | 包大小 | 下载 |
 | --- | ---: | --- |
-| x86_64 | 9.9 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost_2.0.6_x86_64.fpk) |
-| ARM64 | 9.0 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost_2.0.6_arm64.fpk) |
+| x86_64 | 9.9 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost_2.0.7_x86_64.fpk) |
+| ARM64 | 9.0 MiB | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost_2.0.7_arm64.fpk) |
 
-[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.6/FPK-SHA256SUMS)
+[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.7/FPK-SHA256SUMS)
 
 下载对应架构的 FPK，打开飞牛「应用中心 → 手动安装」，选择安装包和可用存储空间，按向导设置管理员、端口（默认 6892）及注册选项。
 
@@ -163,10 +163,10 @@ docker compose up -d
 
 | 架构 | 下载 |
 | --- | --- |
-| AMD64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost-2.0.6-linux-amd64.tar.gz) |
-| ARM64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.6/pichost-2.0.6-linux-arm64.tar.gz) |
+| AMD64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost-2.0.7-linux-amd64.tar.gz) |
+| ARM64 | [下载](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost-2.0.7-linux-arm64.tar.gz) |
 
-[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.6/SHA256SUMS)。解压后运行：
+[SHA256 校验](https://github.com/O96u/PicHost/releases/download/v2.0.7/SHA256SUMS)。解压后运行：
 
 ```bash
 DATA_DIR=./data PORT=6892 ./pichost
@@ -174,7 +174,7 @@ DATA_DIR=./data PORT=6892 ./pichost
 
 ### 发布渠道
 
-正式版提供 Docker、双架构签名 FPK 与 Linux 原生包；Beta / RC 仅发布签名 FPK 及校验文件，不更新 Docker。包大小以 2.0.6 实际发布资产为例，后续版本可能变化。
+正式版提供 Docker、双架构签名 FPK 与 Linux 原生包；Beta / RC 仅发布签名 FPK 及校验文件，不更新 Docker。包大小以 2.0.7 实际发布资产为例，后续版本可能变化。
 
 ## 升级与数据安全
 
