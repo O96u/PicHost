@@ -20,7 +20,7 @@ BACKUP_PASSWORD = "ci-only-archive-password"
 SETTINGS = {"compressionMode": "original", "deduplicateImages": False,
             "trashEnabled": True, "uploadRateIpMax": 1000,
             "uploadRateTokenMax": 5000, "uploadRateWindowMinutes": 1,
-            "webpQuality": 73}
+            "webpQuality": 73, "loginVerificationMethod": "none"}
 
 
 def require(condition, message):
@@ -138,13 +138,31 @@ class Server:
         self.api("PATCH","/api/settings",SETTINGS)
 
     def login(self, username="admin"):
-        # Exercise the actual slider protocol ONLY on this isolated fixture server.
-        challenge=self.api("GET","/api/auth/captcha",cookie="")
-        x=float(re.search(r'<rect x="([\d.]+)"',challenge["svg"]).group(1))
-        position=round((x-4)/2.72)
-        self.api("POST","/api/auth/captcha/confirm",{"id":challenge["id"],"captchaPosition":position},cookie="")
-        return self.session("/api/auth/login",{"username":username,"password":PASSWORD,
-                                               "captchaId":challenge["id"],"captchaPosition":position})
+        payload={"username":username,"password":PASSWORD}
+        status=self.api("GET","/api/auth/status",cookie="")
+        method=(status.get("loginVerification") or {}).get("method") or "slider"
+        if method=="slider":
+            challenge_id, position=self.solve_slider()
+            payload["captchaId"]=challenge_id
+            payload["captchaPosition"]=position
+        return self.session("/api/auth/login",payload)
+
+    def solve_slider(self):
+        # Isolated fixtures cannot read the puzzle answer; each failed confirm consumes the challenge.
+        for position in range(0, 101, 5):
+            challenge=self.api("GET","/api/auth/captcha",cookie="")
+            if "svg" in challenge:
+                x=float(re.search(r'<rect x="([\d.]+)"',challenge["svg"]).group(1))
+                position=round((x-4)/2.72)
+                self.api("POST","/api/auth/captcha/confirm",{"id":challenge["id"],"captchaPosition":position},cookie="")
+                return challenge["id"], position
+            try:
+                self.api("POST","/api/auth/captcha/confirm",{"id":challenge["id"],"captchaPosition":position},cookie="")
+                return challenge["id"], position
+            except HTTPFailure as error:
+                if error.status!=400:
+                    raise
+        raise RuntimeError("slider fixture login failed")
 
     def create_user(self):
         self.api("POST","/api/admin/users",{"username":"member","password":PASSWORD,"role":"user","quotaBytes":104857600})

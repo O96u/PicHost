@@ -80,7 +80,7 @@ func TestPuzzleCaptchaIssueAndConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	target = float64(a.captchas[data.ID].target)
-	body := `{"id":"` + data.ID + `","captchaPosition":` + strings.TrimRight(strings.TrimRight(jsonNumber(target), "0"), ".") + `}`
+	body := `{"id":"` + data.ID + `","captchaPosition":` + jsonNumber(target) + `}`
 	requireCode(t, invoke(h, "POST", "/api/auth/captcha/confirm", body, nil), 200)
 	if !a.checkCaptcha(data.ID, target, true) || a.checkCaptcha(data.ID, target, true) {
 		t.Fatal("captcha replay")

@@ -76,6 +76,8 @@ func TestRandomImageLink(t *testing.T) {
 	requireCode(t, w, 200)
 	cookie := w.Result().Cookies()[0]
 
+	requireCode(t, invoke(h, "POST", "/api/tags", `{"name":"wallpaper"}`, cookie), 200)
+	requireCode(t, invoke(h, "POST", "/api/tags", `{"name":"cover"}`, cookie), 200)
 	plainKey, _ := uploadNamedPNG(t, h, cookie, "plain.png", "", color.White)
 	taggedKey, _ := uploadNamedPNG(t, h, cookie, "tagged.png", `["wallpaper"]`, color.Black)
 	bothKey, _ := uploadNamedPNG(t, h, cookie, "both.png", `["wallpaper","cover"]`, color.RGBA{R: 20, G: 40, B: 60, A: 255})
@@ -121,6 +123,7 @@ func TestRandomImageDomainAndReferer(t *testing.T) {
 	w := invoke(h, "POST", "/api/setup", `{"username":"admin","password":"test-password"}`, nil)
 	requireCode(t, w, 200)
 	cookie := w.Result().Cookies()[0]
+	requireCode(t, invoke(h, "POST", "/api/tags", `{"name":"cover"}`, cookie), 200)
 	key, _ := uploadNamedPNG(t, h, cookie, "random.png", `["cover"]`, color.White)
 	raw := invoke(h, "GET", "/"+key, "", nil).Body.Bytes()
 
