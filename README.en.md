@@ -60,7 +60,7 @@ Previous-version screenshots for reference; the current interface may differ.
 - **Multi-user permissions** — administrator/user isolation, optional registration, quotas and storage assignment; slider, Turnstile, Cap or optional no-captcha login.
 - **Multiple storage backends** — local disk, Cloudflare R2, Alibaba OSS, Tencent COS, Amazon S3, MinIO, custom S3-compatible storage and Telegram; proxy/public redirect, health checks and storage migration.
 - **Gallery and tags** — search, filters, grid/list, batch operations, per-user tags, thumbnails, image details, expiration, trash and permanent deletion.
-- **Random images** — public `/random` URL returns an image directly, with optional tag filters; without tags it picks from the whole gallery.
+- **Random images** — disabled by default; administrators configure custom paths, allowed/excluded tags and owner scope. URL parameters cannot modify filters. The legacy built-in `/random` is removed; create a rule explicitly.
 - **Domains and CDN** — separate management/image domains, Referer protection, multiple HTTPS CDN routes, browser latency and origin checks; native Cloudflare, EdgeOne and Tencent CDN purge, custom webhooks for others. [CDN guide](docs/cdn-routes.md).
 - **Backup and recovery** — image/index archives, encrypted site backups, offline restore, storage migration and known legacy layout migration.
 - **API and Twikoo** — one revocable token per account, upload-only or own-image management scope; PicGo, PicList, custom HTTP and Twikoo EasyImage `POST /api/index.php`. Newly generated tokens are encrypted for password-protected retrieval.

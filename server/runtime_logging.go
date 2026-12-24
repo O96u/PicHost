@@ -102,9 +102,6 @@ func accessLogRoute(path string) (route, kind string) {
 	case "/", "/api", "/api/":
 		return path, "document"
 	}
-	if path == "/random" {
-		return "/random", "image"
-	}
 	if strings.HasPrefix(path, "/images/") || strings.HasPrefix(path, "/thumb/") {
 		return "/images/{key}", "image"
 	}
@@ -115,7 +112,7 @@ func accessLogRoute(path string) (route, kind string) {
 		switch path {
 		case "/api/auth/status", "/api/auth/config", "/api/auth/me", "/api/auth/login", "/api/auth/logout", "/api/auth/register", "/api/auth/password", "/api/auth/account", "/api/auth/captcha", "/api/auth/captcha/confirm",
 			"/api/setup", "/api/images", "/api/images/upload", "/api/index.php", "/api/images/trash", "/api/images/trash/restore", "/api/images/search", "/api/images/count", "/api/images/details", "/api/images/replace", "/api/images/batch-delete",
-			"/api/settings", "/api/logs", "/api/stats", "/api/storage-backends", "/api/admin/storage", "/api/admin/users", "/api/admin/runtime", "/api/tags", "/api/user/settings", "/api/user/api-token", "/api/user/api-token/reveal", "/api/user/api-token/regenerate", "/api/user/quota", "/api/user/upload-policy":
+			"/api/settings", "/api/admin/random-routes", "/api/logs", "/api/stats", "/api/storage-backends", "/api/admin/storage", "/api/admin/users", "/api/admin/runtime", "/api/tags", "/api/user/settings", "/api/user/api-token", "/api/user/api-token/reveal", "/api/user/api-token/regenerate", "/api/user/quota", "/api/user/upload-policy":
 			return path, "api"
 		default:
 			return "/api/{route}", "api"

@@ -722,9 +722,6 @@
     "filterSource": "上传来源",
     "filterSourceAll": "全部来源",
     "resetFilters": "重置",
-    "copyRandomLink": "复制随机链接",
-    "randomLinkCopied": "已复制随机图片链接",
-    "randomLinkFailed": "复制随机链接失败",
     "batchActions": "批量操作",
     "selectedItems": "已选择 {n} 项",
     "colFilename": "文件名",
@@ -919,12 +916,6 @@
       "search": {
         "q": "搜索关键词，必填"
       },
-      "random": {
-        "tags": "按标签名筛选，逗号分隔；不传则从图库全部图片中随机",
-        "tag": "单个标签名，可重复传入多个",
-        "tagMode": "多标签时 or（默认）或 and",
-        "untagged": "设为 1 仅从无标签图片中随机"
-      },
       "delete": {
         "key": "图片存储路径，如 images/2026/08/xxx.webp"
       },
@@ -970,7 +961,7 @@
       },
       "random": {
         "title": "随机图片",
-        "desc": "公开随机图片链接，无需鉴权。访问后直接返回一张图片，浏览器打开即可查看，也可作为 img src。不传标签时从图库全部未删除图片中随机；传入 tags 或 tag 后只从匹配标签的图片中随机。请使用图片域名访问。"
+        "desc": "默认关闭。管理员在设置中创建自定义路径后，可通过图片域名直接访问随机图片。全部过滤规则由后台决定，URL 查询参数不参与筛选。"
       },
       "delete": {
         "title": "删除图片",
@@ -997,5 +988,41 @@
   "userSettings": {
     "loadFailed": "加载设置失败",
     "saveFailed": "保存设置失败"
+  },
+  "random": {
+    "title": "随机图片",
+    "subtitle": "管理自定义随机图片路径及固定筛选规则。",
+    "service": "随机图片服务",
+    "enable": "启用随机图片服务",
+    "serviceHint": "默认关闭。关闭后所有随机路径失效，但保留规则配置。",
+    "rules": "自定义规则",
+    "add": "添加规则",
+    "empty": "暂无随机图片规则",
+    "retry": "重试",
+    "invalid": "需要检查",
+    "invalidHint": "关联标签或用户已删除，请检查筛选条件后再启用该规则。",
+    "active": "已启用",
+    "inactive": "已关闭",
+    "allUsers": "所有用户",
+    "allImages": "允许范围内的全部图片",
+    "allHint": "明确允许指定用户范围内包括无标签的全部图片；排除标签仍然生效。",
+    "allow": "允许标签",
+    "deny": "排除标签",
+    "denyHint": "包含任意排除标签的图片都会被排除。",
+    "edit": "编辑",
+    "delete": "删除",
+    "deleteHint": "确定删除「{name}」？删除后该链接将失效。",
+    "copy": "复制链接",
+    "copied": "链接已复制",
+    "name": "规则名称",
+    "path": "自定义路径",
+    "pathHint": "使用小写字母、数字、连字符或下划线，无需输入斜杠，系统路径不可使用。",
+    "scope": "图片所属用户",
+    "match": "标签匹配方式",
+    "any": "满足任意允许标签",
+    "every": "满足全部允许标签",
+    "cancel": "取消",
+    "save": "保存",
+    "failed": "随机图片规则操作失败"
   }
 }

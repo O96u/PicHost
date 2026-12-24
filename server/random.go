@@ -3,87 +3,69 @@ package main
 import (
 	"database/sql"
 	"net/http"
-	"net/url"
+	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
-func randomRequest(r *http.Request) bool {
-	return (r.Method == "GET" || r.Method == "HEAD") && r.URL.Path == "/random"
+var randomPathPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+func validRandomPath(path string) bool {
+	if !randomPathPattern.MatchString(path) || spaRoute("/"+path) {
+		return false
+	}
+	switch path {
+	case "api", "images", "thumb", "_nuxt", "_pichost", "cap", "account", "assets", "favicon", "robots", "sitemap":
+		return false
+	}
+	// Do not let a rule shadow an embedded static file or directory.
+	if f, err := webFS.Open("web/" + path); err == nil {
+		f.Close()
+		return false
+	}
+	return true
 }
 
-func parseRandomTags(q url.Values) ([]string, string, bool, error) {
-	untagged := q.Get("untagged") == "1" || q.Get("untagged") == "true"
-	mode := strings.ToLower(strings.TrimSpace(q.Get("tagMode")))
-	if mode == "" {
-		mode = "or"
+func (a *app) randomRequest(r *http.Request) bool {
+	if r.Method != "GET" && r.Method != "HEAD" {
+		return false
 	}
-	if mode != "or" && mode != "and" {
-		return nil, "", false, errInvalidRandom("Invalid tag mode")
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	if !validRandomPath(path) {
+		return false
 	}
-	raw := append([]string{}, q["tag"]...)
-	raw = append(raw, q["tags"]...)
-	names := []string{}
-	seen := map[string]bool{}
-	for _, item := range raw {
-		for _, part := range strings.Split(item, ",") {
-			name := strings.TrimSpace(part)
-			if name == "" {
-				continue
-			}
-			if utf8.RuneCountInString(name) > 64 {
-				return nil, "", false, errInvalidRandom("Invalid tag name")
-			}
-			if seen[name] {
-				continue
-			}
-			seen[name] = true
-			names = append(names, name)
-		}
+	var exists bool
+	if err := a.db.QueryRow("SELECT EXISTS(SELECT 1 FROM random_routes WHERE path=?)", path).Scan(&exists); err != nil {
+		return false
 	}
-	if len(names) > 50 {
-		return nil, "", false, errInvalidRandom("Too many tags")
-	}
-	if untagged && len(names) > 0 {
-		return nil, "", false, errInvalidRandom("Conflicting tag filters")
-	}
-	return names, mode, untagged, nil
+	return exists
 }
 
-type randomError string
-
-func (e randomError) Error() string { return string(e) }
-
-func errInvalidRandom(msg string) error { return randomError(msg) }
-
-func (a *app) pickRandomImage(names []string, mode string, untagged bool) (string, error) {
-	conds := []string{"NOT EXISTS(SELECT 1 FROM image_trash tr WHERE tr.image_key=i.key)"}
-	args := []any{}
-	if untagged {
-		conds = append(conds, "NOT EXISTS(SELECT 1 FROM image_tags it WHERE it.image_key=i.key)")
-	} else if len(names) > 0 {
-		placeholders := strings.Repeat("?,", len(names))
-		placeholders = placeholders[:len(placeholders)-1]
-		if mode == "and" {
-			conds = append(conds, "(SELECT COUNT(DISTINCT t.name) FROM image_tags it JOIN tags t ON t.id=it.tag_id WHERE it.image_key=i.key AND t.name IN ("+placeholders+"))=?")
-			for _, name := range names {
-				args = append(args, name)
-			}
-			args = append(args, len(names))
-		} else {
-			conds = append(conds, "EXISTS(SELECT 1 FROM image_tags it JOIN tags t ON t.id=it.tag_id WHERE it.image_key=i.key AND t.name IN ("+placeholders+"))")
-			for _, name := range names {
-				args = append(args, name)
-			}
-		}
-	}
+// One statement evaluates the service switch, route scope, allow rules and deny rules
+// against the same SQLite snapshot, with no request-supplied filter.
+func (a *app) pickRandomImage(path string) (string, error) {
 	var key string
-	err := a.db.QueryRow("SELECT i.key FROM images i WHERE "+strings.Join(conds, " AND ")+" ORDER BY RANDOM() LIMIT 1", args...).Scan(&key)
+	err := a.db.QueryRow(`SELECT i.key FROM random_routes r JOIN images i
+ ON (r.user_id=0 OR i.user_id=r.user_id)
+ WHERE r.path=? AND r.enabled=1 AND r.invalid=0
+ AND EXISTS(SELECT 1 FROM settings WHERE key='randomEnabled' AND value='true')
+ AND NOT EXISTS(SELECT 1 FROM image_trash tr WHERE tr.image_key=i.key)
+ AND NOT EXISTS(SELECT 1 FROM random_route_tags rt JOIN image_tags it ON it.tag_id=rt.tag_id WHERE rt.route_id=r.id AND rt.mode='deny' AND it.image_key=i.key)
+ AND (r.all_images=1 OR (
+ EXISTS(SELECT 1 FROM random_route_tags WHERE route_id=r.id AND mode='allow')
+ AND ((r.tag_mode='or' AND EXISTS(SELECT 1 FROM random_route_tags rt JOIN image_tags it ON it.tag_id=rt.tag_id WHERE rt.route_id=r.id AND rt.mode='allow' AND it.image_key=i.key))
+ OR (r.tag_mode='and' AND NOT EXISTS(SELECT 1 FROM random_route_tags rt WHERE rt.route_id=r.id AND rt.mode='allow' AND NOT EXISTS(SELECT 1 FROM image_tags it WHERE it.tag_id=rt.tag_id AND it.image_key=i.key))))
+ ))
+ ORDER BY RANDOM() LIMIT 1`, path).Scan(&key)
 	return key, err
 }
 
 func (a *app) randomImage(w http.ResponseWriter, r *http.Request) {
+	w = &noStoreWriter{ResponseWriter: w}
+	if a.setting("randomEnabled", "false") != "true" {
+		fail(w, 404, "NOT_FOUND", "Random images unavailable")
+		return
+	}
 	if !a.allowImage(w, r) {
 		return
 	}
@@ -91,12 +73,7 @@ func (a *app) randomImage(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "RATE_LIMIT", "Too many requests")
 		return
 	}
-	names, mode, untagged, err := parseRandomTags(r.URL.Query())
-	if err != nil {
-		bad(w, err.Error())
-		return
-	}
-	key, err := a.pickRandomImage(names, mode, untagged)
+	key, err := a.pickRandomImage(strings.TrimPrefix(r.URL.Path, "/"))
 	if err == sql.ErrNoRows {
 		fail(w, 404, "IMAGE_NOT_FOUND", "No images available")
 		return
@@ -108,7 +85,12 @@ func (a *app) randomImage(w http.ResponseWriter, r *http.Request) {
 	clone := r.Clone(r.Context())
 	clone.URL.Path = "/" + key
 	clone.URL.RawPath = ""
-	a.serveImage(&noStoreWriter{ResponseWriter: w}, clone)
+	clone.URL.RawQuery = ""
+	// Conditional requests for previous random results must not produce stale 304s.
+	for _, h := range []string{"If-None-Match", "If-Modified-Since", "If-Match", "If-Unmodified-Since", "If-Range", "Range"} {
+		clone.Header.Del(h)
+	}
+	a.serveImage(w, clone)
 }
 
 type noStoreWriter struct {

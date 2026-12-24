@@ -97,6 +97,7 @@ const sidebarItems = computed(() => {
     basic: { label: t('settings.navBasic'), icon: 'i-lucide-settings' },
     domains: { label: t('settings.navDomains'), icon: 'i-lucide-globe' },
     access: { label: t('settings.navAccess'), icon: 'i-lucide-shield' },
+    random: { label: t('random.title'), icon: 'i-lucide-shuffle' },
     tags: { label: t('settings.navTags'), icon: 'i-lucide-tags' },
     logs: { label: t('settings.navLogs'), icon: 'i-lucide-scroll-text' }
   }
@@ -124,6 +125,7 @@ const tabPageHeader = computed(() => {
       title: t('settings.navAccess'),
       subtitle: t('settings.pageSubtitleAccess')
     },
+    random: { icon: 'i-lucide-shuffle', title: t('random.title'), subtitle: t('random.subtitle') },
     tags: {
       icon: 'i-lucide-tags',
       title: t('settings.navTags'),
@@ -984,6 +986,7 @@ watch(isAdmin, () => {
 
               <SettingsUsersPanel v-else-if="activeTab === 'users' && isAdmin" />
               <SettingsMaintenancePanel v-else-if="activeTab === 'maintenance' && isAdmin" />
+              <SettingsRandomPanel v-else-if="activeTab === 'random' && isAdmin" />
               <SettingsTagsPanel v-else-if="activeTab === 'tags'" />
 
               <SettingsLogsPanel v-else-if="activeTab === 'logs'" />

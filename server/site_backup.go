@@ -32,6 +32,8 @@ var siteTables=[]tableSpec{
  {"image_tags","image_key,tag_id"},
  {"retention_policies","user_id,days,enabled_at"},
  {"activity_logs","id,user_id,action,key,original_name,size,content_type,source,created_at"},
+ {"random_routes","id,name,path,enabled,all_images,user_id,tag_mode,invalid,created_at,updated_at"},
+ {"random_route_tags","route_id,tag_id,mode"},
 }
 type siteState struct{ Key []byte; Tables map[string][][]any }
 type siteManifest struct{ FormatVersion int; AppVersion,CreatedAt string; ImageCount int; ImageBytes int64 }
@@ -69,7 +71,7 @@ func(a *app) exportSite(ctx context.Context,id,password string)error{
  recipient,e:=age.NewScryptRecipient(password);if e!=nil{return e};recipient.SetWorkFactor(16)
  encrypted,e:=age.Encrypt(tmp,recipient);if e!=nil{return e}
  gz:=gzip.NewWriter(encrypted);tw:=tar.NewWriter(gz)
- if e=writeJSONEntry(tw,"site-manifest.json",siteManifest{3,version,now(),len(objects),size});e!=nil{return e}
+ if e=writeJSONEntry(tw,"site-manifest.json",siteManifest{4,version,now(),len(objects),size});e!=nil{return e}
  if e=tw.WriteHeader(&tar.Header{Name:"state.json",Typeflag:tar.TypeReg,Mode:0600,Size:int64(len(raw))});e!=nil{return e};if _,e=tw.Write(raw);e!=nil{return e}
  for i,v:=range objects{
   if e=ctx.Err();e!=nil{return e}
@@ -93,10 +95,10 @@ func readSite(ctx context.Context,path,password string,visit func(archiveImage,[
  gz,e:=gzip.NewReader(decrypted);if e!=nil{return m,s,e};defer gz.Close()
  limited:=&io.LimitedReader{R:gz,N:archiveLimit+(1<<30)};tr:=tar.NewReader(limited)
  h,e:=tr.Next();if e!=nil{return m,s,e};if e=readJSONEntry(tr,h,"site-manifest.json",&m);e!=nil{return m,s,e}
- if m.FormatVersion!=3||m.ImageCount<0||m.ImageCount>archiveEntries||m.ImageBytes<0||m.ImageBytes>archiveLimit{return m,s,errors.New("Unsupported site manifest")}
+ if (m.FormatVersion!=3&&m.FormatVersion!=4)||m.ImageCount<0||m.ImageCount>archiveEntries||m.ImageBytes<0||m.ImageBytes>archiveLimit{return m,s,errors.New("Unsupported site manifest")}
  h,e=tr.Next();if e!=nil||h.Name!="state.json"||h.Typeflag!=tar.TypeReg||h.Size<=0||h.Size>stateLimit{return m,s,errors.New("Invalid site metadata")}
  raw,e:=io.ReadAll(tr);if e!=nil{return m,s,e}
- dec:=json.NewDecoder(strings.NewReader(string(raw)));dec.UseNumber();if e=dec.Decode(&s);e!=nil{return m,s,e};if len(s.Key)!=32||len(s.Tables)!=len(siteTables){return m,s,errors.New("Invalid site state")}
+ dec:=json.NewDecoder(strings.NewReader(string(raw)));dec.UseNumber();if e=dec.Decode(&s);e!=nil{return m,s,e};if m.FormatVersion==3&&len(s.Tables)==len(siteTables)-2{if _,ok:=s.Tables["random_routes"];!ok{if _,ok:=s.Tables["random_route_tags"];!ok{s.Tables["random_routes"]=[][]any{};s.Tables["random_route_tags"]=[][]any{}}}};if len(s.Key)!=32||len(s.Tables)!=len(siteTables){return m,s,errors.New("Invalid site state")}
  for _,spec:=range siteTables{rows,ok:=s.Tables[spec.name];if !ok{return m,s,errors.New("Missing site table")};for _,row:=range rows{if len(row)!=len(strings.Split(spec.columns,",")){return m,s,errors.New("Invalid site table row")};for _,v:=range row{switch v.(type){case nil,string,json.Number:default:return m,s,errors.New("Invalid site value")}}}}
  if len(s.Tables["images"])!=m.ImageCount{return m,s,errors.New("Index count mismatch")}
  indexed:=map[string][]any{};for _,row:=range s.Tables["images"]{key,ok:=row[0].(string);if !ok||!imageKey.MatchString(key)||indexed[key]!=nil{return m,s,errors.New("Invalid index key")};indexed[key]=row}

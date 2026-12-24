@@ -209,41 +209,12 @@ export function buildApiDocs(ctx: ApiDocsContext): ApiDocEndpoint[] {
       id: 'random',
       category: 'image',
       method: 'GET',
-      path: '/random',
+      path: '/{custom-path}',
       titleKey: 'api.docs.random.title',
       descKey: 'api.docs.random.desc',
       requiresAuth: false,
-      params: [
-        {
-          name: 'tags',
-          type: 'string',
-          location: 'query',
-          required: false,
-          descriptionKey: 'api.params.random.tags'
-        },
-        {
-          name: 'tag',
-          type: 'string',
-          location: 'query',
-          required: false,
-          descriptionKey: 'api.params.random.tag'
-        },
-        {
-          name: 'tagMode',
-          type: 'string',
-          location: 'query',
-          required: false,
-          descriptionKey: 'api.params.random.tagMode'
-        },
-        {
-          name: 'untagged',
-          type: 'string',
-          location: 'query',
-          required: false,
-          descriptionKey: 'api.params.random.untagged'
-        }
-      ],
-      curl: `curl -o random.webp "${imageBaseUrl}/random"`,
+      params: [],
+      curl: `curl -o random.webp "${imageBaseUrl}/cover"`,
       responseExample: `HTTP/1.1 200 OK
 Content-Type: image/webp
 Cache-Control: no-store
