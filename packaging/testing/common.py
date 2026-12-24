@@ -149,7 +149,10 @@ class Server:
 
     def solve_slider(self):
         # Isolated fixtures cannot read the puzzle answer; each failed confirm consumes the challenge.
-        for position in range(0, 101, 5):
+        # The candidate generates an independent target for each challenge. The
+        # former sweep spent half its attempts outside the possible target range.
+        # Keep retries bounded below the isolated service's 60/minute limit.
+        for position in [50] * 48:
             challenge=self.api("GET","/api/auth/captcha",cookie="")
             if "svg" in challenge:
                 x=float(re.search(r'<rect x="([\d.]+)"',challenge["svg"]).group(1))
