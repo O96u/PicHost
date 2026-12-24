@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/O96u/PicHost/releases/latest"><img src="https://img.shields.io/github/v/release/O96u/PicHost?style=flat-square&color=22c55e&label=version" alt="version" /></a>
-  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.7"><img src="https://img.shields.io/badge/FPK-9.0--9.9%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.7)" /></a>
+  <a href="https://github.com/O96u/PicHost/releases/tag/v2.0.8"><img src="https://img.shields.io/badge/FPK-9.0--9.9%20MiB-64748b?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAyIDMgN3YxMGw5IDUgOS01VjdsLTktNVogTTMgN2w5IDUgOS01IE0xMiAxMnYxMCBNNy41IDQuNWw5IDUiLz48L3N2Zz4%3D" alt="FPK size (2.0.8)" /></a>
   <a href="https://github.com/O96u/PicHost/actions/workflows/release.yml"><img src="https://github.com/O96u/PicHost/actions/workflows/release.yml/badge.svg?branch=v2" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
   <img src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square&logo=nuxt.js&logoColor=white" alt="Nuxt 4" />
@@ -129,14 +129,14 @@ Open `http://<host>:6892`. Upgrade with `docker compose pull && docker compose u
 
 ### 3. fnOS · Manual download
 
-Developer-signed packages for stable 2.0.7. See [Releases](https://github.com/O96u/PicHost/releases/latest) for newer versions.
+Developer-signed packages for stable 2.0.8. See [Releases](https://github.com/O96u/PicHost/releases/latest) for newer versions.
 
 | Architecture | Size | Download |
 | --- | ---: | --- |
-| x86_64 | 9.9 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost_2.0.7_x86_64.fpk) |
-| ARM64 | 9.0 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost_2.0.7_arm64.fpk) |
+| x86_64 | 9.9 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.8/pichost_2.0.8_x86_64.fpk) |
+| ARM64 | 9.0 MiB | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.8/pichost_2.0.8_arm64.fpk) |
 
-[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.7/FPK-SHA256SUMS)
+[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.8/FPK-SHA256SUMS)
 
 In App Center, choose Manual installation, select the package and storage volume, and complete administrator, port (default 6892) and registration settings.
 
@@ -163,10 +163,10 @@ To repeat the same action, save None first and select the action again. Web acco
 
 | Architecture | Download |
 | --- | --- |
-| AMD64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost-2.0.7-linux-amd64.tar.gz) |
-| ARM64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.7/pichost-2.0.7-linux-arm64.tar.gz) |
+| AMD64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.8/pichost-2.0.8-linux-amd64.tar.gz) |
+| ARM64 | [Download](https://github.com/O96u/PicHost/releases/download/v2.0.8/pichost-2.0.8-linux-arm64.tar.gz) |
 
-[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.7/SHA256SUMS). Extract and run:
+[SHA256 checksums](https://github.com/O96u/PicHost/releases/download/v2.0.8/SHA256SUMS). Extract and run:
 
 ```bash
 DATA_DIR=./data PORT=6892 ./pichost
@@ -174,7 +174,7 @@ DATA_DIR=./data PORT=6892 ./pichost
 
 ### Release channels
 
-Stable releases provide Docker, signed FPKs and native Linux archives. Beta / RC releases provide only signed FPKs and checksums, with no Docker updates. Package sizes refer to actual 2.0.7 release assets and may change in subsequent versions.
+Stable releases provide Docker, signed FPKs and native Linux archives. Beta / RC releases provide only signed FPKs and checksums, with no Docker updates. Package sizes refer to actual 2.0.8 release assets and may change in subsequent versions.
 
 ## Upgrade and data safety
 
