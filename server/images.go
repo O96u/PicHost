@@ -4,15 +4,10 @@ import (
  "bytes"
  "context"
  "database/sql"
- "image/jpeg"
- "image/color"
- "image/draw"
- xdraw "golang.org/x/image/draw"
  "encoding/json"
  "errors"
  "fmt"
  "html"
- "image"
  _ "image/gif"
  _ "image/png"
  _ "golang.org/x/image/webp"
@@ -44,7 +39,7 @@ func (a *app) itemWithDetails(origin string,i imageRow,tags []M,admin bool,detai
  alt:=strings.NewReplacer("\\","\\\\","[","\\[","]","\\]","\r"," ","\n"," ","<","&lt;",">","&gt;","&","&amp;").Replace(name)
  m["markdown"]="!["+alt+"]("+u+")"
  m["html"]="<img src=\""+html.EscapeString(u)+"\" alt=\""+html.EscapeString(name)+"\">"
- if i.Mime=="image/svg+xml"{m["thumbnailUrl"]=u}
+ if i.Mime=="image/svg+xml"{m["thumbnailUrl"]=u}else if width,ok:=m["width"].(int);ok{if height,ok:=m["height"].(int);ok&&width>0&&height>0&&!withinProcessingBudget(width,height){m["thumbnailUrl"]=u}}
  if m["deletedAt"]!=nil{m["thumbnailUrl"]=""}
  if admin{m["owner"]=M{"userId":i.UserID,"username":i.Username}}
  return m
@@ -83,7 +78,7 @@ func (a *app) upload(w http.ResponseWriter,r *http.Request){
   field:=part.FormName()
   if field=="image"||field=="file"||field=="files"{
    fileCount++;if fileCount>10||easy&&fileCount>1{replyErr(400,"TOO_MANY_FILES","Too many images");return}
-   f,e:=a.stage(part,part.FileName());if e!=nil{uploadErrors=append(uploadErrors,M{"name":part.FileName(),"error":M{"code":"INVALID_FILE_SIGNATURE","message":e.Error()}})}else if f.size>limit||!a.mimeAllowed(f.mime){os.Remove(f.path);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"INVALID_REQUEST","message":"Image rejected by upload policy"}})}else{files=append(files,f)}
+   f,e:=a.stage(part,part.FileName());if e!=nil{code:="INVALID_FILE_SIGNATURE";if errors.Is(e,errRasterValidationBudget){code="IMAGE_RESOURCE_LIMIT"};uploadErrors=append(uploadErrors,M{"name":part.FileName(),"error":M{"code":code,"message":e.Error()}})}else if f.size>limit||!a.mimeAllowed(f.mime){os.Remove(f.path);uploadErrors=append(uploadErrors,M{"name":f.name,"error":M{"code":"INVALID_REQUEST","message":"Image rejected by upload policy"}})}else{files=append(files,f)}
   }else{
    b,e:=io.ReadAll(io.LimitReader(part,8193));if e!=nil||len(b)>8192{replyErr(400,"INVALID_REQUEST","Field too large");return}
    if field=="token"{token=strings.TrimSpace(string(b))};if field=="backendId"{backendID=strings.TrimSpace(string(b))}
@@ -247,10 +242,9 @@ func (a *app) thumbnail(w http.ResponseWriter,r *http.Request){
  if e!=nil{http.NotFound(w,r);return};defer input.Close()
  data,e:=io.ReadAll(io.LimitReader(input,maxFile+1));if e!=nil||int64(len(data))>maxFile{bad(w,"Invalid image");return}
  if mime=="image/svg+xml"{http.NotFound(w,r);return}
- img,e:=decodeRaster(data,mime);if e!=nil{bad(w,"Invalid image");return}
- width,height:=img.Bounds().Dx(),img.Bounds().Dy();if width>480||height>480{if width>=height{height=max(1,height*480/width);width=480}else{width=max(1,width*480/height);height=480}}
- dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.Draw(dst,dst.Bounds(),&image.Uniform{C:color.White},image.Point{},draw.Src);xdraw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Over,nil)
- var encoded bytes.Buffer;if e=jpeg.Encode(&encoded,dst,&jpeg.Options{Quality:80});e!=nil{internal(w,e);return}
- a.saveThumb(cache,encoded.Bytes())
- w.Header().Set("Content-Type","image/jpeg");imageCache(w);http.ServeContent(w,r,"thumbnail.jpg",time.Time{},bytes.NewReader(encoded.Bytes()))
+ encoded,e:=renderThumbnail(data,mime,480)
+ if errors.Is(e,errRasterProcessingBudget){w.Header().Set("Cache-Control","no-store");w.Header().Set("Cloudflare-CDN-Cache-Control","no-store");http.Redirect(w,r,"/"+key,http.StatusTemporaryRedirect);return}
+ if e!=nil{bad(w,"Invalid image");return}
+ a.saveThumb(cache,encoded)
+ w.Header().Set("Content-Type","image/jpeg");imageCache(w);http.ServeContent(w,r,"thumbnail.jpg",time.Time{},bytes.NewReader(encoded))
 }

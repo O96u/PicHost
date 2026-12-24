@@ -3,16 +3,12 @@ package main
 import (
  "bytes"
  "context"
- "image"
- "image/color"
- "image/draw"
- "image/jpeg"
+ "errors"
  "io"
  "net/http"
  "os"
  "time"
 
- xdraw "golang.org/x/image/draw"
 )
 
 // Session-only preview: never expose a trash object via a public image URL or
@@ -37,11 +33,9 @@ func(a *app) trashPreview(w http.ResponseWriter,r *http.Request){
  // SVG is never served inline from the authenticated management origin.
  if mime=="image/svg+xml"{fail(w,415,"INVALID_REQUEST","SVG preview unavailable");return}
  if r.URL.Query().Get("size")=="thumb"{
-  img,e:=decodeRaster(data,mime);if e!=nil{bad(w,"Invalid image");return}
-  width,height:=img.Bounds().Dx(),img.Bounds().Dy()
-  if width>320||height>320{if width>=height{height=max(1,height*320/width);width=320}else{width=max(1,width*320/height);height=320}}
-  dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.Draw(dst,dst.Bounds(),&image.Uniform{C:color.White},image.Point{},draw.Src);xdraw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Over,nil)
-  var out bytes.Buffer;if e=jpeg.Encode(&out,dst,&jpeg.Options{Quality:80});e!=nil{internal(w,e);return};data=out.Bytes();mime="image/jpeg"
+  out,e:=renderThumbnail(data,mime,320)
+  if e==nil{data=out;mime="image/jpeg"}else if !errors.Is(e,errRasterProcessingBudget){bad(w,"Invalid image");return}
+  // For large originals, return the original bytes under the same session-only policy.
  }
  w.Header().Set("Content-Type",mime)
  http.ServeContent(w,r,"preview",time.Time{},bytes.NewReader(data))

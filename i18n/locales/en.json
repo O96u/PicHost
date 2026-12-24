@@ -158,6 +158,7 @@
     "maxFiles": "Up to {n} images per upload",
     "uploadSuccess": "Uploaded {n} image(s)",
     "uploadPartialFail": "{n} image(s) failed to upload",
+    "imageResourceLimit": "This image exceeds the safe decoding memory budget and cannot be validated.",
     "uploadFailed": "Upload failed",
     "loginRequired": "Please sign in first",
     "sessionTitle": "This session",

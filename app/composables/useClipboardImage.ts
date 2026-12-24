@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
 import type { CompressionReport } from '~/types/image'
+import { readRasterDimensions } from '~/utils/raster-dimensions'
 
 export type ClientCompressionMode = 'lossy' | 'lossless'
 
@@ -21,9 +22,7 @@ function unchanged(file: File, reason: CompressionReport['reason'], width?: numb
 }
 
 // APNG must never be flattened by the canvas encoder. Inspect actual PNG chunks.
-async function isAnimatedPNG(file: File): Promise<boolean> {
-  if (file.type !== 'image/png') return false
-  const data = new DataView(await file.arrayBuffer())
+function isAnimatedPNG(data: DataView): boolean {
   if (data.byteLength < 8 || data.getUint32(0) !== 0x89504e47 || data.getUint32(4) !== 0x0d0a1a0a) throw new Error('Invalid PNG')
   for (let offset = 8; offset + 12 <= data.byteLength;) {
     const length = data.getUint32(offset)
@@ -86,14 +85,22 @@ export async function prepareFileForUpload(file: File, options: CompressOptions)
   let bitmap: ImageBitmap | undefined
   let canvas: HTMLCanvasElement | undefined
   try {
-    if (await isAnimatedPNG(file)) return unchanged(file, 'animated')
+    const data = new DataView(await file.arrayBuffer())
+    const dimensions = readRasterDimensions(data, file.type)
+    if (!dimensions || !dimensions.width || !dimensions.height) return unchanged(file, 'encoder')
+    const originalPixels = dimensions.width * dimensions.height
+    const maxWidth = options.maxWidth ?? 0
+    const lossless = options.mode === 'lossless'
+    // Do not decode a large bitmap merely to discover that we cannot process it.
+    if (originalPixels > 32_000_000 || (originalPixels > 16_000_000 && (lossless || maxWidth === 0))) {
+      return unchanged(file, 'limit', dimensions.width, dimensions.height)
+    }
+    if (file.type === 'image/png' && isAnimatedPNG(data)) return unchanged(file, 'animated')
     bitmap = await createImageBitmap(file)
     const beforeWidth = bitmap.width
     const beforeHeight = bitmap.height
     const keep = (reason: CompressionReport['reason']) => unchanged(file, reason, beforeWidth, beforeHeight)
     if (!beforeWidth || !beforeHeight || beforeWidth * beforeHeight > 32_000_000) return keep('limit')
-    const lossless = options.mode === 'lossless'
-    const maxWidth = options.maxWidth ?? 0
     const scale = !lossless && maxWidth > 0 ? Math.min(1, maxWidth / beforeWidth) : 1
     const width = Math.max(1, Math.round(beforeWidth * scale))
     const height = Math.max(1, Math.round(beforeHeight * scale))

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept high-resolution original raster images without the former 16-megapixel upload policy. Retain bounded full-image validation; skip expensive WebP conversion and thumbnail rendering for images outside the processing budget, preserving the original dimensions and bytes (unless EXIF cleanup is enabled).
+
 - Replace the built-in public `/random` endpoint with administrator-managed custom random image paths (disabled by default on new and upgraded installations). URL query parameters no longer affect random filtering; recreate `/random` explicitly if needed.
 - Add fixed tag allow/exclude rules, optional owner scope, independent rule switches, and encrypted site backup support. Excluded tags take priority; deleted rule dependencies suspend the rule until reviewed.
 

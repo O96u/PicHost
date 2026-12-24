@@ -93,7 +93,7 @@ func(a *app) replaceAPI(w http.ResponseWriter,r *http.Request){
  limit:=int64(a.intSetting("uploadMaxFileSizeMb",10))<<20
  r.Body=http.MaxBytesReader(w,r.Body,limit+(1<<20));mr,e:=r.MultipartReader();if e!=nil{bad(w,"Multipart required");return}
  p,e:=mr.NextPart();if e!=nil||p.FormName()!="file"{bad(w,"File required");return}
- f,e:=a.stage(p,p.FileName());if e!=nil{bad(w,"Invalid image");return};defer os.Remove(f.path)
+ f,e:=a.stage(p,p.FileName());if e!=nil{if errors.Is(e,errRasterValidationBudget){fail(w,400,"IMAGE_RESOURCE_LIMIT",e.Error())}else{bad(w,"Invalid image")};return};defer os.Remove(f.path)
  if _,e=mr.NextPart();e!=io.EOF{bad(w,"Only one file allowed");return}
  if f.size>limit||!a.mimeAllowed(f.mime){bad(w,"Upload policy rejected image");return}
  if a.setting("stripEXIF","false")=="true"{raw,e:=os.ReadFile(f.path);if e!=nil{internal(w,e);return};clean,e:=stripExif(raw,f.mime);if e!=nil{bad(w,"Image metadata cleanup failed");return};if e=os.WriteFile(f.path,clean,0600);e!=nil{internal(w,e);return};f.hash=hashBytes(clean);f.size=int64(len(clean))}

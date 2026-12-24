@@ -9,6 +9,10 @@ import (
  "errors"
  "image"
  "image/png"
+ "image/color"
+ "image/draw"
+ "image/jpeg"
+ xdraw "golang.org/x/image/draw"
  "io"
  "os"
  "path/filepath"
@@ -19,10 +23,32 @@ import (
  webpenc "github.com/gen2brain/webp"
 )
 
-var webpEncodeMu sync.Mutex
+// Serialize memory-heavy validation and transforms, including backup and migration
+// callers. The estimate is a safety budget, not an upload policy or a strict RSS cap.
+var rasterWorkMu sync.Mutex
+
+const rasterValidationBudget int64 = 384 << 20
+const rasterProcessingPixels int64 = 16_000_000
+
+var errRasterValidationBudget = errors.New("Image exceeds safe decode memory budget")
+var errRasterProcessingBudget = errors.New("Image exceeds safe processing budget")
+
+func fitsPixels(w,h int,budget int64)bool{return w>0&&h>0&&int64(w)<=budget/int64(h)}
+func withinProcessingBudget(w,h int)bool{return fitsPixels(w,h,rasterProcessingPixels)}
+func validateRasterBudget(cfg image.Config,format string)error{
+ // Allow high-resolution originals while accounting for decoder working buffers
+ // (including progressive JPEG coefficients and interlaced/16-bit PNG buffers).
+ bytesPerPixel:=int64(12)
+ switch format{
+ case "png":
+  if cfg.ColorModel!=color.NRGBA64Model&&cfg.ColorModel!=color.RGBA64Model&&cfg.ColorModel!=color.Gray16Model{bytesPerPixel=8}
+ case "gif":bytesPerPixel=8
+ }
+ if !fitsPixels(cfg.Width,cfg.Height,rasterValidationBudget/bytesPerPixel){return errRasterValidationBudget}
+ return nil
+}
 func hashBytes(data []byte)string{h:=sha256.Sum256(data);return hex.EncodeToString(h[:])}
 func imageExtension(mime string)string{return map[string]string{"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp","image/svg+xml":"svg","image/x-icon":"ico"}[mime]}
-func validDimensions(w,h int)bool{return w>0&&h>0&&int64(w)<=16_000_000/int64(h)}
 func validatePicture(data []byte)(string,int,int,error){
  if len(data)>=4&&bytes.Equal(data[:4],[]byte{0,0,1,0}){
   img,e:=decodeICO(data);if e!=nil{return "",0,0,e};return "image/x-icon",img.Bounds().Dx(),img.Bounds().Dy(),nil
@@ -31,15 +57,33 @@ func validatePicture(data []byte)(string,int,int,error){
  if len(trimmed)>0&&trimmed[0]=='<'{
   w,h,e:=validateSVG(trimmed);if e!=nil{return "",0,0,e};return "image/svg+xml",w,h,nil
  }
- cfg,format,e:=image.DecodeConfig(bytes.NewReader(data));if e!=nil||!validDimensions(cfg.Width,cfg.Height){return "",0,0,errors.New("Unsupported image or dimensions exceed limit")}
+ cfg,format,e:=image.DecodeConfig(bytes.NewReader(data));if e!=nil{return "",0,0,errors.New("Unsupported image or invalid image data")}
  mime:=map[string]string{"jpeg":"image/jpeg","png":"image/png","gif":"image/gif","webp":"image/webp"}[format];if mime==""{return "",0,0,errors.New("Unsupported image")}
+ if e=validateRasterBudget(cfg,format);e!=nil{return "",0,0,e}
+ rasterWorkMu.Lock();defer rasterWorkMu.Unlock()
  if _,_,e=image.Decode(bytes.NewReader(data));e!=nil{return "",0,0,errors.New("Invalid image data")}
  return mime,cfg.Width,cfg.Height,nil
 }
 func decodeRaster(data []byte,mime string)(image.Image,error){
  if mime=="image/x-icon"{return decodeICO(data)}
- cfg,_,e:=image.DecodeConfig(bytes.NewReader(data));if e!=nil||!validDimensions(cfg.Width,cfg.Height){return nil,errors.New("Invalid image dimensions")}
+ cfg,_,e:=image.DecodeConfig(bytes.NewReader(data));if e!=nil{return nil,errors.New("Invalid image dimensions")};if !withinProcessingBudget(cfg.Width,cfg.Height){return nil,errRasterProcessingBudget}
  img,_,e:=image.Decode(bytes.NewReader(data));return img,e
+}
+// Keep the decode and all subsequent work under the same shared budget.
+func transformRaster(data []byte,mime string,transform func(image.Image)error)error{
+ rasterWorkMu.Lock();defer rasterWorkMu.Unlock()
+ img,e:=decodeRaster(data,mime);if e!=nil{return e}
+ return transform(img)
+}
+func renderThumbnail(data []byte,mime string,maxSize int)([]byte,error){
+ var out bytes.Buffer
+ e:=transformRaster(data,mime,func(img image.Image)error{
+  width,height:=img.Bounds().Dx(),img.Bounds().Dy()
+  if width>maxSize||height>maxSize{if width>=height{height=max(1,height*maxSize/width);width=maxSize}else{width=max(1,width*maxSize/height);height=maxSize}}
+  dst:=image.NewRGBA(image.Rect(0,0,width,height));draw.Draw(dst,dst.Bounds(),&image.Uniform{C:color.White},image.Point{},draw.Src);xdraw.CatmullRom.Scale(dst,dst.Bounds(),img,img.Bounds(),draw.Over,nil)
+  return jpeg.Encode(&out,dst,&jpeg.Options{Quality:80})
+ })
+ return out.Bytes(),e
 }
 // Only PNG-backed icons are accepted for now; validate every embedded frame.
 func decodeICO(data []byte)(image.Image,error){
@@ -82,7 +126,7 @@ func validateSVG(data []byte)(int,int,error){
   }
  }
  if !root||!closed||depth!=0{return 0,0,errors.New("Incomplete SVG")}
- if w>0&&h>0&&!validDimensions(w,h){return 0,0,errors.New("SVG dimensions exceed limit")}
+ if w>0&&h>0&&!withinProcessingBudget(w,h){return 0,0,errors.New("SVG dimensions exceed limit")}
  return w,h,nil
 }
 // Remove EXIF payloads without changing raster pixels. Other metadata is not promised removed.
@@ -122,11 +166,10 @@ func(a *app) processUpload(f staged)(staged,error){
  data,e:=os.ReadFile(f.path);if e!=nil{return f,e};original:=data
  if strip{data,e=stripExif(data,f.mime);if e!=nil{return f,e}}
  // Preserve GIF and animated WebP; do not silently flatten animations.
- if mode!="original"&&(f.mime=="image/jpeg"||f.mime=="image/png"){
+ if mode!="original"&&withinProcessingBudget(f.width,f.height)&&(f.mime=="image/jpeg"||f.mime=="image/png"){
   // APNG has an acTL chunk; preserve animation and avoid flattening it.
   if f.mime!="image/png"||!bytes.Contains(data,[]byte("acTL")){
-   img,e:=decodeRaster(data,f.mime);if e!=nil{return f,e}
-   var out bytes.Buffer;quality:=a.intSetting("webpQuality",80);webpEncodeMu.Lock();e=webpenc.Encode(&out,img,webpenc.Options{Quality:quality,Method:3});webpEncodeMu.Unlock();if e!=nil{return f,e}
+   var out bytes.Buffer;quality:=a.intSetting("webpQuality",80);e=transformRaster(data,f.mime,func(img image.Image)error{return webpenc.Encode(&out,img,webpenc.Options{Quality:quality,Method:3})});if e!=nil{return f,e}
    if mode=="webp"||out.Len()<len(data){data=out.Bytes()}
   }
  }

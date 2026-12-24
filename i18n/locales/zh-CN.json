@@ -158,6 +158,7 @@
     "maxFiles": "每次最多上传 {n} 张图片",
     "uploadSuccess": "成功上传 {n} 张图片",
     "uploadPartialFail": "{n} 张图片上传失败",
+    "imageResourceLimit": "图片解码所需内存超出安全预算，无法安全验证原图。",
     "uploadFailed": "上传失败",
     "loginRequired": "请先登录",
     "sessionTitle": "本次上传",

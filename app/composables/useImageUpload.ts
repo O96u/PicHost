@@ -154,7 +154,10 @@ export function useImageUpload() {
             item.progress = n
           })
           if (current !== generation) return
-          if (!response.items.length || response.errors.length) throw new Error(response.errors[0]?.error.message || t('upload.uploadFailed'))
+          if (!response.items.length || response.errors.length) {
+            const failure = response.errors[0]?.error
+            throw new Error(failure?.code === 'IMAGE_RESOURCE_LIMIT' ? t('upload.imageResourceLimit') : failure?.message || t('upload.uploadFailed'))
+          }
           result.items.push(...response.items)
           item.status = 'success'
           item.progress = 100
