@@ -96,6 +96,15 @@ CREATE INDEX IF NOT EXISTS images_owner_date_desc ON images(user_id,uploaded_at 
 CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),name TEXT NOT NULL COLLATE NOCASE,color TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(user_id,name));
 CREATE TABLE IF NOT EXISTS image_tags(image_key TEXT NOT NULL REFERENCES images(key) ON DELETE CASCADE,tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,PRIMARY KEY(image_key,tag_id));
 CREATE INDEX IF NOT EXISTS image_tags_tag ON image_tags(tag_id,image_key);
+CREATE TABLE IF NOT EXISTS random_routes(id INTEGER PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), all_images INTEGER NOT NULL CHECK(all_images IN (0,1)), user_id INTEGER NOT NULL DEFAULT 0, tag_mode TEXT NOT NULL CHECK(tag_mode IN ('and','or')), invalid INTEGER NOT NULL DEFAULT 0 CHECK(invalid IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS random_route_tags(route_id INTEGER NOT NULL REFERENCES random_routes(id) ON DELETE CASCADE, tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE, mode TEXT NOT NULL CHECK(mode IN ('allow','deny')), PRIMARY KEY(route_id,tag_id));
+CREATE INDEX IF NOT EXISTS random_route_tags_tag ON random_route_tags(tag_id);
+CREATE TRIGGER IF NOT EXISTS random_tag_deleted BEFORE DELETE ON tags BEGIN
+ UPDATE random_routes SET enabled=0,invalid=1 WHERE id IN (SELECT route_id FROM random_route_tags WHERE tag_id=OLD.id);
+END;
+CREATE TRIGGER IF NOT EXISTS random_user_deleted BEFORE DELETE ON users BEGIN
+ UPDATE random_routes SET enabled=0,invalid=1 WHERE user_id=OLD.id;
+END;
 CREATE TABLE IF NOT EXISTS activity_logs(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,key TEXT NOT NULL,original_name TEXT NOT NULL,size INTEGER NOT NULL,content_type TEXT NOT NULL,source TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS retention_policies(user_id INTEGER PRIMARY KEY,days INTEGER NOT NULL CHECK(days>=0 AND days<=3650),enabled_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS local_file_journal(image_key TEXT PRIMARY KEY,kind TEXT NOT NULL,stage_name TEXT NOT NULL,new_hash TEXT NOT NULL DEFAULT '');
@@ -321,7 +330,11 @@ func (a *app) handler()http.Handler{
  m.HandleFunc("POST /api/images/batch-tags",a.imageTags)
  m.HandleFunc("GET /images/{path...}",a.serveImage)
  m.HandleFunc("GET /thumb/images/{path...}",a.thumbnail)
- m.HandleFunc("GET /random",a.randomImage)
+ m.HandleFunc("GET /api/admin/random-routes",a.randomRoutesAPI)
+ m.HandleFunc("PATCH /api/admin/random-routes",a.randomRoutesAPI)
+ m.HandleFunc("POST /api/admin/random-routes",a.randomRoutesAPI)
+ m.HandleFunc("PATCH /api/admin/random-routes/{id}",a.randomRoutesAPI)
+ m.HandleFunc("DELETE /api/admin/random-routes/{id}",a.randomRoutesAPI)
  m.HandleFunc("POST /api/admin/storage/cleanup",a.cleanupRemote)
  m.HandleFunc("GET /api/admin/storage/cleanup",a.remoteDeleteList)
  m.HandleFunc("PATCH /api/admin/storage/cleanup",a.remoteDeleteAction)
@@ -346,11 +359,13 @@ func (a *app) handler()http.Handler{
   r=a.rewriteLegacyImage(r)
   // Negotiate only document responses, after legacy image URL rewriting.
   // APIs, images and static assets retain their original wire contracts.
-  if wantsErrorHTML(r){w=&documentErrorWriter{ResponseWriter:w,request:r}}
-  if !a.hostAllowed(w,r){return}
+  random:=a.randomRequest(r)
+  if !random&&wantsErrorHTML(r){w=&documentErrorWriter{ResponseWriter:w,request:r}}
+  if !a.hostAllowed(w,r,random){return}
   // Multipart upload checks the actual auth source inside its handler.
   isUpload:=r.Method=="POST"&&(r.URL.Path=="/api/images/upload"||r.URL.Path=="/api/index.php")
   if !isUpload&&!tokenMutation(r)&&!a.sameOrigin(r){a.logOriginDenied(r);fail(w,403,"FORBIDDEN","Cross-origin request denied");return}
+  if random{a.randomImage(w,r);return}
   m.ServeHTTP(w,r)
  })
 }

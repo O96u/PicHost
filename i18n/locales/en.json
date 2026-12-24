@@ -722,9 +722,6 @@
     "filterSource": "Upload source",
     "filterSourceAll": "All sources",
     "resetFilters": "Reset",
-    "copyRandomLink": "Copy random link",
-    "randomLinkCopied": "Random image link copied",
-    "randomLinkFailed": "Could not copy the random image link",
     "batchActions": "Bulk actions",
     "selectedItems": "{n} selected",
     "colFilename": "Filename",
@@ -916,12 +913,6 @@
       "search": {
         "q": "Search keyword, required"
       },
-      "random": {
-        "tags": "Filter by tag names, comma-separated; omit to pick from the whole gallery",
-        "tag": "Single tag name; repeat to pass multiple tags",
-        "tagMode": "or (default) or and when multiple tags are set",
-        "untagged": "Set to 1 to pick only untagged images"
-      },
       "delete": {
         "key": "Storage path, e.g. images/2026/08/xxx.webp"
       },
@@ -967,7 +958,7 @@
       },
       "random": {
         "title": "Random image",
-        "desc": "Public random image URL; no authentication. The response is the image itself, so a browser can open it directly and pages can use it as an img src. Without tags it picks from every image not in trash. Pass tags or tag to limit the pool. Use the image domain."
+        "desc": "Disabled by default. Create a custom path in administrator settings, then access it on the image domain. All filtering is fixed by the server; URL query parameters are ignored."
       },
       "delete": {
         "title": "Delete image",
@@ -994,5 +985,41 @@
   "userSettings": {
     "loadFailed": "Failed to load settings",
     "saveFailed": "Failed to save settings"
+  },
+  "random": {
+    "title": "Random images",
+    "subtitle": "Configure custom public image paths and fixed filters.",
+    "service": "Random image service",
+    "enable": "Enable random image service",
+    "serviceHint": "Off by default. Disabling stops all random paths without deleting rules.",
+    "rules": "Custom rules",
+    "add": "Add rule",
+    "empty": "No random image rules yet.",
+    "retry": "Retry",
+    "invalid": "Needs review",
+    "invalidHint": "A tag or user was deleted. Review the filters before enabling this rule again.",
+    "active": "Enabled",
+    "inactive": "Disabled",
+    "allUsers": "All users",
+    "allImages": "All images in scope",
+    "allHint": "Explicitly allow untagged images and all other images within the selected user scope. Exclusions still apply.",
+    "allow": "Allowed tags",
+    "deny": "Excluded tags",
+    "denyHint": "Any excluded tag overrides allowed tags.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteHint": "Delete rule “{name}”? Its URL will stop working.",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "name": "Rule name",
+    "path": "Custom path",
+    "pathHint": "Lowercase letters, digits, hyphens or underscores; no leading slash. System paths are reserved.",
+    "scope": "Image owner",
+    "match": "Tag matching",
+    "any": "Any allowed tag",
+    "every": "All allowed tags",
+    "cancel": "Cancel",
+    "save": "Save",
+    "failed": "Could not update random image rules"
   }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Replace the built-in public `/random` endpoint with administrator-managed custom random image paths (disabled by default on new and upgraded installations). URL query parameters no longer affect random filtering; recreate `/random` explicitly if needed.
+- Add fixed tag allow/exclude rules, optional owner scope, independent rule switches, and encrypted site backup support. Excluded tags take priority; deleted rule dependencies suspend the rule until reviewed.
+
 ## v2.0.1
 
 - Fix HTTPS termination with preserved Host and same-origin browser requests, including non-standard ports.

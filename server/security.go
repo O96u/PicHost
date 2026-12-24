@@ -73,13 +73,14 @@ func(a *app) requestHost(r *http.Request)string{
 }
 func hostname(raw string)string{u,e:=url.Parse(raw);if e!=nil{return ""};return strings.ToLower(u.Hostname())}
 func(a *app) imageOrigin(r *http.Request)string{if s:=a.setting("imageBaseUrl","");s!=""{return s};return a.origin(r)}
-func imageRequest(r *http.Request)bool{if r.URL.Path==cdnProbePath||randomRequest(r){return r.Method=="GET"||r.Method=="HEAD"};p:=strings.TrimPrefix(r.URL.Path,"/");p=strings.TrimPrefix(p,"thumb/");return (r.Method=="GET"||r.Method=="HEAD")&&imageKey.MatchString(p)}
-func(a *app) hostAllowed(w http.ResponseWriter,r *http.Request)bool{
+func imageRequest(r *http.Request)bool{if r.URL.Path==cdnProbePath{return r.Method=="GET"||r.Method=="HEAD"};p:=strings.TrimPrefix(r.URL.Path,"/");p=strings.TrimPrefix(p,"thumb/");return (r.Method=="GET"||r.Method=="HEAD")&&imageKey.MatchString(p)}
+func(a *app) hostAllowed(w http.ResponseWriter,r *http.Request,random ...bool)bool{
  if a.setting("domainSeparation","false")!="true"{return true}
  // Permit direct loopback container probes, not forwarded or public health requests.
  if r.Method=="GET"&&r.URL.Path=="/api/health"&&r.Header.Get("X-Forwarded-Host")==""&&r.Header.Get("X-Forwarded-For")==""{h,_,e:=net.SplitHostPort(r.RemoteAddr);if e==nil&&net.ParseIP(h).IsLoopback(){host:=hostname("http://"+r.Host);if host=="localhost"||host=="127.0.0.1"||host=="::1"{return true}}}
  s:=hostname(a.setting("siteBaseUrl",""));i:=hostname(a.setting("imageBaseUrl",""));h:=hostname("http://"+a.requestHost(r))
- if s!=""&&i!=""&&((h==s&&!imageRequest(r))||((h==i||a.cdnHost(h))&&imageRequest(r))){return true}
+ isImage:=imageRequest(r);if len(random)>0{isImage=isImage||random[0]}else{isImage=isImage||a.randomRequest(r)}
+ if s!=""&&i!=""&&((h==s&&!isImage)||((h==i||a.cdnHost(h))&&isImage)){return true}
  fail(w,404,"NOT_FOUND","Not available on this host");return false
 }
 func(a *app) allowImage(w http.ResponseWriter,r *http.Request)bool{
