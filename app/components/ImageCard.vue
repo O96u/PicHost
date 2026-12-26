@@ -157,7 +157,7 @@ const uploadSourceIcon = computed(() => {
   }
 })
 
-const GALLERY_INLINE_TAG_LIMIT = 3
+const GALLERY_INLINE_TAG_LIMIT = 2
 
 const galleryTagDisplay = computed(() => {
   const tags = props.image.tags ?? []
@@ -249,13 +249,15 @@ async function copyGalleryUrl() {
 
       <div
         v-if="showTags"
-        class="flex flex-wrap items-center gap-1.5"
+        class="flex min-h-6 items-center gap-1"
       >
         <template v-if="image.tags?.length">
           <TagBadge
             v-for="tag in galleryTagDisplay.visible"
             :key="tag.id"
             :tag="tag"
+            :title="tag.name"
+            class="min-w-0 px-1"
             clickable
             @click="emit('tag-click', tag.id)"
           />
@@ -265,7 +267,7 @@ async function copyGalleryUrl() {
           >
             <button
               type="button"
-              class="inline-flex rounded-md border border-default px-2 py-0.5 text-xs text-muted transition-colors hover:border-primary/40 hover:text-primary"
+              class="inline-flex shrink-0 rounded-md border border-default px-2 py-0.5 text-xs text-muted transition-colors hover:border-primary/40 hover:text-primary"
               :aria-label="t('tags.moreTags', { n: galleryTagDisplay.hidden.length })"
               @click.stop
             >
@@ -326,7 +328,7 @@ async function copyGalleryUrl() {
     </div>
 
     <div
-      class="flex items-center justify-around border-t border-default px-2 py-2 text-muted"
+      class="mt-auto flex items-center justify-around border-t border-default px-2 py-2 text-muted"
       data-testid="gallery-card-actions"
     >
       <UButton

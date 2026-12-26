@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{
 
 const gridClass = computed(() => {
   if (props.gallery) {
-    return 'grid items-start grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+    return 'grid items-stretch grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
   }
   if (props.dense) {
     return 'grid items-start grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
@@ -61,7 +61,6 @@ function updateSelection(key: string, selected: boolean) {
 <template>
   <div
     v-if="items.length"
-    class="items-start"
     :class="gridClass"
   >
     <ImageCard

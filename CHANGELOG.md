@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.9
+
+- Align gallery tag rows and bottom actions across cards with different tag counts and lengths (#12).
+
+[Release notes](docs/releases/v2.0.9.md)
+
 ## v2.0.8
 
 - Accept high-resolution original raster images without the former 16-megapixel upload policy. Retain bounded full-image validation; skip expensive WebP conversion and thumbnail rendering for images outside the processing budget, preserving the original dimensions and bytes (unless EXIF cleanup is enabled).
